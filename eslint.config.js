@@ -5,7 +5,16 @@ import unicorn from "eslint-plugin-unicorn";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/vitest.config.ts", "**/vite.config.ts", "**/scripts/**", "**/repro-specs/**"],
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "**/coverage/**",
+      "**/vitest.config.ts",
+      "**/vite.config.ts",
+      "**/tsup.config.ts",
+      "**/scripts/**",
+      "**/repro-specs/**",
+    ],
   },
   js.configs.recommended,
   {

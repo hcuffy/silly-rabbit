@@ -1,27 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { deriveScreenId, runEngineLoop } from "@silly-rabbit/engine";
 import {
   assertAllowedUrl,
-  assertNotDestructive,
   assertNotProductionUrl,
   buildTargetProfileOverrides,
-  DEFAULT_DESTRUCTIVE_PATTERNS,
   parseAllowedDomains,
   parseProductionUrlPatterns,
-  type ActionDescriptor,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
-import { explore } from "./explore.js";
-import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
+import { MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
 import type { LoginCreds } from "./login.js";
-import type { MockSeed, MockVariant } from "./mock/pages.js";
-import { installMockTarget } from "./mock/routes.js";
-import { generateReproSpec } from "./reproSpec.js";
+import type { MockVariant } from "./mock/pages.js";
 import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
 import { closeMongo, connectMongo, RunStore } from "./runStore.js";
 import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
@@ -29,8 +19,6 @@ import { getTriggeredBy } from "./triggeredBy.js";
 
 const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
-
-const MOCK_BASE_URL = "http://mock.local";
 
 const HELP_TEXT = `explore — run a charter-scripted Silly Rabbit check.
 
@@ -62,10 +50,6 @@ Zero-config demo (no .env edits needed beyond \`cp .env.example .env\` + \`pnpm 
 
 Point at a real target: set TARGET_BASE_URL (and, for auto-login, the six TARGET_LOGIN_URL/
 EMAIL/PASSWORD/*_SELECTOR vars) in .env — see README's "Configure your real target" section.`;
-
-function buildSeed(): MockSeed {
-  return { recordId: randomUUID(), timestamp: new Date().toISOString(), count: 12 };
-}
 
 const REQUIRED_REAL_TARGET_VARS = [
   "TARGET_LOGIN_URL",
@@ -132,7 +116,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const variant = values.variant as MockVariant;
   const statePath = values.state;
   const outputDirectory = values.out;
-  const seed = buildSeed();
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
@@ -194,68 +177,40 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       ...cycleFields,
     });
 
-    const browser = await chromium.launch();
     try {
-      const store = await loadLocalStore(statePath);
-
-      const observations = await explore({
+      const result = await runCharterAgainstLocalStore({
         charter,
-        baseUrl,
-        browser,
-        loginCreds,
-        installRoutes: loginCreds ? undefined : (context) => installMockTarget(context, variant, seed),
-        charterNav: { locationsPath },
-        onBeforeNavigate: loginCreds
-          ? (url) => {
-              assertAllowedUrl(url, allowedDomains);
-              assertNotProductionUrl(url, productionUrlPatterns);
-            }
-          : undefined,
-        onBeforeAction: loginCreds ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS) : undefined,
-      });
-
-      const output = await runEngineLoop({
         runId,
-        charter,
-        observations,
-        existingBaselines: store.baselines,
-        existingFindings: store.findings,
-        judge: { clientFactory: judgeClientFactory },
+        statePath,
+        outputDirectory,
+        judgeClientFactory,
+        baseUrl: loginCreds ? baseUrl : undefined,
+        variant,
+        loginCreds,
+        allowedDomains,
+        productionUrlPatterns,
+        locationsPath,
         maxLlmCalls,
         maxUsdPerRun,
       });
 
-      const urlByScreenId = new Map(observations.map((observation) => [deriveScreenId(observation).screenId, observation.url]));
-
-      const reproSpecPaths: string[] = [];
-      for (const finding of output.findings) {
-        if (finding.verdict !== "REGRESSION") {
-          continue;
-        }
-        const url = urlByScreenId.get(finding.screenId);
-        if (!url) {
-          continue;
-        }
-
-        await mkdir(outputDirectory, { recursive: true });
-        const specPath = join(outputDirectory, `${finding.id}.spec.ts`);
-        await writeFile(specPath, generateReproSpec({ finding, url }), "utf8");
-        reproSpecPaths.push(specPath);
-      }
-
-      await saveLocalStore(statePath, applyEngineOutput(store, output));
-
       await runStore.updateStatus(mongoRunId, {
         status: "COMPLETED",
         finishedAt: new Date(),
-        stepsUsed: observations.length,
-        llmCallsUsed: output.llmCallsUsed,
-        costUsd: output.costUsd,
+        stepsUsed: result.stepsUsed,
+        llmCallsUsed: result.llmCallsUsed,
+        costUsd: result.costUsd,
       });
 
       console.log(
         JSON.stringify(
-          { runId, triggeredBy: getTriggeredBy(), newBaselines: output.baselines.length, findings: output.findings, reproSpecPaths },
+          {
+            runId,
+            triggeredBy: getTriggeredBy(),
+            newBaselines: result.newBaselines,
+            findings: result.findings,
+            reproSpecPaths: result.reproSpecPaths,
+          },
           null,
           2,
         ),
@@ -267,8 +222,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
-    } finally {
-      await browser.close();
     }
   } finally {
     await closeMongo(mongoConnection);

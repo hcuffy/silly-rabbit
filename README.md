@@ -49,7 +49,25 @@ That's the whole prerequisite for both paths below. Dev-hygiene commands (typech
 
 ## Try it now (zero-config)
 
-No target app, no API key, no more `.env` edits — this drives a bundled fake target via Playwright route interception (no real network call), so it works immediately after the Quickstart above.
+No target app, no API key — this drives a bundled fake target via Playwright route interception (no real network call). Chromium is required once:
+
+```bash
+npx -y playwright install chromium
+```
+
+### MCP client (Claude Code, Cursor, and similar)
+
+The trial server is `@silly-rabbit/mcp`. It is **not published to npm yet**. From a clone, after Quickstart's `pnpm install` (Mongo is not required for this path):
+
+```bash
+pnpm --filter @silly-rabbit/mcp build
+```
+
+Point the MCP client at stdio command `node` with argument `<repo>/packages/mcp/dist/index.js`. Then ask: *Run a charter against the bundled demo target: test the locations flow.* `trigger_charter_run` returns `{runId, status: "RUNNING"}` immediately — poll `get_charter_run`. Omit `targetBaseUrl` to use the bundled mock. Findings in the result carry a `trialMode` label; history lives in a local JSON file, not Mongo.
+
+### Or, without an MCP client
+
+The CLI path still records a Run document in Mongo, so keep Quickstart's `pnpm db:up`. No target app and no API key:
 
 ```bash
 # 1. Learn a baseline against the demo target

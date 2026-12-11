@@ -5,6 +5,12 @@ export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";
 export { explore } from "./explore.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";
+export {
+  DEFAULT_LOCAL_STORE_PATH,
+  MOCK_BASE_URL,
+  runCharterAgainstLocalStore,
+} from "./charterLocalRun.js";
+export type { CharterLocalRunOptions, CharterLocalRunResult } from "./charterLocalRun.js";
 export { installNavigationGuard } from "./navigationGuard.js";
 export type { NavigationGuardOptions } from "./navigationGuard.js";
 export { installMockedReplayRoute } from "./mockedReplayRoute.js";

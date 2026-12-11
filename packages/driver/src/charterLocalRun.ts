@@ -1,0 +1,149 @@
+import { deriveScreenId, runEngineLoop, type AnthropicLike } from "@silly-rabbit/engine";
+import type { Finding } from "@silly-rabbit/shared";
+import {
+  assertAllowedUrl,
+  assertNotDestructive,
+  assertNotProductionUrl,
+  DEFAULT_DESTRUCTIVE_PATTERNS,
+  type ActionDescriptor,
+} from "@silly-rabbit/shared";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { explore } from "./explore.js";
+import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
+import type { LoginCreds } from "./login.js";
+import type { MockSeed, MockVariant } from "./mock/pages.js";
+import { installMockTarget } from "./mock/routes.js";
+import { generateReproSpec } from "./reproSpec.js";
+
+export const MOCK_BASE_URL = "http://mock.local";
+export const DEFAULT_LOCAL_STORE_PATH = ".silly-rabbit/driver-state.json";
+
+export interface CharterLocalRunOptions {
+  charter: string;
+  runId: string;
+  statePath: string;
+  outputDirectory: string;
+  judgeClientFactory: () => AnthropicLike;
+  baseUrl?: string;
+  variant?: MockVariant;
+  loginCreds?: LoginCreds;
+  allowedDomains?: readonly string[];
+  productionUrlPatterns?: readonly RegExp[];
+  locationsPath?: string;
+  maxLlmCalls?: number;
+  maxUsdPerRun?: number;
+}
+
+export interface CharterLocalRunResult {
+  runId: string;
+  newBaselines: number;
+  findings: Finding[];
+  reproSpecPaths: string[];
+  llmCallsUsed: number;
+  costUsd: number;
+  stepsUsed: number;
+}
+
+function buildSeed(): MockSeed {
+  return { recordId: randomUUID(), timestamp: new Date().toISOString(), count: 12 };
+}
+
+export async function runCharterAgainstLocalStore(
+  options: CharterLocalRunOptions,
+): Promise<CharterLocalRunResult> {
+  const {
+    charter,
+    runId,
+    statePath,
+    outputDirectory,
+    judgeClientFactory,
+    loginCreds,
+    locationsPath,
+    maxLlmCalls,
+    maxUsdPerRun,
+  } = options;
+  const usingMock = options.baseUrl === undefined && loginCreds === undefined;
+  const baseUrl = options.baseUrl ?? MOCK_BASE_URL;
+  const variant = options.variant ?? "baseline";
+  const allowedDomains = options.allowedDomains ?? [];
+  const productionUrlPatterns = options.productionUrlPatterns ?? [];
+
+  if (loginCreds) {
+    assertAllowedUrl(baseUrl, allowedDomains);
+    assertNotProductionUrl(baseUrl, productionUrlPatterns);
+    assertAllowedUrl(loginCreds.loginUrl, allowedDomains);
+    assertNotProductionUrl(loginCreds.loginUrl, productionUrlPatterns);
+  } else if (!usingMock) {
+    assertAllowedUrl(baseUrl, allowedDomains);
+    assertNotProductionUrl(baseUrl, productionUrlPatterns);
+  }
+
+  const applyNavigationGuards = Boolean(loginCreds) || !usingMock;
+  const seed = buildSeed();
+  const browser = await chromium.launch();
+  try {
+    const store = await loadLocalStore(statePath);
+    const observations = await explore({
+      charter,
+      baseUrl,
+      browser,
+      loginCreds,
+      installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
+      charterNav: { locationsPath },
+      onBeforeNavigate: applyNavigationGuards
+        ? (url) => {
+            assertAllowedUrl(url, allowedDomains);
+            assertNotProductionUrl(url, productionUrlPatterns);
+          }
+        : undefined,
+      onBeforeAction: applyNavigationGuards
+        ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS)
+        : undefined,
+    });
+
+    const output = await runEngineLoop({
+      runId,
+      charter,
+      observations,
+      existingBaselines: store.baselines,
+      existingFindings: store.findings,
+      judge: { clientFactory: judgeClientFactory },
+      maxLlmCalls,
+      maxUsdPerRun,
+    });
+
+    const urlByScreenId = new Map(
+      observations.map((observation) => [deriveScreenId(observation).screenId, observation.url]),
+    );
+    const reproSpecPaths: string[] = [];
+    for (const finding of output.findings) {
+      if (finding.verdict !== "REGRESSION") {
+        continue;
+      }
+      const url = urlByScreenId.get(finding.screenId);
+      if (!url) {
+        continue;
+      }
+      await mkdir(outputDirectory, { recursive: true });
+      const specPath = join(outputDirectory, `${finding.id}.spec.ts`);
+      await writeFile(specPath, generateReproSpec({ finding, url }), "utf8");
+      reproSpecPaths.push(specPath);
+    }
+
+    await saveLocalStore(statePath, applyEngineOutput(store, output));
+    return {
+      runId,
+      newBaselines: output.baselines.length,
+      findings: output.findings,
+      reproSpecPaths,
+      llmCallsUsed: output.llmCallsUsed,
+      costUsd: output.costUsd,
+      stepsUsed: observations.length,
+    };
+  } finally {
+    await browser.close();
+  }
+}
