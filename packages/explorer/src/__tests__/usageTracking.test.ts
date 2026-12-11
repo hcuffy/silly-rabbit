@@ -1,6 +1,6 @@
 import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
-import { DEFAULT_SONNET_MODEL } from "@silly-rabbit/engine";
-import { describe, expect, it } from "vitest";
+import { DEFAULT_SONNET_MODEL, UnpricedModelError } from "@silly-rabbit/engine";
+import { describe, expect, it, vi } from "vitest";
 import { trackClientUsage } from "../usageTracking.js";
 
 function response(inputTokens: number, outputTokens: number): AnthropicMessageResponse {
@@ -70,8 +70,30 @@ describe("trackClientUsage (D8 cost-tracking fix — previously Run.llmCallsUsed
     },
   );
 
-  it("an unrecognized model contributes zero cost but still counts as a call (matches computeCostUsd's own fallback)", async () => {
-    const { clientFactory, totals } = trackClientUsage(() => fakeClient([response(1000, 1000)]));
+  it("an unpriced model throws UnpricedModelError before the client is called", async () => {
+    const create = vi.fn();
+    const { clientFactory, totals } = trackClientUsage(() => ({ messages: { create } }));
+    const client = clientFactory();
+
+    await expect(
+      client.messages.create({
+        model: "some-unpriced-model",
+        max_tokens: 1024,
+        tools: [],
+        tool_choice: { type: "tool", name: "x" },
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    ).rejects.toThrow(UnpricedModelError);
+
+    expect(create).not.toHaveBeenCalled();
+    expect(totals.llmCallsUsed).toBe(0);
+    expect(totals.costUsd).toBe(0);
+  });
+
+  it("an unpriced model with an override price is tracked using that price", async () => {
+    const { clientFactory, totals } = trackClientUsage(() => fakeClient([response(1000, 1000)]), {
+      "some-unpriced-model": { inputPerMTok: 1, outputPerMTok: 2 },
+    });
     const client = clientFactory();
     await client.messages.create({
       model: "some-unpriced-model",
@@ -82,6 +104,6 @@ describe("trackClientUsage (D8 cost-tracking fix — previously Run.llmCallsUsed
     });
 
     expect(totals.llmCallsUsed).toBe(1);
-    expect(totals.costUsd).toBe(0);
+    expect(totals.costUsd).toBeCloseTo((1000 * 1 + 1000 * 2) / 1_000_000, 10);
   });
 });

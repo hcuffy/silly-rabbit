@@ -49,6 +49,7 @@ export interface JudgeRunOptions {
   sonnetModel?: string;
   opusModel?: string;
   confidenceThreshold?: number;
+  modelPricing?: ModelPricingTable;
 }
 
 export const DEFAULT_SONNET_MODEL = "claude-sonnet-4-6";
@@ -57,16 +58,62 @@ export const DEFAULT_CONFIDENCE_THRESHOLD = 0.5;
 const MAX_TOKENS = 1024;
 const VERDICT_TOOL_NAME = "submit_verdict";
 
-const MODEL_PRICING: Record<string, { inputPerMTok: number; outputPerMTok: number }> = {
+export interface ModelPricing {
+  inputPerMTok: number;
+  outputPerMTok: number;
+}
+
+export type ModelPricingTable = Record<string, ModelPricing>;
+
+const BUNDLED_MODEL_PRICING: ModelPricingTable = {
   [DEFAULT_SONNET_MODEL]: { inputPerMTok: 3, outputPerMTok: 15 },
   [DEFAULT_OPUS_MODEL]: { inputPerMTok: 5, outputPerMTok: 25 },
 };
 
-export function computeCostUsd(model: string, usage: { input_tokens: number; output_tokens: number }): number {
-  const pricing = MODEL_PRICING[model];
-  if (!pricing) {
-    return 0;
+export class UnpricedModelError extends Error {
+  readonly model: string;
+
+  constructor(model: string) {
+    super(
+      `No price known for model "${model}", so MAX_USD_PER_RUN cannot be enforced and the run was stopped before any call. ` +
+        `Provide a price via the modelPricing option: { "${model}": { inputPerMTok: <usd>, outputPerMTok: <usd> } }.`,
+    );
+    this.name = "UnpricedModelError";
+    this.model = model;
   }
+}
+
+export class InvalidModelPricingError extends Error {
+  readonly model: string;
+
+  constructor(model: string) {
+    super(`Price for model "${model}" must have finite, non-negative inputPerMTok and outputPerMTok values.`);
+    this.name = "InvalidModelPricingError";
+    this.model = model;
+  }
+}
+
+function lookupPricing(table: ModelPricingTable | undefined, model: string): ModelPricing | undefined {
+  return table && Object.hasOwn(table, model) ? table[model] : undefined;
+}
+
+function isValidPrice(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+
+export function resolveModelPricing(model: string, overrides?: ModelPricingTable): ModelPricing {
+  const pricing = lookupPricing(overrides, model) ?? lookupPricing(BUNDLED_MODEL_PRICING, model);
+  if (!pricing) {
+    throw new UnpricedModelError(model);
+  }
+  if (!isValidPrice(pricing.inputPerMTok) || !isValidPrice(pricing.outputPerMTok)) {
+    throw new InvalidModelPricingError(model);
+  }
+  return pricing;
+}
+
+export function computeCostUsd(model: string, usage: { input_tokens: number; output_tokens: number }, overrides?: ModelPricingTable): number {
+  const pricing = resolveModelPricing(model, overrides);
   return (usage.input_tokens * pricing.inputPerMTok + usage.output_tokens * pricing.outputPerMTok) / 1_000_000;
 }
 
@@ -113,7 +160,13 @@ interface CallResult {
   infraError?: string;
 }
 
-async function callModel(input: JudgeInput, client: AnthropicLike, model: string): Promise<CallResult> {
+interface ModelTarget {
+  model: string;
+  pricing?: ModelPricingTable;
+}
+
+async function callModel(input: JudgeInput, client: AnthropicLike, target: ModelTarget): Promise<CallResult> {
+  const { model, pricing } = target;
   try {
     const response = await client.messages.create({
       model,
@@ -123,12 +176,15 @@ async function callModel(input: JudgeInput, client: AnthropicLike, model: string
       messages: [{ role: "user", content: buildPrompt(input) }],
     });
 
-    const usage: JudgeUsage = { llmCallsUsed: 1, costUsd: computeCostUsd(model, response.usage) };
+    const usage: JudgeUsage = { llmCallsUsed: 1, costUsd: computeCostUsd(model, response.usage, pricing) };
     const toolUse = response.content.find((block) => block.type === "tool_use" && block.name === VERDICT_TOOL_NAME);
     const parsed = toolUse ? VerdictInputSchema.safeParse(toolUse.input) : undefined;
 
     return { verdict: parsed?.success ? parsed.data : undefined, usage };
   } catch (error) {
+    if (error instanceof UnpricedModelError || error instanceof InvalidModelPricingError) {
+      throw error;
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `judge: ${model} unavailable — this finding will show as NEEDS_HUMAN without a reasoned verdict. ` +
@@ -154,7 +210,10 @@ export async function runJudge(
   const opusModel = options.opusModel ?? DEFAULT_OPUS_MODEL;
   const threshold = options.confidenceThreshold ?? DEFAULT_CONFIDENCE_THRESHOLD;
 
-  const sonnet = await callModel(input, options.clientFactory(), sonnetModel);
+  resolveModelPricing(sonnetModel, options.modelPricing);
+  resolveModelPricing(opusModel, options.modelPricing);
+
+  const sonnet = await callModel(input, options.clientFactory(), { model: sonnetModel, pricing: options.modelPricing });
   if (!sonnet.verdict) {
     return {
       verdict: "NEEDS_HUMAN",
@@ -170,7 +229,7 @@ export async function runJudge(
     return { ...sonnet.verdict, ...sonnet.usage, escalatedToOpus: false };
   }
 
-  const opus = await callModel(input, options.clientFactory(), opusModel);
+  const opus = await callModel(input, options.clientFactory(), { model: opusModel, pricing: options.modelPricing });
   const combinedUsage: JudgeUsage = {
     llmCallsUsed: sonnet.usage.llmCallsUsed + opus.usage.llmCallsUsed,
     costUsd: sonnet.usage.costUsd + opus.usage.costUsd,

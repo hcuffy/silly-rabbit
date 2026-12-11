@@ -1,0 +1,57 @@
+import { z } from "zod";
+
+export const MAX_WAIT_MILLISECONDS = 10_000;
+export const RESERVED_STEP_KEYS = ["act", "if", "while"] as const;
+
+export const NonEmptyText = z.string().min(1);
+
+const RoleAndName = z.strictObject({ role: NonEmptyText, name: NonEmptyText });
+const TextOrRoleAndName = z.union([NonEmptyText, RoleAndName], { error: "expected text, or { role, name }" });
+
+export const ASSERT_KINDS = {
+  visible: z.strictObject({ visible: TextOrRoleAndName }),
+  notVisible: z.strictObject({ notVisible: TextOrRoleAndName }),
+  url: z.strictObject({ url: NonEmptyText }),
+  count: z.strictObject({ count: z.strictObject({ role: NonEmptyText, name: NonEmptyText, n: z.number().int().min(0) }) }),
+  ai: z.strictObject({ ai: NonEmptyText }),
+};
+
+export const AssertSchema = z.union([ASSERT_KINDS.visible, ASSERT_KINDS.notVisible, ASSERT_KINDS.url, ASSERT_KINDS.count, ASSERT_KINDS.ai]);
+
+const NavigateStep = z.strictObject({ navigate: NonEmptyText });
+const ClickStep = z.strictObject({ click: NonEmptyText });
+const HoverStep = z.strictObject({ hover: NonEmptyText });
+const TypeStep = z.strictObject({ type: z.strictObject({ target: NonEmptyText, value: z.string() }) });
+const SelectStep = z.strictObject({ select: z.strictObject({ target: NonEmptyText, option: NonEmptyText }) });
+const PressStep = z.strictObject({
+  press: z.union([NonEmptyText, z.strictObject({ key: NonEmptyText, target: NonEmptyText.optional() })], {
+    error: "expected a key name, or { key, target }",
+  }),
+});
+const WaitStep = z.strictObject({ wait: z.number().int().min(1).max(MAX_WAIT_MILLISECONDS) });
+const AssertStep = z.strictObject({ assert: AssertSchema });
+
+export const ModuleParameterValue = z.union([z.string(), z.number(), z.boolean()], { error: "expected a string, number or boolean" });
+const ModuleName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, { error: "expected a module name such as accept-cookies" });
+export const ModuleStepSchema = z.strictObject({ module: ModuleName, with: z.record(z.string(), ModuleParameterValue).optional() });
+
+export const ActionStepSchema = z.union([NavigateStep, ClickStep, TypeStep, SelectStep, HoverStep, PressStep, WaitStep, AssertStep]);
+export const StepSchema = z.union([ActionStepSchema, ModuleStepSchema]);
+
+export const ACTION_STEP_SHAPES: Record<string, z.ZodType> = {
+  navigate: NavigateStep,
+  click: ClickStep,
+  type: TypeStep,
+  select: SelectStep,
+  hover: HoverStep,
+  press: PressStep,
+  wait: WaitStep,
+  assert: z.strictObject({ assert: z.unknown() }),
+};
+
+export const TEST_STEP_SHAPES: Record<string, z.ZodType> = { ...ACTION_STEP_SHAPES, module: ModuleStepSchema };
+export const BEFORE_STEP_SHAPES: Record<string, z.ZodType> = { module: ModuleStepSchema };
+
+export type Step = z.infer<typeof StepSchema>;
+export type ActionStep = z.infer<typeof ActionStepSchema>;
+export type ModuleStep = z.infer<typeof ModuleStepSchema>;

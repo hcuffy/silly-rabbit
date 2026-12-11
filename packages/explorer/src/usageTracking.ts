@@ -1,4 +1,4 @@
-import { computeCostUsd, type AnthropicLike } from "@silly-rabbit/engine";
+import { computeCostUsd, resolveModelPricing, type AnthropicLike, type ModelPricingTable } from "@silly-rabbit/engine";
 
 export interface UsageTotals {
   llmCallsUsed: number;
@@ -10,7 +10,7 @@ export interface TrackedClientFactory {
   totals: UsageTotals;
 }
 
-export function trackClientUsage(clientFactory: () => AnthropicLike): TrackedClientFactory {
+export function trackClientUsage(clientFactory: () => AnthropicLike, modelPricing?: ModelPricingTable): TrackedClientFactory {
   const totals: UsageTotals = { llmCallsUsed: 0, costUsd: 0 };
 
   const wrappedFactory = (): AnthropicLike => {
@@ -18,9 +18,10 @@ export function trackClientUsage(clientFactory: () => AnthropicLike): TrackedCli
     return {
       messages: {
         create: async (parameters) => {
+          resolveModelPricing(parameters.model, modelPricing);
           const response = await client.messages.create(parameters);
           totals.llmCallsUsed += 1;
-          totals.costUsd += computeCostUsd(parameters.model, response.usage);
+          totals.costUsd += computeCostUsd(parameters.model, response.usage, modelPricing);
           return response;
         },
       },
