@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import {
   assertAllowedUrl,
   assertNotProductionUrl,
@@ -111,6 +112,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         "(--help for full usage and examples)",
     );
   }
+  assertRunModelsPriced();
   const charter = values.charter;
   const runId = values.run;
   const variant = values.variant as MockVariant;
@@ -119,7 +121,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
-  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 25);
+  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
   const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
 
   const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);

@@ -9,6 +9,7 @@ import {
   type AnthropicLike,
   type AnthropicMessageResponse,
 } from "../judge.js";
+import { assertRunModelsPriced } from "../preflight.js";
 
 function toolUseResponse(input: unknown, usage: { input_tokens: number; output_tokens: number }): AnthropicMessageResponse {
   return { content: [{ type: "tool_use", name: "submit_verdict", input }], usage };
@@ -96,5 +97,19 @@ describe("fail-closed cost pricing (HEN-159)", () => {
     expect(() => computeCostUsd("mystery-model", usage, { "mystery-model": { inputPerMTok: bad, outputPerMTok: 1 } })).toThrow(
       InvalidModelPricingError,
     );
+  });
+});
+
+describe("assertRunModelsPriced", () => {
+  it("passes for the bundled run models", () => {
+    expect(() => assertRunModelsPriced()).not.toThrow();
+  });
+
+  it("throws UnpricedModelError before any run for an unknown model", () => {
+    expect(() => assertRunModelsPriced(undefined, [DEFAULT_SONNET_MODEL, "mystery-model"])).toThrow(UnpricedModelError);
+  });
+
+  it("accepts an unknown model that has an override price", () => {
+    expect(() => assertRunModelsPriced({ "mystery-model": { inputPerMTok: 1, outputPerMTok: 2 } }, ["mystery-model"])).not.toThrow();
   });
 });
