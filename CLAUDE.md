@@ -95,3 +95,5 @@ Staff-level pairing engineer fluent in:
 Keep MILESTONES.md and CLAUDE.md in sync as work lands. Use versioning for milestones.
 
 Always give Claude Code instructions when possible.
+
+Team roles, flow and the 7-field brief format are in [TEAM.md](TEAM.md) and [BRIEF.md](BRIEF.md).
