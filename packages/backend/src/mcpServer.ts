@@ -2,6 +2,7 @@ import "dotenv/config";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import Anthropic from "@anthropic-ai/sdk";
+import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import type { LoginCreds } from "@silly-rabbit/driver";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { closeMongo, connectMongo } from "./db/connection.js";
@@ -60,13 +61,14 @@ function parseLoginCreds(environment: NodeJS.ProcessEnv): LoginCreds | undefined
 }
 
 async function main(): Promise<void> {
+  assertRunModelsPriced();
   const mongoUri = process.env.MONGO_URI ?? "mongodb://localhost:27017/silly-rabbit";
   const reproSpecDirectory = process.env.REPRO_SPEC_DIR ?? "./repro-specs";
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const screenshotStorageCapBytes = Number(process.env.SCREENSHOT_STORAGE_CAP_MB ?? DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
-  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 25);
+  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
   const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
-  const maxSteps = Number(process.env.MAX_STEPS ?? 40);
+  const maxSteps = Number(process.env.MAX_STEPS ?? 200);
   const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
   const loginCreds = parseLoginCreds(process.env);
   const storageState = process.env.STORAGE_STATE_PATH || undefined;

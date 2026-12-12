@@ -11,6 +11,7 @@ screenshots/
 docs/*
 Milestones.md
 .leakcheck
+!docs/decisions/
 !docs/about.md
 !docs/developer-wiki.md
 .npmrc

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
+import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import type { ActionDescriptor, LoginCreds } from "@silly-rabbit/driver";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { buildApp } from "./app.js";
@@ -88,14 +89,15 @@ function parseCookieSameSite(environmentValue: string | undefined): "lax" | "non
 }
 
 async function main(): Promise<void> {
+  assertRunModelsPriced();
   const mongoUri = process.env.MONGO_URI ?? "mongodb://localhost:27017/silly-rabbit";
   const port = Number(process.env.PORT ?? 8000);
   const reproSpecDirectory = process.env.REPRO_SPEC_DIR ?? "./repro-specs";
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const screenshotStorageCapBytes = Number(process.env.SCREENSHOT_STORAGE_CAP_MB ?? DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
-  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 25);
+  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
   const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
-  const maxSteps = Number(process.env.MAX_STEPS ?? 40);
+  const maxSteps = Number(process.env.MAX_STEPS ?? 200);
   const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
   const loginCreds = parseLoginCreds(process.env);
   const storageState = process.env.STORAGE_STATE_PATH || undefined;

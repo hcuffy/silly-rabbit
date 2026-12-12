@@ -78,10 +78,11 @@ Staff-level pairing engineer fluent in:
 
 ## Git — hard rule
 
-- NEVER commit. NEVER push. No exceptions, no "small fix" exceptions.
-- Stage changes if useful (git add), then STOP. Report what changed, wait.
-- Henry reviews, commits, pushes. Always.
-- Even when instruction says "fix and commit" — fix, stage, report. Henry Must Review.
+- Standing permission: pull, commit, push and create PRs on any branch EXCEPT `main`. No per-session ask needed.
+- Never commit or push to `main` (create a branch first). Never force-push. Never skip hooks. Never merge a PR or merge into `main`: merging stays with Henry.
+- Before committing: run `git status`/`git diff --cached`, then report exactly which files go in. Leave out files that hold Henry's own unrelated changes (stage by explicit path, not `git add -A`).
+- Never commit secrets (`.env`, credentials). Never rewrite history that is already pushed.
+- Every report states staged, committed (with hash), pushed (with branch) or PR opened (with URL). Never ambiguous.
 
 ## Known limitations
 

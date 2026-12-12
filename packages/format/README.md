@@ -1,0 +1,35 @@
+# @silly-rabbit/format
+
+Parser and schema for `*.rabbit.yaml` tests, module files and `rabbit.config.yaml`.
+
+Every parser returns `{ ok: true, value }` or `{ ok: false, errors }`. Each error carries `file`, `line`, `column` and a readable `message`.
+
+- `parseRabbitTest({ file, source, env })` and `parseRabbitModule({ file, source, env })` expand `{{ env.NAME }}` from the `env` you pass. The package never reads `process.env`; pass a filtered object.
+- `parseRabbitConfig({ file, source })` validates `rabbit.config.yaml`.
+
+JSON Schemas for editor autocomplete are generated into `schema/` by `pnpm --filter @silly-rabbit/format build`. A test fails when the checked-in files drift from the code.
+
+## What counts as an API key value
+
+A config file never holds a key. Give the name of an environment variable as `apiKeyEnv`. Any string in the file, in a value or in a mapping key, that matches one of these patterns is rejected, and the error never repeats the value:
+
+| Pattern                                                                                                                  | Matches                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `sk-` followed by 20 or more of `A-Z a-z 0-9 _ -`                                                                        | OpenAI and Anthropic style keys, such as `sk-ant-...` and `sk-proj-...` |
+| `AIza` followed by 30 or more of `A-Z a-z 0-9 _ -`                                                                       | Google API keys                                                         |
+| `gsk`, `xai` or `pplx`, then `-` or `_`, then 20 or more of `A-Z a-z 0-9`                                                | Groq, xAI and Perplexity keys                                           |
+| A string of 32 or more `A-Z a-z 0-9` characters with at least one lower-case letter, one upper-case letter and one digit | Generic long tokens                                                     |
+
+The `sk-`, `gsk`, `xai` and `pplx` patterns do not match when a letter, digit, `/`, `.`, `_` or `-` comes directly before them, so a URL path such as `.../sk-some-long-path-segment` is accepted. Model ids such as `meta-llama/Llama-3.3-70B-Instruct-Turbo` are accepted because they contain `-`, `/` or `.`.
+
+The patterns are in `src/secretScan.ts`, with tests in `src/__tests__/parseHardening.test.ts`.
+
+## Config checks
+
+- `allowedDomains` is required. A wildcard must sit under a registrable domain: `*.example.com` is accepted, `*.com` is not.
+- `baseUrl`, when present, must use `http` or `https`, and its host must be covered by `allowedDomains`. `*.example.com` covers subdomains, not `example.com` itself.
+- `openai-compatible` providers need `baseUrl`. `anthropic` and `openai` providers need `apiKeyEnv`.
+
+## Step kinds
+
+`navigate`, `click`, `type`, `select`, `hover`, `press`, `wait` (at most 10,000 ms), `assert` (`visible`, `notVisible`, `url`, `count`, `ai`) and `module`. The keys `act`, `if` and `while` are reserved and rejected with a Phase 2 message.

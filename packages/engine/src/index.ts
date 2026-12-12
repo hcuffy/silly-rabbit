@@ -4,6 +4,7 @@ export * from "./fingerprint.js";
 export * from "./judge.js";
 export * from "./mask.js";
 export * from "./oracle.js";
+export * from "./preflight.js";
 export * from "./runner.js";
 export * from "./screenId.js";
 export * from "./types.js";
