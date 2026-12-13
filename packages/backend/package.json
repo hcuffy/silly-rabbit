@@ -12,27 +12,27 @@
     "mcp": "DOTENV_CONFIG_PATH=../../.env tsx src/mcpServer.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.105.0",
-    "@fastify/cookie": "11.1.2",
-    "@fastify/cors": "^11.2.0",
-    "@fastify/rate-limit": "11.1.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@fastify/cookie": "11.1.5",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "11.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@silly-rabbit/driver": "workspace:*",
     "@silly-rabbit/engine": "workspace:*",
     "@silly-rabbit/explorer": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
-    "dotenv": "^17.4.2",
-    "fastify": "^5.8.5",
-    "mongodb": "^7.3.0",
-    "playwright": "^1.61.0",
-    "zod": "^4.4.3"
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.9",
+    "mongodb": "^7.10.0",
+    "playwright": "^1.66.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/pngjs": "^6.0.5",
-    "mongodb-memory-server": "^11.2.0",
+    "mongodb-memory-server": "^12.0.0",
     "pngjs": "^7.0.0",
-    "tsx": "^4.19.0",
-    "typescript": "^5.6.0",
-    "vitest": "^4.0.0"
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

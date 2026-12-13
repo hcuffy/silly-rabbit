@@ -12,12 +12,12 @@
   "dependencies": {
     "@silly-rabbit/engine": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
-    "playwright": "^1.60.0",
-    "zod": "^4.4.3"
+    "playwright": "^1.66.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@silly-rabbit/driver": "workspace:*",
-    "typescript": "^5.6.0",
-    "vitest": "^4.0.0"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -8,18 +8,22 @@ const WHITE = "#ffffff";
 
 function readToken(css: string, name: string): string {
   const match = css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
-  if (!match) {
+  const hex = match?.[1];
+  if (!hex) {
     throw new Error(`token --${name} not found or not a plain hex literal in styles.css`);
   }
-  return match[1];
+  return hex;
+}
+
+function linearize(channel: number): number {
+  return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
 function relativeLuminance(hex: string): number {
   const r = Number.parseInt(hex.slice(1, 3), 16) / 255;
   const g = Number.parseInt(hex.slice(3, 5), 16) / 255;
   const b = Number.parseInt(hex.slice(5, 7), 16) / 255;
-  const [linearR, linearG, linearB] = [r, g, b].map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * linearR + 0.7152 * linearG + 0.0722 * linearB;
+  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
 }
 
 function contrastRatio(hexA: string, hexB: string): number {
@@ -223,11 +227,14 @@ describe("live-review bugfix round #2 — FieldHint tooltip contrast (real audit
       const tooltipBlock = css.match(/\.field-hint::after \{[^}]*\}/s)?.[0] ?? "";
       const backgroundMatch = tooltipBlock.match(/background: var\(--([\w-]+)\);/);
       const colorMatch = tooltipBlock.match(/\n {2}color: var\(--([\w-]+)\);/);
-      expect(backgroundMatch).not.toBeNull();
-      expect(colorMatch).not.toBeNull();
+      const backgroundToken = backgroundMatch?.[1];
+      const colorToken = colorMatch?.[1];
+      if (!backgroundToken || !colorToken) {
+        throw new Error("tooltip background/color tokens not found in .field-hint::after");
+      }
 
-      const backgroundHex = readToken(css, backgroundMatch![1]);
-      const textHex = readToken(css, colorMatch![1]);
+      const backgroundHex = readToken(css, backgroundToken);
+      const textHex = readToken(css, colorToken);
       expect(contrastRatio(textHex, backgroundHex)).toBeGreaterThanOrEqual(4.5);
     },
   );
