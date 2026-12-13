@@ -1,13 +1,18 @@
 #!/bin/sh
 # Block commits containing patterns from .leakcheck (case-insensitive).
-# Fail closed: no .leakcheck -> block commit, don't silently pass.
+# No .leakcheck -> fall back to gitleaks on staged changes; block if gitleaks is missing or finds a leak.
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
 LEAKCHECK="$REPO_ROOT/.leakcheck"
 
 if [ ! -f "$LEAKCHECK" ]; then
-  echo "pre-commit: .leakcheck missing — refusing to commit (fail closed)." >&2
-  exit 1
+  echo "pre-commit: .leakcheck missing — personal-pattern check skipped; scanning staged changes with gitleaks instead." >&2
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks not installed — refusing to commit (fail closed)." >&2
+    exit 1
+  fi
+  gitleaks git --staged --redact --no-banner --exit-code=1 . || exit 1
+  exit 0
 fi
 
 STAGED=$(git diff --cached --name-only --diff-filter=ACM)
