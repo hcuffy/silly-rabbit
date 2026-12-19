@@ -4,9 +4,3 @@ packages:
 allowBuilds:
   mongodb-memory-server: true
   esbuild: false
-
-minimumReleaseAgeExclude:
-  - eslint-plugin-unicorn@81.0.1
-  - jsdom@31.3.0
-  - tsx@4.23.16
-  - whatwg-url@17.3.2

@@ -4,7 +4,7 @@ Read [`CLAUDE.md`](./CLAUDE.md) and [`Silly-Rabbit-Build-Plan.md`](./Silly-Rabbi
 
 ## Local commands
 
-Run `corepack enable` once per machine first — `package.json`'s `packageManager` field pins an exact pnpm version (currently `10.34.1`); corepack reads that field and transparently uses the matching pnpm release, so your local pnpm always matches the one this lockfile was generated with. Node version is pinned in `.nvmrc` (`nvm use`) and enforced at install time (`engine-strict=true` in `.npmrc` — `pnpm install` fails loud, not silently, on a mismatched Node).
+Install pnpm directly at the exact version `package.json`'s `packageManager` field pins (currently `11.29.1`), for example `npm install -g pnpm@11.29.1`; do not use corepack. A matching pnpm keeps your install identical to the one this lockfile was generated with. Node version is pinned in `.nvmrc` (`nvm use`) and enforced at install time (`engine-strict=true` in `.npmrc` — `pnpm install` fails loud, not silently, on a mismatched Node).
 
 ```bash
 pnpm install
