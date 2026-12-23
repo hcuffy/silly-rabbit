@@ -130,4 +130,79 @@ describe("explore() attaches the stored login and reports an honest auth outcome
     expect((error as Error).message).not.toContain("not-a-real-password");
     expect(outcomes).toEqual([]);
   });
+
+  describe("together with smoke mode and routes.exclude", () => {
+    it("smoke mode attaches the stored login: the protected root is visited and reported authenticated", async () => {
+      const storageState = await captureStorageState();
+      const { outcomes, onAuthOutcome } = collectOutcomes();
+
+      const observations = await explore({
+        charter: "smoke",
+        mode: "smoke",
+        baseUrl: target.baseUrl,
+        browser,
+        storageState,
+        loginUrl: `${target.baseUrl}/login`,
+        routes: { include: ["/dashboard"], exclude: [] },
+        onAuthOutcome,
+      });
+
+      expect(observations.map((observation) => new URL(observation.url).pathname)).toEqual(["/", "/dashboard"]);
+      expect(outcomes).toHaveLength(1);
+      expect(outcomes[0]).toMatchObject({ loginStatus: "authenticated", method: "storage_state" });
+    });
+
+    it("smoke mode with an expired stored login fails with the expired outcome instead of smoke-testing the login page", async () => {
+      const storageState = await captureStorageState();
+      target.revokeSessions();
+
+      const error = await explore({
+        charter: "smoke",
+        mode: "smoke",
+        baseUrl: target.baseUrl,
+        browser,
+        storageState,
+        loginUrl: `${target.baseUrl}/login`,
+      }).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(AuthenticationFailedError);
+      expect((error as AuthenticationFailedError).authOutcome.loginStatus).toBe("expired");
+    });
+
+    it("a post-load drop by routes.exclude is not mistaken for an expired login, and the authenticated outcome comes from a kept page", async () => {
+      const storageState = await captureStorageState();
+      const { outcomes, onAuthOutcome } = collectOutcomes();
+
+      const observations = await explore({
+        charter: "smoke",
+        mode: "smoke",
+        baseUrl: target.baseUrl,
+        browser,
+        storageState,
+        routes: { include: ["/public"], exclude: ["/"] },
+        onAuthOutcome,
+      });
+
+      expect(observations.map((observation) => new URL(observation.url).pathname)).toEqual(["/public"]);
+      expect(outcomes).toHaveLength(1);
+      expect(outcomes[0]?.loginStatus).toBe("authenticated");
+    });
+
+    it("an expired login redirecting into an excluded route is dropped as excluded, not reported as an auth failure", async () => {
+      const storageState = await captureStorageState();
+      target.revokeSessions();
+
+      const error = await explore({
+        charter: CHARTER,
+        baseUrl: target.baseUrl,
+        browser,
+        storageState,
+        charterNav: { locationsPath: "/dashboard" },
+        routes: { include: [], exclude: ["/login"] },
+      }).catch((caught: unknown) => caught);
+
+      expect(error).not.toBeInstanceOf(AuthenticationFailedError);
+      expect((error as Error).message).toContain("routes.exclude");
+    });
+  });
 });

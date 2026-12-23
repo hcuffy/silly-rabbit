@@ -1,5 +1,5 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike } from "@silly-rabbit/engine";
-import type { AuthOutcome, Finding } from "@silly-rabbit/shared";
+import type { AuthOutcome, Finding, RouteScope, RunMode } from "@silly-rabbit/shared";
 import {
   assertAllowedUrl,
   assertNotDestructive,
@@ -16,14 +16,17 @@ import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.
 import type { LoginCreds } from "./login.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import type { MockSeed, MockVariant } from "./mock/pages.js";
+import { MOCK_BASE_URL } from "./mock/constants.js";
 import { installMockTarget } from "./mock/routes.js";
 import { generateReproSpec } from "./reproSpec.js";
 
-export const MOCK_BASE_URL = "http://mock.local";
+export { MOCK_BASE_URL };
 export const DEFAULT_LOCAL_STORE_PATH = ".silly-rabbit/driver-state.json";
 
 export interface CharterLocalRunOptions {
   charter: string;
+  mode?: RunMode;
+  routes?: RouteScope;
   runId: string;
   statePath: string;
   outputDirectory: string;
@@ -39,6 +42,7 @@ export interface CharterLocalRunOptions {
   locationsPath?: string;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
+  maxSteps?: number;
 }
 
 export interface CharterLocalRunResult {
@@ -56,11 +60,11 @@ function buildSeed(): MockSeed {
   return { recordId: randomUUID(), timestamp: new Date().toISOString(), count: 12 };
 }
 
-export async function runCharterAgainstLocalStore(
-  options: CharterLocalRunOptions,
-): Promise<CharterLocalRunResult> {
+export async function runCharterAgainstLocalStore(options: CharterLocalRunOptions): Promise<CharterLocalRunResult> {
   const {
     charter,
+    mode,
+    routes,
     runId,
     statePath,
     outputDirectory,
@@ -72,6 +76,7 @@ export async function runCharterAgainstLocalStore(
     locationsPath,
     maxLlmCalls,
     maxUsdPerRun,
+    maxSteps,
   } = options;
   const usingMock = options.baseUrl === undefined && loginCreds === undefined && storageState === undefined;
   const baseUrl = options.baseUrl ?? MOCK_BASE_URL;
@@ -97,6 +102,9 @@ export async function runCharterAgainstLocalStore(
     let authOutcome: AuthOutcome | undefined;
     const observations = await explore({
       charter,
+      mode,
+      routes,
+      maxSteps,
       baseUrl,
       browser,
       loginCreds,
@@ -114,14 +122,13 @@ export async function runCharterAgainstLocalStore(
             assertNotProductionUrl(url, productionUrlPatterns);
           }
         : undefined,
-      onBeforeAction: applyNavigationGuards
-        ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS)
-        : undefined,
+      onBeforeAction: applyNavigationGuards ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS) : undefined,
     });
 
     const output = await runEngineLoop({
       runId,
       charter,
+      mode,
       observations,
       existingBaselines: store.baselines,
       existingFindings: store.findings,
@@ -130,9 +137,7 @@ export async function runCharterAgainstLocalStore(
       maxUsdPerRun,
     });
 
-    const urlByScreenId = new Map(
-      observations.map((observation) => [deriveScreenId(observation).screenId, observation.url]),
-    );
+    const urlByScreenId = new Map(observations.map((observation) => [deriveScreenId(observation).screenId, observation.url]));
     const reproSpecPaths: string[] = [];
     for (const finding of output.findings) {
       if (finding.verdict !== "REGRESSION") {

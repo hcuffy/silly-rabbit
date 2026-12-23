@@ -50,3 +50,16 @@ export { getTriggeredBy } from "./triggeredBy.js";
 export { installMockTarget } from "./mock/routes.js";
 export { renderLocationDetailHtml, renderLocationsListHtml } from "./mock/pages.js";
 export type { MockSeed, MockVariant } from "./mock/pages.js";
+export { resolveExplorationPlan } from "./explorationPlan.js";
+export type { ExplorationPlanInput } from "./explorationPlan.js";
+export { isRouteExcluded, matchesRoutePattern } from "./routeScope.js";
+export {
+  discoverRunFiles,
+  loadRunFileAtPath,
+  loadRunFileByName,
+  loadRunFileByReference,
+  MAX_RUN_FILE_BYTES,
+  RUN_FILE_SUFFIX,
+  RunFileError,
+} from "./runFiles.js";
+export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";

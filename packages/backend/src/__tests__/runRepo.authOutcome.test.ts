@@ -9,6 +9,7 @@ function newRun(): Run {
   return {
     id: randomUUID(),
     charter: "test the locations flow",
+    mode: "charter",
     targetBaseUrl: "https://app.example.com",
     status: "PENDING",
     startedAt: new Date(),

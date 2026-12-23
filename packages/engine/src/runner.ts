@@ -85,6 +85,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     clientFactory: createBudgetedClientFactory(input.judge.clientFactory, budget, input.judge.modelPricing),
   };
 
+  const isSmokeRun = input.mode === "smoke";
   const newBaselines: Baseline[] = [];
   const findings: Finding[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
@@ -96,11 +97,11 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
-    if (!existingBaseline) {
+    if (!isSmokeRun && !existingBaseline) {
       const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
       newBaselines.push(learned);
       baselineByScreen.set(screenId, learned);
-    } else if (existingBaseline.fingerprint !== fingerprint) {
+    } else if (!isSmokeRun && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
       drafts.push({
         screenId,
         type: "STATE_DIVERGENCE",
@@ -133,7 +134,9 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   }
 
   for (const [screenId, seenDedupKeys] of dedupKeysByScreen) {
-    const openPrior = input.existingFindings.filter((f) => f.screenId === screenId && (f.status === "NEW" || f.status === "RECURRING"));
+    const openPrior = input.existingFindings.filter(
+      (f) => f.screenId === screenId && (f.status === "NEW" || f.status === "RECURRING") && !(isSmokeRun && f.type === "STATE_DIVERGENCE"),
+    );
     for (const prior of openPrior) {
       if (!seenDedupKeys.has(prior.dedupKey)) {
         findings.push({ ...prior, status: "RESOLVED", runId: input.runId, updatedAt: now });

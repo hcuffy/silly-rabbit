@@ -1,6 +1,7 @@
 export * from "./schemas/authOutcome.js";
 export * from "./schemas/finding.js";
 export * from "./schemas/run.js";
+export * from "./schemas/runMode.js";
 export * from "./schemas/appMap.js";
 export * from "./schemas/cycle.js";
 export * from "./schemas/navMap.js";
@@ -19,3 +20,4 @@ export * from "./analytics/judgeAccuracy.js";
 export * from "./safetyGuards.js";
 export * from "./chromiumSandbox.js";
 export * from "./targetProfileOverrides.js";
+export * from "./runScope.js";

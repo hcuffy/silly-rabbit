@@ -108,6 +108,7 @@ async function main(): Promise<void> {
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
   const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGIN ?? "http://localhost:5173");
   const charterNav = { locationsPath: process.env.TARGET_LOCATIONS_PATH || undefined };
+  const runConfigDirectory = process.env.RUN_CONFIG_DIR || undefined;
   const dashboardPassword = requireEnvironmentVariable(process.env, "DASHBOARD_PASSWORD");
   const sessionSecretPath = process.env.SESSION_SECRET_PATH || DEFAULT_SESSION_SECRET_PATH;
   const sessionSecret = await resolveSessionSecret(process.env, sessionSecretPath);
@@ -177,6 +178,7 @@ async function main(): Promise<void> {
     allowedDomains,
     productionUrlPatterns,
     charterNav,
+    runConfigDirectory,
     corsOrigins,
     dashboardPassword,
     sessionSecret,

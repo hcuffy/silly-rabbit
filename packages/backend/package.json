@@ -20,6 +20,7 @@
     "@silly-rabbit/driver": "workspace:*",
     "@silly-rabbit/engine": "workspace:*",
     "@silly-rabbit/explorer": "workspace:*",
+    "@silly-rabbit/format": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
     "dotenv": "^18.0.10",
     "fastify": "^5.12.9",

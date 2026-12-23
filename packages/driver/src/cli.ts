@@ -1,38 +1,32 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
-import {
-  assertAllowedUrl,
-  assertNotProductionUrl,
-  buildTargetProfileOverrides,
-  parseAllowedDomains,
-  parseProductionUrlPatterns,
-} from "@silly-rabbit/shared";
-import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
-import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
-import { MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
-import type { LoginCreds } from "./login.js";
+import { executeCliRun } from "./cliExecute.js";
+import { resolveCliRunRequests } from "./cliRunRequests.js";
 import type { MockVariant } from "./mock/pages.js";
-import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
-import { closeMongo, connectMongo, RunStore } from "./runStore.js";
-import { extractAuthOutcome } from "./authentication.js";
-import { loadLoginState, resolveStorageStateDirectory, type StoredLoginState } from "./storageStateStore.js";
-import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
-import { getTriggeredBy } from "./triggeredBy.js";
+import { closeMongo, connectMongo } from "./runStore.js";
 
 const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
-const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
 
-const HELP_TEXT = `explore — run a charter-scripted Silly Rabbit check.
+const HELP_TEXT = `explore — run a charter-scripted or smoke Silly Rabbit check.
 
 Usage:
   explore --charter <text> --run <run-id> [options]
+  explore --mode smoke --run <run-id> [options]
+  explore --config <name-or-path> [--run <run-id>] [options]
 
-Required:
-  --charter <text>   Plain-language instruction, e.g. "test the locations flow"
+Required (without --config):
   --run <id>         An identifier for this run (yours to pick, e.g. "local-1")
+  --charter <text>   Plain-language instruction, e.g. "test the locations flow" (charter mode only)
 
 Options:
+  --mode <name>      charter | smoke (default: charter). smoke visits the target root plus any routes.include
+                     paths and reports only deterministic signals (console errors, HTTP errors, blank screens);
+                     it makes no LLM calls and neither learns nor compares baselines
+  --config <ref>     Run from a *.rabbit.yaml run file: a bare name resolves to ./<name>.rabbit.yaml in the
+                     current directory, anything with a / or ending in .yaml is read as a path. Cannot be
+                     combined with --charter, --mode or --profile. Budgets in the file can only lower
+                     MAX_LLM_CALLS / MAX_USD_PER_RUN, never raise them
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)
   --state <path>     Local baseline/finding store (default: .silly-rabbit/driver-state.json)
   --out <dir>        Directory for generated repro specs (default: ./repro-specs)
@@ -54,44 +48,13 @@ Zero-config demo (no .env edits needed beyond \`cp .env.example .env\` + \`pnpm 
 Point at a real target: set TARGET_BASE_URL (and, for auto-login, the six TARGET_LOGIN_URL/
 EMAIL/PASSWORD/*_SELECTOR vars) in .env — see README's "Configure your real target" section.`;
 
-const REQUIRED_REAL_TARGET_VARS = [
-  "TARGET_LOGIN_URL",
-  "TARGET_EMAIL",
-  "TARGET_PASSWORD",
-  "TARGET_EMAIL_SELECTOR",
-  "TARGET_PASSWORD_SELECTOR",
-  "TARGET_SUBMIT_SELECTOR",
-] as const;
-
-function resolveRealTargetLoginCreds(): LoginCreds | undefined {
-  const baseUrl = process.env.TARGET_BASE_URL;
-  if (!baseUrl) {
-    return undefined;
-  }
-
-  const missing = REQUIRED_REAL_TARGET_VARS.filter((name) => !process.env[name]);
-  if (missing.length > 0) {
-    throw new Error(`TARGET_BASE_URL is set but missing required env var(s): ${missing.join(", ")}`);
-  }
-
-  return {
-    loginUrl: process.env.TARGET_LOGIN_URL!,
-    email: process.env.TARGET_EMAIL!,
-    password: process.env.TARGET_PASSWORD!,
-    emailSelector: process.env.TARGET_EMAIL_SELECTOR!,
-    passwordSelector: process.env.TARGET_PASSWORD_SELECTOR!,
-    submitSelector: process.env.TARGET_SUBMIT_SELECTOR!,
-    nextSelector: process.env.TARGET_NEXT_SELECTOR,
-    timeoutMs: process.env.TIMEOUT_MS ? Number(process.env.TIMEOUT_MS) : undefined,
-    loginReadyTimeoutMs: process.env.LOGIN_READY_TIMEOUT_MS ? Number(process.env.LOGIN_READY_TIMEOUT_MS) : undefined,
-  };
-}
-
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const { values } = parseArgs({
     args: argv,
     options: {
       charter: { type: "string" },
+      mode: { type: "string" },
+      config: { type: "string" },
       run: { type: "string" },
       variant: { type: "string", default: "baseline" },
       state: { type: "string", default: ".silly-rabbit/driver-state.json" },
@@ -107,134 +70,24 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     return;
   }
 
-  if (!values.charter || !values.run) {
-    throw new Error(
-      'usage: explore --charter "test the locations flow" --run <run-id> ' +
-        "[--variant baseline|volatile-only|changed-regression] [--state path] [--out dir] " +
-        "(--help for full usage and examples)",
-    );
-  }
+  const requests = await resolveCliRunRequests(values, process.cwd());
   assertRunModelsPriced();
-  const charter = values.charter;
-  const runId = values.run;
-  const variant = values.variant as MockVariant;
-  const statePath = values.state;
-  const outputDirectory = values.out;
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
-  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
-  const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
-
   const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
   try {
-    let loginCreds = resolveRealTargetLoginCreds();
-    let baseUrl = process.env.TARGET_BASE_URL ?? MOCK_BASE_URL;
-    let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
-    let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
-    let loginUrl: string | undefined;
-    let storedLogin: StoredLoginState | undefined;
-    const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
-
-    if (values.profile) {
-      const credentialEncryptionKeyPath = process.env.CREDENTIAL_ENCRYPTION_KEY_PATH || DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH;
-      const credentialEncryptionKey = await resolveCredentialEncryptionKey(process.env, credentialEncryptionKeyPath);
-      const profile = await resolveTargetProfileByNameOrId(mongoConnection.db, values.profile, credentialEncryptionKey);
-      if (!profile) {
-        throw new Error(`target profile not found: "${values.profile}"`);
-      }
-
-      const overrides = buildTargetProfileOverrides(profile);
-      loginCreds = overrides.loginCreds;
-      baseUrl = overrides.baseUrl;
-      allowedDomains = overrides.allowedDomains;
-      locationsPath = overrides.charterNav.locationsPath;
-      loginUrl = overrides.loginUrl;
-      storedLogin = loginCreds ? undefined : await loadLoginState(resolveStorageStateDirectory(process.env), overrides.profileId);
-    }
-
-    if (loginCreds) {
-      assertAllowedUrl(baseUrl, allowedDomains);
-      assertNotProductionUrl(baseUrl, productionUrlPatterns);
-      assertAllowedUrl(loginCreds.loginUrl, allowedDomains);
-      assertNotProductionUrl(loginCreds.loginUrl, productionUrlPatterns);
-    }
-
-    let cycleFields: { cycleId?: string; cycleRunNumber?: number } = {};
-    if (values.cycle) {
-      const cycle = await resolveCycleByNameOrId(mongoConnection.db, values.cycle);
-      if (!cycle) {
-        throw new Error(`cycle not found: "${values.cycle}"`);
-      }
-      const cycleRunNumber = await incrementAndGetRunNumber(mongoConnection.db, cycle.id);
-      cycleFields = cycleRunNumber === undefined ? {} : { cycleId: cycle.id, cycleRunNumber };
-    }
-
-    const runStore = new RunStore(mongoConnection.db);
-    const mongoRunId = randomUUID();
-    await runStore.create({
-      id: mongoRunId,
-      charter,
-      targetBaseUrl: baseUrl,
-      status: "RUNNING",
-      startedAt: new Date(),
-      stepsUsed: 0,
-      llmCallsUsed: 0,
-      costUsd: 0,
-      triggeredBy: getTriggeredBy(),
-      ...cycleFields,
-    });
-
-    try {
-      const result = await runCharterAgainstLocalStore({
-        charter,
-        runId,
-        statePath,
-        outputDirectory,
+    for (const request of requests) {
+      await executeCliRun(request, {
+        mongoConnection,
         judgeClientFactory,
-        baseUrl: loginCreds || storedLogin ? baseUrl : undefined,
-        variant,
-        loginCreds,
-        storageState: storedLogin?.storageState,
-        storageStateCapturedAt: storedLogin?.capturedAt,
-        loginUrl,
-        allowedDomains,
-        productionUrlPatterns,
-        locationsPath,
-        maxLlmCalls,
-        maxUsdPerRun,
+        statePath: values.state,
+        outputDirectory: values.out,
+        variant: values.variant as MockVariant,
+        cycle: values.cycle,
+        maxLlmCalls: Number(process.env.MAX_LLM_CALLS ?? 50),
+        maxUsdPerRun: Number(process.env.MAX_USD_PER_RUN ?? 1.0),
       });
-
-      await runStore.updateStatus(mongoRunId, {
-        status: "COMPLETED",
-        finishedAt: new Date(),
-        stepsUsed: result.stepsUsed,
-        llmCallsUsed: result.llmCallsUsed,
-        costUsd: result.costUsd,
-        authOutcome: result.authOutcome,
-      });
-
-      console.log(
-        JSON.stringify(
-          {
-            runId,
-            triggeredBy: getTriggeredBy(),
-            newBaselines: result.newBaselines,
-            findings: result.findings,
-            reproSpecPaths: result.reproSpecPaths,
-          },
-          null,
-          2,
-        ),
-      );
-    } catch (error) {
-      await runStore.updateStatus(mongoRunId, {
-        status: "FAILED",
-        finishedAt: new Date(),
-        error: error instanceof Error ? error.message : String(error),
-        authOutcome: extractAuthOutcome(error),
-      });
-      throw error;
     }
   } finally {
     await closeMongo(mongoConnection);

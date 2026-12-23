@@ -111,27 +111,19 @@ describe("stored login (storageState) attached to every run type, with an honest
     await mongod.stop();
   });
 
-  async function waitForRun(id: string): Promise<Run> {
+  async function waitUntilSettled<T extends { status: string }>(read: () => Promise<T | null>): Promise<T> {
     for (let attempt = 0; attempt < 400; attempt++) {
-      const run = await runRepo.get(id);
-      if (run && !["PENDING", "RUNNING"].includes(run.status)) {
-        return run;
+      const record = await read();
+      if (record && !["PENDING", "RUNNING"].includes(record.status)) {
+        return record;
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw new Error(`run ${id} did not finish in time`);
+    throw new Error("run did not finish in time");
   }
 
-  async function waitForReplay(id: string): Promise<SessionReplayRun> {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      const run = await sessionReplayRunRepo.get(id);
-      if (run && !["PENDING", "RUNNING"].includes(run.status)) {
-        return run;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error(`replay ${id} did not finish in time`);
-  }
+  const waitForRun = (id: string): Promise<Run> => waitUntilSettled(() => runRepo.get(id));
+  const waitForReplay = (id: string): Promise<SessionReplayRun> => waitUntilSettled(() => sessionReplayRunRepo.get(id));
 
   describe("charter run (orchestrator)", () => {
     it("a valid stored login completes and the run record says authenticated via storage_state, with the capture time", async () => {
@@ -144,6 +136,18 @@ describe("stored login (storageState) attached to every run type, with an honest
       expect(final.status).toBe("COMPLETED");
       expect(final.authOutcome).toMatchObject({ loginStatus: "authenticated", method: "storage_state" });
       expect(final.authOutcome?.storageStateCapturedAt).toBeInstanceOf(Date);
+    }, 30_000);
+
+    it("a smoke-mode run attaches the stored login too and records authenticated", async () => {
+      const profileId = randomUUID();
+      await seedLoginState(target, storageStateDirectory, profileId);
+
+      const run = await startRun({ charter: "smoke", mode: "smoke", targetBaseUrl: target.baseUrl }, { ...charterDeps, profileId });
+      const final = await waitForRun(run.id);
+
+      expect(final.mode).toBe("smoke");
+      expect(final.status).toBe("COMPLETED");
+      expect(final.authOutcome).toMatchObject({ loginStatus: "authenticated", method: "storage_state" });
     }, 30_000);
 
     it("an expired stored login FAILS the run with authOutcome=expired instead of testing the login page", async () => {

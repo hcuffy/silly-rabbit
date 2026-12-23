@@ -64,7 +64,7 @@ The trial server is `@silly-rabbit/mcp`. It is **not published to npm yet**. Fro
 pnpm --filter @silly-rabbit/mcp build
 ```
 
-Point the MCP client at stdio command `node` with argument `<repo>/packages/mcp/dist/index.js`. Then ask: *Run a charter against the bundled demo target: test the locations flow.* `trigger_charter_run` returns `{runId, status: "RUNNING"}` immediately — poll `get_charter_run`. Omit `targetBaseUrl` to use the bundled mock. Findings in the result carry a `trialMode` label; history lives in a local JSON file, not Mongo.
+Point the MCP client at stdio command `node` with argument `<repo>/packages/mcp/dist/index.js`. Then ask: _Run a charter against the bundled demo target: test the locations flow._ `trigger_charter_run` returns `{runId, status: "RUNNING"}` immediately — poll `get_charter_run`. Omit `targetBaseUrl` to use the bundled mock. Findings in the result carry a `trialMode` label; history lives in a local JSON file, not Mongo.
 
 ### Or, without an MCP client
 
@@ -83,6 +83,38 @@ pnpm --filter driver explore --charter "test the locations flow" --run demo-2 --
 Run 1 prints `"newBaselines": 1, "findings": []` — it just learned what the screen looks like. Run 2 prints a `STATE_DIVERGENCE` finding — a real structural change, correctly detected. Without `ANTHROPIC_API_KEY` set, its `verdict` shows `NEEDS_HUMAN` with a plain "judge unavailable, set ANTHROPIC_API_KEY to enable full judging" reason instead of a reasoned verdict — that's the deterministic-only fallback working as intended, not a broken run. Set `ANTHROPIC_API_KEY` in `.env` to get a real reasoned verdict on divergences like this one.
 
 `pnpm --filter driver explore --help` shows the full option list and both commands above.
+
+### Run modes and `*.rabbit.yaml` run files
+
+Every run has an explicit `mode`, stored on the `Run` (a run document without one is read as `charter`):
+
+- `charter` (default) — the charter-scripted loop above; the judge compares each screen to its baseline.
+- `smoke` — visits the target root plus any `routes.include` paths and reports only deterministic signals (console errors, HTTP errors, blank screens). It makes no LLM calls and neither learns nor compares baselines, so it needs no charter.
+
+```bash
+pnpm --filter driver explore --mode smoke --run smoke-1
+```
+
+A run file is a `<name>.rabbit.yaml` with `fileType: silly-rabbit/run/v1`. The same file drives the CLI and the backend:
+
+```yaml
+fileType: silly-rabbit/run/v1
+name: nightly locations
+mode: charter # smoke | charter, required
+target: https://staging.example.com # optional, overrides the profile's baseUrl
+profile: staging # optional saved target profile, by name or id
+charters: # required for charter mode, not allowed for smoke
+  - test the locations flow
+routes:
+  include: [/locations] # concrete paths to visit in addition to the plan
+  exclude: [/admin/**, /logout] # never visited; * is one segment, ** is any depth
+budget: { maxLlmCalls: 10, maxUsdPerRun: 0.25, maxSteps: 20 }
+```
+
+- CLI: `pnpm --filter driver explore --config nightly` reads `./nightly.rabbit.yaml` from the current directory (anything containing `/` or ending in `.yaml` is read as a path). One run is started per charter, with `--run` as the id prefix. `--config` cannot be combined with `--charter`, `--mode` or `--profile`.
+- Backend: set `RUN_CONFIG_DIR` to a directory of run files, then `POST /runs/from-config` with `{ "config": "nightly" }`. The name is a bare file name inside that directory; a symlink that resolves outside that directory is refused, and the endpoint is disabled while the variable is unset.
+- `routes.exclude` aborts direct navigations into an excluded route and drops any observation whose final URL is excluded (redirects, `pushState`, hash changes). Chromium still fetches a server-redirect hop before the landing page is discarded, because Playwright does not route redirect hops.
+- A run file can only tighten things: budgets can lower `MAX_LLM_CALLS`, `MAX_USD_PER_RUN` and `MAX_STEPS` but never raise them, and the file has no way to widen `ALLOWED_DOMAINS` or switch off a safety guard. Unknown keys, a missing `mode`, a wrong-shaped route or an API-key-looking value are rejected with `file:line:column`.
 
 ## Configure your real target
 

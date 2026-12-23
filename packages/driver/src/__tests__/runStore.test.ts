@@ -16,6 +16,7 @@ function makeRun(overrides: Partial<Run> = {}): Run {
   return {
     id: randomUUID(),
     charter: "test the locations flow",
+    mode: "charter",
     targetBaseUrl: "http://mock.local",
     status: "RUNNING",
     startedAt: new Date(),
@@ -75,5 +76,31 @@ describe("RunStore (CLI Run persistence, Pass 1 option B) — mongodb-memory-ser
     const document = await connection.db.collection<RunDocument>("runs").findOne({ _id: run.id });
     expect(document?.status).toBe("FAILED");
     expect(document?.error).toBe("login failed");
+  });
+});
+
+describe("RunStore — run mode persistence", () => {
+  let mongod: MongoMemoryServer;
+  let connection: RunStoreConnection;
+
+  beforeAll(async () => {
+    mongod = await MongoMemoryServer.create();
+    connection = await connectMongo(mongod.getUri());
+  });
+
+  afterAll(async () => {
+    await closeMongo(connection);
+    await mongod.stop();
+  });
+
+  it("persists the run's mode and a later status patch does not reset it to the default", async () => {
+    const store = new RunStore(connection.db);
+    const run = makeRun({ mode: "smoke" });
+    await store.create(run);
+
+    await store.updateStatus(run.id, { status: "COMPLETED", finishedAt: new Date(), stepsUsed: 1 });
+
+    const document = await connection.db.collection("runs").findOne({ _id: run.id as never });
+    expect(document?.mode).toBe("smoke");
   });
 });

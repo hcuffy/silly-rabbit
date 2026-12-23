@@ -43,7 +43,7 @@ export async function startAuthTargetServer(): Promise<AuthTargetServer> {
       validSessions.add(session);
       response.setHeader("set-cookie", `session=${session}; Path=/; HttpOnly`);
       sendHtml(response, SSO_HTML);
-    } else if (path === "/dashboard") {
+    } else if (path === "/dashboard" || path === "/") {
       if (isSignedIn) {
         sendHtml(response, DASHBOARD_HTML);
       } else {

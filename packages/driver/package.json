@@ -15,6 +15,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@silly-rabbit/engine": "workspace:*",
+    "@silly-rabbit/format": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
     "mongodb": "^7.10.0",
     "pixelmatch": "^8.0.0",

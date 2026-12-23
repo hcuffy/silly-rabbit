@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { resolveExplorationPlan } from "../explorationPlan.js";
+
+describe("resolveExplorationPlan", () => {
+  it("smoke mode visits the base URL root plus included routes and ignores the charter text", () => {
+    const plan = resolveExplorationPlan({ mode: "smoke", charter: "anything at all", routes: { include: ["/reports", "/billing"] } });
+
+    expect(plan.name).toBe("smoke");
+    expect(plan.steps).toEqual([
+      { kind: "navigate", path: "" },
+      { kind: "navigate", path: "/reports" },
+      { kind: "navigate", path: "/billing" },
+    ]);
+  });
+
+  it("smoke mode with no routes is a single visit of the root", () => {
+    expect(resolveExplorationPlan({ mode: "smoke", charter: "x" }).steps).toEqual([{ kind: "navigate", path: "" }]);
+  });
+
+  it("smoke mode de-duplicates included routes", () => {
+    const plan = resolveExplorationPlan({ mode: "smoke", charter: "x", routes: { include: ["/a", "/a", "/b"] } });
+    expect(plan.steps).toHaveLength(3);
+  });
+
+  it("charter mode still requires a charter the scripted explorer understands", () => {
+    expect(() => resolveExplorationPlan({ mode: "charter", charter: "do something unrelated" })).toThrow(/charter-scripted only/);
+  });
+
+  it("charter mode resolves the charter plan and appends included routes after it", () => {
+    const plan = resolveExplorationPlan({
+      mode: "charter",
+      charter: "test the locations flow",
+      nav: { locationsPath: "/places" },
+      routes: { include: ["/places", "/extra"] },
+    });
+
+    expect(plan.steps).toEqual([
+      { kind: "navigate", path: "/places" },
+      { kind: "navigate", path: "/extra" },
+    ]);
+  });
+});
