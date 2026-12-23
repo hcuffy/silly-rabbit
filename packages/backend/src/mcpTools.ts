@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { describeSmokeCharter, RouteScopeSchema, RunBudgetSchema, RunModeSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { RunCapacityError, startRun } from "./orchestrator.js";
 import { startExplorerRun } from "./explorerRunLifecycle.js";
@@ -25,18 +26,28 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
     {
       title: "Trigger charter-scripted run",
       description:
-        "Start a D1-D7 charter-scripted exploratory check against a target. Returns immediately; " +
+        "Start a D1-D7 charter-scripted exploratory check, or a smoke check (mode smoke: visits the target root plus " +
+        "routes.include and reports only deterministic console/HTTP/blank-screen signals, no charter needed), against a target. " +
+        "mode defaults to charter. routes.exclude patterns are never visited; budget can only lower the server's caps. Returns immediately; " +
         "poll get_charter_run with the returned runId. Pass profileId to use a saved target " +
         "profile's baseUrl/login/allowedDomains; targetBaseUrl is then optional and, if provided " +
         "anyway, overrides the profile's baseUrl. cycleId optionally attaches this run to a cycle.",
       inputSchema: {
-        charter: z.string(),
+        charter: z.string().optional(),
+        mode: RunModeSchema.optional(),
+        routes: RouteScopeSchema.optional(),
+        budget: RunBudgetSchema.optional(),
         targetBaseUrl: z.string().url().optional(),
         profileId: z.string().uuid().optional(),
         cycleId: z.string().uuid().optional(),
       },
     },
     async (arguments_) => {
+      const mode = arguments_.mode ?? "charter";
+      if (mode === "charter" && arguments_.charter === undefined) {
+        return errorResult("charter is required when mode is charter");
+      }
+
       const resolution = await resolveExplicitProfileOverrides(deps, arguments_.profileId);
       if (!resolution.ok) {
         return resolution.result;
@@ -46,6 +57,7 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
       if (!targetBaseUrl) {
         return errorResult("targetBaseUrl is required (directly, or via a profileId whose profile has a baseUrl)");
       }
+      const charter = arguments_.charter ?? describeSmokeCharter(new URL(targetBaseUrl).host);
 
       const effectiveDeps = resolution.overrides
         ? {
@@ -57,8 +69,11 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
         : deps;
 
       try {
-        const run = await startRun({ charter: arguments_.charter, targetBaseUrl, cycleId: arguments_.cycleId }, effectiveDeps);
-        return jsonResult({ runId: run.id, status: run.status });
+        const run = await startRun(
+          { charter, mode, routes: arguments_.routes, budget: arguments_.budget, targetBaseUrl, cycleId: arguments_.cycleId },
+          effectiveDeps,
+        );
+        return jsonResult({ runId: run.id, status: run.status, mode: run.mode });
       } catch (error) {
         if (error instanceof RunCapacityError) {
           return errorResult(error.message);

@@ -1,14 +1,12 @@
-import type { Finding } from "@silly-rabbit/shared";
+import type { Finding, RunMode } from "@silly-rabbit/shared";
 
-export const TRIAL_MODE_LABEL =
-  "trial mode — local file store, no Mongo; history only lasts as long as this store file";
+export const TRIAL_MODE_LABEL = "trial mode — local file store, no Mongo; history only lasts as long as this store file";
 
 export const FULL_INSTALL_MESSAGE =
   "This tool requires the full Silly Rabbit install (Mongo + `.env`) — " +
   "see README's 'Configure your real target' section. Ephemeral mode supports trigger_charter_run only.";
 
-export const BUSY_MESSAGE =
-  "A charter run is already in progress in this session. Poll get_charter_run or wait for it to finish.";
+export const BUSY_MESSAGE = "A charter run is already in progress in this session. Poll get_charter_run or wait for it to finish.";
 
 export type EphemeralRunStatus = "RUNNING" | "COMPLETED" | "FAILED";
 
@@ -28,6 +26,7 @@ export interface EphemeralRunState {
 
 export interface CharterJobInput {
   charter: string;
+  mode?: RunMode;
   runId: string;
   targetBaseUrl?: string;
 }

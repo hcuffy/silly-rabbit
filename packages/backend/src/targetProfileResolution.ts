@@ -27,6 +27,14 @@ export async function resolveProfileOverridesById(targetProfileRepo: TargetProfi
   return buildTargetProfileOverrides(profile);
 }
 
+export async function resolveProfileOverridesByReference(targetProfileRepo: TargetProfileRepo, reference: string): Promise<TargetProfileOverrides> {
+  const profile = (await targetProfileRepo.get(reference)) ?? (await targetProfileRepo.list()).find((candidate) => candidate.name === reference);
+  if (!profile) {
+    throw new Error(`target profile not found: ${reference}`);
+  }
+  return buildTargetProfileOverrides(profile);
+}
+
 interface ProfileResolutionDeps {
   activeTargetProfileRepo?: ActiveTargetProfileRepo;
   targetProfileRepo?: TargetProfileRepo;

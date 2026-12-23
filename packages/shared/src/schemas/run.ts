@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
 
 export const RunSchema = z.object({
   id: z.string().uuid(),
   charter: z.string(),
+  mode: RunModeSchema.default(DEFAULT_RUN_MODE),
   targetBaseUrl: z.string().url(),
   status: z.enum(["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"]),
   startedAt: z.date(),

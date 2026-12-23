@@ -9,5 +9,5 @@ export default defineConfig({
   clean: true,
   dts: false,
   splitting: false,
-  noExternal: ["@silly-rabbit/engine", "@silly-rabbit/driver", "@silly-rabbit/shared"],
+  noExternal: ["@silly-rabbit/engine", "@silly-rabbit/driver", "@silly-rabbit/format", "@silly-rabbit/shared"],
 });

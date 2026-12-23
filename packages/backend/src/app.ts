@@ -10,7 +10,8 @@ import { startExplorerRun, type ExplorerRunLifecycleDeps } from "./explorerRunLi
 import { registerFeatureDocumentRoutes } from "./featureDocumentRoutes.js";
 import { registerFindingRoutes } from "./findingRoutes.js";
 import { registerNavMapRoutes } from "./navMapRoutes.js";
-import { RunCapacityError, startRun, type OrchestratorDeps } from "./orchestrator.js";
+import { registerRunRoutes } from "./runRoutes.js";
+import { RunCapacityError, type OrchestratorDeps } from "./orchestrator.js";
 import type { ActiveCycleRepo } from "./repos/activeCycleRepo.js";
 import type { ActiveTargetProfileRepo } from "./repos/activeTargetProfileRepo.js";
 import type { FeatureDocumentRepo } from "./repos/featureDocumentRepo.js";
@@ -28,6 +29,7 @@ export type AppDeps = OrchestratorDeps &
     targetProfileRepo?: TargetProfileRepo;
     activeTargetProfileRepo?: ActiveTargetProfileRepo;
     navMapRepo?: NavMapRepo;
+    runConfigDirectory?: string;
     activeCycleRepo?: ActiveCycleRepo;
     corsOrigins: string[];
     dashboardPassword: string;
@@ -42,12 +44,6 @@ const AUTH_LOGIN_PATH = "/auth/login";
 
 const LoginBodySchema = z.object({
   password: z.string(),
-});
-
-const CreateRunBodySchema = z.object({
-  charter: z.string(),
-  targetBaseUrl: z.string().url().optional(),
-  cycleId: z.string().uuid().optional(),
 });
 
 const CreateExplorerRunBodySchema = z.object({
@@ -123,29 +119,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get("/auth/session", async (_request, reply) => reply.status(200).send({ authenticated: true }));
 
-  app.post("/runs", async (request, reply) => {
-    const parsed = CreateRunBodySchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.status(400).send({ error: "invalid request body", details: parsed.error.flatten() });
-    }
-
-    const { activeProfileBaseUrl, deps: resolvedDeps } = await resolveActiveProfileForRequest(deps);
-    const targetBaseUrl = parsed.data.targetBaseUrl ?? activeProfileBaseUrl;
-    if (!targetBaseUrl) {
-      return reply.status(400).send({ error: "targetBaseUrl is required (no active target profile provides a default)" });
-    }
-
-    try {
-      const run = await startRun({ ...parsed.data, targetBaseUrl }, resolvedDeps);
-      return reply.status(202).send({ runId: run.id, status: run.status });
-    } catch (error) {
-      if (error instanceof RunCapacityError) {
-        return reply.status(429).send({ error: error.message });
-      }
-      throw error;
-    }
-  });
-
   app.get<{ Querystring: { limit?: string; offset?: string; cycleId?: string } }>("/runs", async (request, reply) => {
     const parsed = RunsListQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -214,6 +187,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return { ...run, testRun, findings };
   });
 
+  registerRunRoutes(app, deps);
   registerFeatureDocumentRoutes(app, deps);
   registerFindingRoutes(app, deps);
   registerSessionReplayRoutes(app, deps);

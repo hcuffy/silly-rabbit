@@ -1,6 +1,15 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike, type CapturedObservation } from "@silly-rabbit/engine";
 import { explore, getTriggeredBy, launchChromium, type ActionDescriptor, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
-import type { AppMap, AppMapScreen, Run } from "@silly-rabbit/shared";
+import {
+  DEFAULT_RUN_MODE,
+  lowerBudgetCap,
+  type AppMap,
+  type AppMapScreen,
+  type Run,
+  type RunBudget,
+  type RouteScope,
+  type RunMode,
+} from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { Browser, BrowserContext } from "playwright";
@@ -47,6 +56,9 @@ export interface OrchestratorDeps {
 
 export interface StartRunInput {
   charter: string;
+  mode?: RunMode;
+  routes?: RouteScope;
+  budget?: RunBudget;
   targetBaseUrl: string;
   cycleId?: string;
 }
@@ -93,6 +105,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
     const run: Run = {
       id: randomUUID(),
       charter: input.charter,
+      mode: input.mode ?? DEFAULT_RUN_MODE,
       targetBaseUrl: input.targetBaseUrl,
       status: "PENDING",
       startedAt: new Date(),
@@ -104,7 +117,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
     };
     await deps.runRepo.create(run);
 
-    const job: Promise<void> = executeRun(run, deps);
+    const job: Promise<void> = executeRun(run, deps, { routes: input.routes, budget: input.budget ?? {} });
     trackInFlightRun(job);
     // executeRun's own first line already registered its CancellationEntry synchronously —
     // safe to attach the job promise to it right here, no race.
@@ -162,7 +175,12 @@ async function runFailed(run: Run, deps: OrchestratorDeps, error: unknown): Prom
   }
 }
 
-async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
+interface RunExecutionScope {
+  routes?: RouteScope;
+  budget: RunBudget;
+}
+
+async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionScope): Promise<void> {
   const registryEntry: CancellationEntry = { cancelRequested: false };
   runCancellationRegistry.set(run.id, registryEntry);
   try {
@@ -197,12 +215,14 @@ async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
     try {
       observations = await explore({
         charter: run.charter,
+        mode: run.mode,
+        routes: scope.routes,
         baseUrl: run.targetBaseUrl,
         browser,
         loginCreds: deps.loginCreds,
         storageState,
         installRoutes: deps.installRoutes,
-        maxSteps: deps.maxSteps,
+        maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
         charterNav: deps.charterNav,
         onBeforeNavigate: (url) => {
           assertAllowedUrl(url, deps.allowedDomains);
@@ -229,12 +249,13 @@ async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
     const output = await runEngineLoop({
       runId: run.id,
       charter: run.charter,
+      mode: run.mode,
       observations,
       existingBaselines,
       existingFindings,
       judge: { clientFactory: deps.judgeClientFactory },
-      maxLlmCalls: deps.maxLlmCalls,
-      maxUsdPerRun: deps.maxUsdPerRun,
+      maxLlmCalls: lowerBudgetCap(deps.maxLlmCalls, scope.budget.maxLlmCalls),
+      maxUsdPerRun: lowerBudgetCap(deps.maxUsdPerRun, scope.budget.maxUsdPerRun),
     });
 
     const screenshotStorage: ScreenshotStorageOptions = {

@@ -6,11 +6,19 @@ export interface MockSeed {
   count: number;
 }
 
+const LOCATIONS_HREF = "/fleet/auth/platform/locations";
 const LOCATION_HREF = "/fleet/auth/platform/locations/1";
 const LOCATION_NAME = "Main Warehouse";
 
 function page(body: string): string {
   return `<!doctype html><html><head><title>rabbit</title></head><body>${body}</body></html>`;
+}
+
+export function renderHomeHtml(): string {
+  return page(`
+    <h1>Home</h1>
+    <nav><a href="${LOCATIONS_HREF}">Locations</a></nav>
+  `);
 }
 
 export function renderLocationsListHtml(variant: MockVariant, seed: MockSeed): string {

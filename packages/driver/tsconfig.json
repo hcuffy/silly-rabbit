@@ -6,5 +6,5 @@
     "lib": ["ES2023", "DOM"]
   },
   "include": ["src"],
-  "references": [{ "path": "../shared" }, { "path": "../engine" }]
+  "references": [{ "path": "../shared" }, { "path": "../engine" }, { "path": "../format" }]
 }

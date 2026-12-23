@@ -1,11 +1,12 @@
 # @silly-rabbit/format
 
-Parser and schema for `*.rabbit.yaml` tests, module files and `rabbit.config.yaml`.
+Parser and schema for `*.rabbit.yaml` tests, module files, run files and `rabbit.config.yaml`.
 
 Every parser returns `{ ok: true, value }` or `{ ok: false, errors }`. Each error carries `file`, `line`, `column` and a readable `message`.
 
 - `parseRabbitTest({ file, source, env })` and `parseRabbitModule({ file, source, env })` expand `{{ env.NAME }}` from the `env` you pass. The package never reads `process.env`; pass a filtered object.
 - `parseRabbitConfig({ file, source })` validates `rabbit.config.yaml`.
+- `parseRabbitRun({ file, source })` validates a run file (`fileType: silly-rabbit/run/v1`) and `resolveRunFile(run)` expands it into one `ResolvedRunRequest` per charter (one for `smoke`). It does no environment templating, so a run file cannot pull environment variables into a charter. `peekRabbitFileType(source)` reads only the `fileType`, for telling run files from test files in a directory.
 
 JSON Schemas for editor autocomplete are generated into `schema/` by `pnpm --filter @silly-rabbit/format build`. A test fails when the checked-in files drift from the code.
 
@@ -23,6 +24,14 @@ A config file never holds a key. Give the name of an environment variable as `ap
 The `sk-`, `gsk`, `xai` and `pplx` patterns do not match when a letter, digit, `/`, `.`, `_` or `-` comes directly before them, so a URL path such as `.../sk-some-long-path-segment` is accepted. Model ids such as `meta-llama/Llama-3.3-70B-Instruct-Turbo` are accepted because they contain `-`, `/` or `.`.
 
 The patterns are in `src/secretScan.ts`, with tests in `src/__tests__/parseHardening.test.ts`.
+
+## Run file checks
+
+- `mode` is required: `smoke` or `charter`. `charter` needs a non-empty `charters` list; `smoke` rejects `charters`.
+- `target`, when present, must be an `http` or `https` URL. A run file has no `allowedDomains`; the server's allowlist always applies.
+- `routes.include` takes concrete paths (no wildcards, query strings or fragments). `routes.exclude` takes path patterns where `*` matches one segment and `/**` matches the path and everything below it.
+- `budget` takes `maxLlmCalls`, `maxUsdPerRun` and `maxSteps`, each positive. They can only lower the operator's caps.
+- The API-key scan used for config files runs here too.
 
 ## Config checks
 

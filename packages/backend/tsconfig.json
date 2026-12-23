@@ -5,5 +5,5 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "references": [{ "path": "../shared" }, { "path": "../engine" }, { "path": "../driver" }, { "path": "../explorer" }]
+  "references": [{ "path": "../shared" }, { "path": "../engine" }, { "path": "../driver" }, { "path": "../explorer" }, { "path": "../format" }]
 }

@@ -1,13 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { randomUUID } from "node:crypto";
+import { describeSmokeCharter, RunModeSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { errorResult, jsonResult } from "./result.js";
-import {
-  BUSY_MESSAGE,
-  type CharterJobInput,
-  type CharterJobResult,
-  type RunJobRegistry,
-} from "./runJobs.js";
+import { BUSY_MESSAGE, type CharterJobInput, type CharterJobResult, type RunJobRegistry } from "./runJobs.js";
 
 export interface CharterToolDeps {
   jobs: RunJobRegistry;
@@ -29,21 +25,28 @@ export function registerCharterTools(server: McpServer, deps: CharterToolDeps): 
     {
       title: "Trigger charter-scripted run",
       description:
-        "Start a charter-scripted check. Returns immediately; poll get_charter_run with the " +
-        "returned runId. Omit targetBaseUrl to drive the bundled mock demo target.",
+        "Start a charter-scripted check, or a smoke check (mode smoke: visits the target root and reports only " +
+        "deterministic console/HTTP/blank-screen signals, no charter needed). mode defaults to charter. Returns immediately; " +
+        "poll get_charter_run with the returned runId. Omit targetBaseUrl to drive the bundled mock demo target.",
       inputSchema: {
-        charter: z.string(),
+        charter: z.string().optional(),
+        mode: RunModeSchema.optional(),
         targetBaseUrl: z.string().url().optional(),
       },
     },
     (arguments_) => {
+      const mode = arguments_.mode ?? "charter";
+      if (mode === "charter" && arguments_.charter === undefined) {
+        return errorResult("charter is required when mode is charter");
+      }
       if (deps.jobs.hasRunningJob()) {
         return errorResult(BUSY_MESSAGE);
       }
       const runId = randomUUID();
       deps.jobs.start(runId);
       void settleJob(deps, {
-        charter: arguments_.charter,
+        charter: arguments_.charter ?? describeSmokeCharter(arguments_.targetBaseUrl ?? "bundled demo target"),
+        mode,
         runId,
         targetBaseUrl: arguments_.targetBaseUrl,
       });

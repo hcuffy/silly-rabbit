@@ -1,9 +1,12 @@
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
+import { DEFAULT_RUN_MODE, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
 import { attachCapture, captureObservation } from "./capture.js";
-import { resolveCharter, type CharterNavConfig } from "./charter.js";
+import type { CharterNavConfig } from "./charter.js";
+import { resolveExplorationPlan } from "./explorationPlan.js";
 import { login, type LoginCreds } from "./login.js";
 import { installNavigationGuard, type NavigationGuardOptions } from "./navigationGuard.js";
+import { isRouteExcluded } from "./routeScope.js";
 
 export interface ActionDescriptor {
   role: string;
@@ -12,6 +15,8 @@ export interface ActionDescriptor {
 
 export interface ExploreOptions {
   charter: string;
+  mode?: RunMode;
+  routes?: RouteScope;
   baseUrl: string;
   browser: Browser;
   loginCreds?: LoginCreds;
@@ -25,7 +30,12 @@ export interface ExploreOptions {
 }
 
 export async function explore(options: ExploreOptions): Promise<CapturedObservation[]> {
-  const plan = resolveCharter(options.charter, options.charterNav);
+  const plan = resolveExplorationPlan({
+    mode: options.mode ?? DEFAULT_RUN_MODE,
+    charter: options.charter,
+    nav: options.charterNav,
+    routes: options.routes,
+  });
   const steps = options.maxSteps !== undefined ? plan.steps.slice(0, options.maxSteps) : plan.steps;
   const useStorageState = options.loginCreds === undefined && options.storageState !== undefined;
   const context = await options.browser.newContext(useStorageState ? { storageState: options.storageState } : {});
@@ -51,6 +61,9 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       handle.reset();
       if (step.kind === "navigate") {
         const url = `${options.baseUrl}${step.path}`;
+        if (isRouteExcluded(url, options.routes?.exclude)) {
+          continue;
+        }
         await options.onBeforeNavigate?.(url);
         await page.goto(url);
       } else {
@@ -64,12 +77,19 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         const href = await link.getAttribute("href");
         if (href) {
           const resolvedUrl = new URL(href, page.url()).toString();
+          if (isRouteExcluded(resolvedUrl, options.routes?.exclude)) {
+            continue;
+          }
           await options.onBeforeNavigate?.(resolvedUrl);
         }
         await link.click();
       }
       await page.waitForLoadState("networkidle");
       observations.push(await captureObservation(page, handle));
+    }
+
+    if (observations.length === 0 && steps.length > 0) {
+      throw new Error("every planned route is excluded by routes.exclude; nothing to visit");
     }
 
     return observations;

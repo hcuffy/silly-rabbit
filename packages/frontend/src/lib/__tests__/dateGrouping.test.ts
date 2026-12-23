@@ -8,6 +8,7 @@ function makeRun(startedAt: Date, overrides: Partial<Run> = {}): Run {
   return {
     id: `${startedAt.toISOString()}-${Math.random()}`,
     charter: "x",
+    mode: "charter",
     targetBaseUrl: "https://dev.example",
     status: "COMPLETED",
     startedAt,

@@ -18,7 +18,12 @@ shared by every other package (including `frontend`). Zero Mongo/Playwright
 dependency by design, so it's safe for anything to depend on.
 
 - `schemas/run.ts` — `Run`: one execution of either testing mode. Status, step/cost
-  counters, timestamps.
+  counters, timestamps, and its `mode` (`smoke` or `charter`; a stored run without
+  one reads as `charter`).
+- `schemas/runMode.ts` / `runScope.ts` — the `smoke | charter` mode enum, the
+  include/exclude route scope and per-run budget schemas shared by the CLI, the
+  backend and run files, and the rule that a per-run budget can only lower an
+  operator cap.
 - `schemas/finding.ts` — `Finding`: one flagged issue. Type, verdict, evidence,
   before/after screenshot paths, dedup key, triage status.
 - `schemas/baseline.ts` — `Baseline`: the remembered "normal" state of one screen,
@@ -91,8 +96,15 @@ Also home to the CLI entry point and its own lightweight Mongo path.
   tree, screenshot, and whatever console/network errors happened since the last look.
 - `charter.ts` — turns a short plain-English instruction into a concrete navigation
   plan for scripted mode.
+- `explorationPlan.ts` — picks the navigation plan for a run's mode: `smoke` visits the
+  target root plus `routes.include`; `charter` resolves the charter and appends
+  `routes.include`.
+- `routeScope.ts` — matches URLs against `routes.exclude` patterns (`*`, `**`), also
+  checking the hash route of hash-routed apps.
 - `explore.ts` — runs a full scripted-check session end to end: log in, follow the
-  charter, capture along the way.
+  plan for the run's mode, capture along the way.
+- `runFiles.ts` — finds and loads `*.rabbit.yaml` run files (by bare name inside one
+  directory, or by path for the CLI) and turns them into run requests.
 - `reproSpec.ts` — writes a runnable test file reproducing exactly what a finding
   saw, so a human can re-run it standalone later.
 - `triggeredBy.ts` — records which local user account actually kicked off a run.
@@ -101,8 +113,9 @@ Also home to the CLI entry point and its own lightweight Mongo path.
   CLI-triggered run still shows up in the dashboard.
 - `pixelDiff.ts` — compares two screenshots pixel-by-pixel, returns a mismatch
   fraction.
-- `cli.ts` — the command-line entry point for running a scripted check outside the
-  dashboard.
+- `cli.ts` / `cliRunRequests.ts` / `cliExecute.ts` — the command-line entry point for
+  running a scripted or smoke check outside the dashboard: flag and run-file
+  resolution, then one persisted run per request.
 - `cliSafety.ts` / `localStore.ts` / `types.ts` — CLI-specific mirrors of the safety
   checks and local (non-database) record-keeping the CLI needs standalone, since it
   has no backend process around it.
@@ -169,6 +182,9 @@ either testing mode end to end and saves the result.
   environment and wires every dependency together.
 - `app.ts` — defines every dashboard-facing route and wires each to its underlying
   logic. Also owns the global auth gate every route sits behind.
+- `runRoutes.ts` — `POST /runs` (with `mode`, `routes`, `budget`) and
+  `POST /runs/from-config`, which starts the run(s) of a `<name>.rabbit.yaml` file
+  from the directory named by `RUN_CONFIG_DIR`.
 - `auth.ts` — the password check and signed session-cookie logic behind dashboard
   login.
 - `safety.ts` — where the safety-floor rules live for the backend-orchestrated path:
