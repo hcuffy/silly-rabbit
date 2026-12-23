@@ -1,4 +1,4 @@
-import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, type AnthropicLike, type AnthropicMessageResponse } from "@silly-rabbit/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { judgeOutcome } from "../outcomeJudge.js";
 
@@ -62,5 +62,78 @@ describe("judgeOutcome (explorer-spec §8.2) — distinct from runJudge, own too
       expect(result.infraError).toBe("network down");
       expect(result.reasoning).toContain("unavailable");
     });
+  });
+});
+
+describe("judgeOutcome — payload bounding and budget exhaustion", () => {
+  function promptCapturingClient(): { client: AnthropicLike; prompts: string[] } {
+    const prompts: string[] = [];
+    return {
+      prompts,
+      client: {
+        messages: {
+          create: (parameters) => {
+            prompts.push(parameters.messages[0]?.content ?? "");
+            return Promise.resolve(toolUseResponse({ passed: true, reasoning: "ok", confidence: 0.9 }));
+          },
+        },
+      },
+    };
+  }
+
+  function largeTable(rowCount: number): string {
+    const rows = Array.from({ length: rowCount }, (_, index) => `    - row "person ${index} <TEXT>":\n      - cell "<TEXT>"`);
+    return ["- table:", ...rows].join("\n");
+  }
+
+  it("collapses long runs of identical rows before sending, and says so in the prompt", async () => {
+    const { client, prompts } = promptCapturingClient();
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: largeTable(2_000) }, { clientFactory: () => client });
+
+    const prompt = prompts[0] ?? "";
+    expect(prompt).toContain("...1997 more rows");
+    expect(prompt).toContain("1997 row(s) omitted");
+    expect(prompt).not.toContain("person 1500");
+    expect(prompt.length).toBeLessThan(2_000);
+  });
+
+  it("enforces the hard payload ceiling with truncation metadata when rows are not collapsible", async () => {
+    const { client, prompts } = promptCapturingClient();
+    const distinctLines = Array.from({ length: 5_000 }, (_, index) => (index % 2 === 0 ? `- heading "h ${index}"` : `- paragraph: p ${index}`)).join(
+      "\n",
+    );
+
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: distinctLines }, { clientFactory: () => client, maxPayloadCharacters: 3_000 });
+
+    const prompt = prompts[0] ?? "";
+    expect(prompt).toContain("[TRUNCATED: kept the first");
+    expect(prompt.length).toBeLessThan(3_000 + 1_500);
+  });
+
+  it("bounds an enormous console-error list", async () => {
+    const { client, prompts } = promptCapturingClient();
+    const consoleErrors = Array.from({ length: 2_000 }, (_, index) => `TypeError: failure number ${index} at app.js`);
+
+    await judgeOutcome({ ...BASE_INPUT, consoleErrors }, { clientFactory: () => client });
+
+    expect(prompts[0]?.length).toBeLessThan(8_000);
+    expect(prompts[0]).toContain("[TRUNCATED");
+  });
+
+  it("maps BudgetExhaustedError to a zero-confidence not-passed result instead of throwing", async () => {
+    const client: AnthropicLike = {
+      messages: {
+        create: () => {
+          throw new BudgetExhaustedError("maxLlmCalls", 3, 0.2);
+        },
+      },
+    };
+
+    const result = await judgeOutcome(BASE_INPUT, { clientFactory: () => client });
+
+    expect(result.passed).toBe(false);
+    expect(result.confidence).toBe(0);
+    expect(result.reasoning).toContain("LLM budget cap reached");
+    expect(result.infraError).toBeUndefined();
   });
 });

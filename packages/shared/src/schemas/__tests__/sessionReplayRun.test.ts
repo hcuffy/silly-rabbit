@@ -28,6 +28,18 @@ describe("SessionReplayRunSchema (session-replay-spec §8.2)", () => {
     expect(result.status).toBe("PENDING");
   });
 
+  it("defaults llmCallsUsed and costUsd to 0 for runs persisted before usage tracking existed", () => {
+    const result = SessionReplayRunSchema.parse(base);
+    expect(result.llmCallsUsed).toBe(0);
+    expect(result.costUsd).toBe(0);
+  });
+
+  it("keeps recorded usage and rejects negative usage", () => {
+    expect(SessionReplayRunSchema.parse({ ...base, llmCallsUsed: 3, costUsd: 0.12 })).toMatchObject({ llmCallsUsed: 3, costUsd: 0.12 });
+    expect(() => SessionReplayRunSchema.parse({ ...base, llmCallsUsed: -1 })).toThrow();
+    expect(() => SessionReplayRunSchema.parse({ ...base, costUsd: -0.01 })).toThrow();
+  });
+
   it("parses a completed run with completedAt set", () => {
     const result = SessionReplayRunSchema.parse({
       ...base,

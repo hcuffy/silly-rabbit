@@ -1,5 +1,6 @@
 import { installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
+import { trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
 import type { SessionRecording, SessionReplayRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext } from "playwright";
@@ -23,6 +24,8 @@ export interface SessionReplayRunLifecycleDeps {
   productionUrlPatterns: RegExp[];
   installRoutes?: (context: BrowserContext) => Promise<void>;
   maxConcurrentRuns?: number;
+  maxLlmCalls?: number;
+  maxUsdPerRun?: number;
   cycleRepo?: CycleRepo;
 }
 
@@ -78,6 +81,8 @@ export async function startSessionReplayRun(
       status: "PENDING",
       startedAt: new Date(),
       summary: { stepsExecuted: 0, stepsDrifted: 0, stepsErrored: 0 },
+      llmCallsUsed: 0,
+      costUsd: 0,
       ...cycleFields,
     };
     await deps.sessionReplayRunRepo.create(run);
@@ -97,6 +102,14 @@ export async function startSessionReplayRun(
   }
 }
 
+async function persistUsage(runId: string, totals: UsageTotals, deps: SessionReplayRunLifecycleDeps): Promise<void> {
+  try {
+    await deps.sessionReplayRunRepo.update(runId, { llmCallsUsed: totals.llmCallsUsed, costUsd: totals.costUsd });
+  } catch (error) {
+    console.error("sessionReplayRunLifecycle: failed to persist usage for run", runId, error);
+  }
+}
+
 async function executeSessionReplayRun(
   run: SessionReplayRun,
   sessionRecording: SessionRecording,
@@ -112,6 +125,10 @@ async function executeSessionReplayRun(
     return; // cancelled during launch — CANCELLED already written by cancelSessionReplayRun()
   }
   registryEntry.browser = browser;
+  const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
+    maxLlmCalls: deps.maxLlmCalls,
+    maxUsdPerRun: deps.maxUsdPerRun,
+  });
   try {
     const context = await browser.newContext();
     if (deps.installRoutes) {
@@ -135,7 +152,8 @@ async function executeSessionReplayRun(
         baselineRepo: deps.baselineRepo,
         findingRepo: deps.findingRepo,
         sessionReplayRunRepo: deps.sessionReplayRunRepo,
-        judgeClientFactory: deps.judgeClientFactory,
+        judgeClientFactory: trackedJudgeClientFactory,
+        usageTotals: totals,
         allowedDomains: deps.allowedDomains,
         productionUrlPatterns: deps.productionUrlPatterns,
         replayMode: run.replayMode,
@@ -153,6 +171,7 @@ async function executeSessionReplayRun(
       error: error instanceof Error ? error.message : String(error),
     });
   } finally {
+    await persistUsage(run.id, totals, deps);
     await browser.close();
     sessionReplayCancellationRegistry.delete(run.id);
   }

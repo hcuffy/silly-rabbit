@@ -13,6 +13,8 @@ function makeRun(overrides: Partial<SessionReplayRun> = {}): SessionReplayRun {
     status: "PENDING",
     startedAt: new Date(),
     summary: { stepsExecuted: 0, stepsDrifted: 0, stepsErrored: 0 },
+    llmCallsUsed: 0,
+    costUsd: 0,
     ...overrides,
   };
 }
@@ -88,6 +90,8 @@ describe("SessionReplayRunRepo (session-replay-spec §8.2) — mongodb-memory-se
       await repo.update(run.id, {
         status: "RUNNING",
         summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+        llmCallsUsed: 0,
+        costUsd: 0,
         completedAt: undefined,
         error: undefined,
       });

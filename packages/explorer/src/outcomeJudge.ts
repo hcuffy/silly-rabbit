@@ -1,6 +1,7 @@
-import { DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, boundPayload, DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
+import { collapseSiblingRows } from "./siblingRowCollapse.js";
 
 export interface OutcomeJudgeInput {
   description: string;
@@ -18,10 +19,13 @@ export interface OutcomeJudgeResult {
 export interface OutcomeJudgeOptions {
   clientFactory: () => AnthropicLike;
   model?: string;
+  maxPayloadCharacters?: number;
 }
 
 const OUTCOME_TOOL_NAME = "submit_check_outcome";
 const MAX_TOKENS = 1024;
+export const DEFAULT_MAX_OUTCOME_PAYLOAD_CHARACTERS = 24_000;
+const MAX_CONSOLE_ERROR_CHARACTERS = 4_000;
 
 const OutcomeInputSchema = z.object({
   passed: z.boolean(),
@@ -46,14 +50,23 @@ function buildTool(): { name: string; description: string; input_schema: ToolInp
   };
 }
 
-function buildPrompt(input: OutcomeJudgeInput): string {
+function describeCollapse(collapsedRowCount: number): string {
+  return collapsedRowCount > 0
+    ? ` Long runs of structurally identical sibling rows were collapsed (${collapsedRowCount} row(s) omitted; "...N more" lines mark them).`
+    : "";
+}
+
+function buildPrompt(input: OutcomeJudgeInput, maxPayloadCharacters: number): string {
+  const collapsed = collapseSiblingRows(input.ariaSnapshotMasked);
+  const boundedSnapshot = boundPayload(collapsed.text, maxPayloadCharacters);
+  const consoleErrorText = input.consoleErrors && input.consoleErrors.length > 0 ? input.consoleErrors.join("; ") : undefined;
   return [
     `Check performed: ${input.description}`,
     `Expected outcome: ${input.expectedOutcome}`,
-    "Observed accessibility-tree state after performing the check (masked):",
-    input.ariaSnapshotMasked,
-    input.consoleErrors && input.consoleErrors.length > 0
-      ? `Console errors observed: ${input.consoleErrors.join("; ")}`
+    `Observed accessibility-tree state after performing the check (masked).${describeCollapse(collapsed.collapsedRowCount)}`,
+    boundedSnapshot.text,
+    consoleErrorText
+      ? `Console errors observed: ${boundPayload(consoleErrorText, MAX_CONSOLE_ERROR_CHARACTERS).text}`
       : "No console errors observed.",
     "Decide whether the expected outcome actually happened, and submit your verdict via the tool.",
   ].join("\n\n");
@@ -68,7 +81,7 @@ export async function judgeOutcome(input: OutcomeJudgeInput, options: OutcomeJud
       max_tokens: MAX_TOKENS,
       tools: [buildTool()],
       tool_choice: { type: "tool", name: OUTCOME_TOOL_NAME },
-      messages: [{ role: "user", content: buildPrompt(input) }],
+      messages: [{ role: "user", content: buildPrompt(input, options.maxPayloadCharacters ?? DEFAULT_MAX_OUTCOME_PAYLOAD_CHARACTERS) }],
     });
 
     const toolUse = response.content.find((block) => block.type === "tool_use" && block.name === OUTCOME_TOOL_NAME);
@@ -79,6 +92,9 @@ export async function judgeOutcome(input: OutcomeJudgeInput, options: OutcomeJud
 
     return { passed: false, reasoning: "Outcome judge returned no parseable verdict.", confidence: 0 };
   } catch (error) {
+    if (error instanceof BudgetExhaustedError) {
+      return { passed: false, reasoning: `LLM budget cap reached for this run; outcome not judged. ${error.message}`, confidence: 0 };
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `outcome judge: ${model} unavailable — this check will show as NEEDS_HUMAN without a reasoned verdict. ` +

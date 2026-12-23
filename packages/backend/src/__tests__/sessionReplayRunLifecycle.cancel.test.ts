@@ -168,6 +168,8 @@ describe("sessionReplayRunLifecycle — cancelSessionReplayRun (delete-cancel-sp
       startedAt: new Date(),
       completedAt: new Date(),
       summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+      llmCallsUsed: 0,
+      costUsd: 0,
     };
     await sessionReplayRunRepo.create(run);
 

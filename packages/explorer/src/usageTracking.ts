@@ -1,8 +1,8 @@
-import { computeCostUsd, resolveModelPricing, type AnthropicLike, type ModelPricingTable } from "@silly-rabbit/engine";
+import { BudgetTracker, createBudgetedClientFactory, type AnthropicLike, type BudgetCaps, type ModelPricingTable } from "@silly-rabbit/engine";
 
 export interface UsageTotals {
-  llmCallsUsed: number;
-  costUsd: number;
+  readonly llmCallsUsed: number;
+  readonly costUsd: number;
 }
 
 export interface TrackedClientFactory {
@@ -10,23 +10,20 @@ export interface TrackedClientFactory {
   totals: UsageTotals;
 }
 
-export function trackClientUsage(clientFactory: () => AnthropicLike, modelPricing?: ModelPricingTable): TrackedClientFactory {
-  const totals: UsageTotals = { llmCallsUsed: 0, costUsd: 0 };
-
-  const wrappedFactory = (): AnthropicLike => {
-    const client = clientFactory();
-    return {
-      messages: {
-        create: async (parameters) => {
-          resolveModelPricing(parameters.model, modelPricing);
-          const response = await client.messages.create(parameters);
-          totals.llmCallsUsed += 1;
-          totals.costUsd += computeCostUsd(parameters.model, response.usage, modelPricing);
-          return response;
-        },
-      },
-    };
+export function trackClientUsage(
+  clientFactory: () => AnthropicLike,
+  modelPricing?: ModelPricingTable,
+  budgetCaps?: BudgetCaps,
+): TrackedClientFactory {
+  const budget = BudgetTracker.fromCaps(budgetCaps);
+  const totals: UsageTotals = {
+    get llmCallsUsed() {
+      return budget.llmCallsUsed;
+    },
+    get costUsd() {
+      return budget.costUsd;
+    },
   };
 
-  return { clientFactory: wrappedFactory, totals };
+  return { clientFactory: createBudgetedClientFactory(clientFactory, budget, modelPricing), totals };
 }

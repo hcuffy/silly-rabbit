@@ -90,6 +90,8 @@ describe(
         status: "COMPLETED",
         startedAt: new Date(),
         summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+        llmCallsUsed: 0,
+        costUsd: 0,
       };
       await sessionReplayRunRepo.create(run);
       await findingRepo.upsert(makeFinding({ runId: run.id, origin: "session-replay" }));
@@ -122,6 +124,8 @@ describe(
           status: "COMPLETED",
           startedAt: new Date(),
           summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+          llmCallsUsed: 0,
+          costUsd: 0,
         };
         await sessionReplayRunRepo.create(replayRun);
         await findingRepo.upsert(makeFinding({ runId: replayRun.id, origin: "session-replay" }));

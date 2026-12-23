@@ -96,6 +96,8 @@ describe(
           status: "PENDING",
           startedAt: new Date(),
           summary: { stepsExecuted: 0, stepsDrifted: 0, stepsErrored: 0 },
+          llmCallsUsed: 0,
+          costUsd: 0,
         });
 
         const recording = makeRecording({
