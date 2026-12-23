@@ -1,6 +1,7 @@
 import {
   FeatureDocumentSchema,
   FindingSchema,
+  RoutingPreferenceSchema,
   RunModeSchema,
   SessionRecordingSchema,
   SessionRecordingStepSchema,
@@ -89,9 +90,10 @@ export const CreateRunInputSchema = z
     profileId: z.string().uuid().optional(),
     recordVideo: z.boolean().optional(),
     cycleId: z.string().uuid().optional(),
+    routing: RoutingPreferenceSchema.optional(),
   })
   .superRefine((input, context) => {
-    if ((input.mode ?? "charter") === "charter" && !input.charter) {
+    if ((input.mode ?? "charter") !== "smoke" && !input.charter) {
       context.addIssue({ code: "custom", path: ["charter"], message: "Charter is required." });
     }
     if (input.profileId === undefined && input.targetBaseUrl === undefined) {

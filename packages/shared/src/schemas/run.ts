@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { AgentRunSummarySchema } from "./agentAction.js";
 import { AuthOutcomeSchema } from "./authOutcome.js";
+import { LlmUsageSummarySchema, RoutingPreferenceSchema } from "./llmRouting.js";
 import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
 import { RunStepSchema } from "./runStep.js";
 
@@ -20,6 +22,9 @@ export const RunSchema = z.object({
   cycleRunNumber: z.number().int().min(1).optional(),
   authOutcome: AuthOutcomeSchema.optional(),
   hasVideo: z.boolean().optional(),
+  routing: RoutingPreferenceSchema.optional(),
+  llmUsage: LlmUsageSummarySchema.optional(),
+  agent: AgentRunSummarySchema.optional(),
   steps: z.array(RunStepSchema).optional(),
 });
 

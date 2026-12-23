@@ -20,8 +20,8 @@ export const RunFileSchema = z
     recordVideo: z.boolean().optional(),
   })
   .superRefine((run, context) => {
-    if (run.mode === "charter" && run.charters === undefined) {
-      context.addIssue({ code: "custom", path: ["charters"], message: 'missing required field "charters" for mode charter' });
+    if (run.mode !== "smoke" && run.charters === undefined) {
+      context.addIssue({ code: "custom", path: ["charters"], message: `missing required field "charters" for mode ${run.mode}` });
     }
     if (run.mode === "smoke" && run.charters !== undefined) {
       context.addIssue({

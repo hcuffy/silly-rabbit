@@ -1,0 +1,153 @@
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createClaudeCliClient, resolveCliModelAlias, runClaudeCliProcess, type ClaudeCliRunner } from "../claudeCliClient.js";
+import { ProviderRequestError } from "../providerErrors.js";
+
+const TOOL = { name: "submit_verdict", description: "d", input_schema: { type: "object" as const, properties: { verdict: { type: "string" } } } };
+
+function cliOutput(
+  result: string,
+  usage = { input_tokens: 3, cache_creation_input_tokens: 100, cache_read_input_tokens: 7, output_tokens: 9 },
+): string {
+  return JSON.stringify({ type: "result", subtype: "success", is_error: false, result, usage });
+}
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
+
+describe("createClaudeCliClient", () => {
+  it("passes a fixed argument array and the prompt over stdin, never in the arguments", async () => {
+    const runner = vi.fn<ClaudeCliRunner>(() => Promise.resolve(cliOutput('{"verdict":"ok"}', undefined)));
+    const client = createClaudeCliClient({ executable: "claude", runner });
+    const response = await client.messages.create({
+      model: "claude-cli:haiku",
+      max_tokens: 100,
+      tools: [TOOL],
+      tool_choice: { type: "tool", name: "submit_verdict" },
+      messages: [{ role: "user", content: "hello $(touch /tmp/pwned) `id`" }],
+    });
+
+    const invocation = runner.mock.calls[0]?.[0];
+    expect(invocation?.arguments).toEqual([
+      "-p",
+      "--output-format",
+      "json",
+      "--model",
+      "haiku",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+    ]);
+    expect(invocation?.arguments.join(" ")).not.toContain("hello");
+    expect(invocation?.input).toContain("hello $(touch /tmp/pwned)");
+    expect(invocation?.input).toContain("submit_verdict");
+    expect(response.content).toEqual([{ type: "tool_use", name: "submit_verdict", input: { verdict: "ok" } }]);
+  });
+
+  it("sums cached input tokens into the usage and parses fenced JSON", async () => {
+    const runner = vi.fn(() => Promise.resolve(cliOutput('```json\n{"verdict":"fenced"}\n```')));
+    const client = createClaudeCliClient({ runner });
+    const response = await client.messages.create({
+      model: "claude-cli:sonnet",
+      max_tokens: 100,
+      tools: [TOOL],
+      tool_choice: { type: "tool", name: "submit_verdict" },
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(response.usage).toEqual({ input_tokens: 110, output_tokens: 9 });
+    expect(response.content[0]?.input).toEqual({ verdict: "fenced" });
+  });
+
+  it("returns plain text when no tool is forced", async () => {
+    const client = createClaudeCliClient({ runner: () => Promise.resolve(cliOutput("plain answer")) });
+    const response = await client.messages.create({ model: "claude-cli:opus", max_tokens: 10, messages: [{ role: "user", content: "x" }] });
+    expect(response.content).toEqual([{ type: "text", text: "plain answer" }]);
+  });
+
+  it("rejects image input and unsupported model aliases", async () => {
+    const client = createClaudeCliClient({ runner: () => Promise.resolve(cliOutput("x")) });
+    await expect(
+      client.messages.create({
+        model: "claude-cli:haiku",
+        max_tokens: 10,
+        messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "AA" } }] }],
+      }),
+    ).rejects.toThrow(/image input is not supported/);
+    expect(() => resolveCliModelAlias("claude-cli:haiku; rm -rf /")).toThrow(ProviderRequestError);
+  });
+
+  it("surfaces a CLI-reported error and unparseable output as provider errors", async () => {
+    const errored = createClaudeCliClient({
+      runner: () => Promise.resolve(JSON.stringify({ is_error: true, result: "not logged in" })),
+    });
+    await expect(errored.messages.create({ model: "claude-cli:haiku", max_tokens: 1, messages: [{ role: "user", content: "x" }] })).rejects.toThrow(
+      /not logged in/,
+    );
+    const garbled = createClaudeCliClient({ runner: () => Promise.resolve("not json") });
+    await expect(garbled.messages.create({ model: "claude-cli:haiku", max_tokens: 1, messages: [{ role: "user", content: "x" }] })).rejects.toThrow(
+      /expected JSON result/,
+    );
+  });
+});
+
+describe("runClaudeCliProcess (real execFile against a fake executable)", () => {
+  async function writeFakeExecutable(source: string): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), "fake-claude-"));
+    temporaryDirectories.push(directory);
+    const executable = join(directory, "fake-claude.mjs");
+    await writeFile(executable, `#!/usr/bin/env node\n${source}`);
+    await chmod(executable, 0o755);
+    return executable;
+  }
+
+  it("delivers the prompt on stdin, passes arguments verbatim and scrubs provider keys from the child environment", async () => {
+    const executable = await writeFakeExecutable(
+      `let input = "";
+process.stdin.on("data", (chunk) => (input += chunk));
+process.stdin.on("end", () => {
+  process.stdout.write(
+    JSON.stringify({
+      input,
+      argv: process.argv.slice(2),
+      anthropic: process.env.ANTHROPIC_API_KEY ?? null,
+      openai: process.env.OPENAI_API_KEY ?? null,
+    }),
+  );
+});`,
+    );
+    process.env.ANTHROPIC_API_KEY = "sk-ant-should-not-reach-child";
+    process.env.OPENAI_API_KEY = "sk-openai-should-not-reach-child";
+    try {
+      const stdout = await runClaudeCliProcess({
+        executable,
+        arguments: ["-p", "$(touch pwned)", "a b"],
+        input: "prompt; echo injected",
+        timeoutMs: 10_000,
+      });
+      const observed = JSON.parse(stdout) as { input: string; argv: string[]; anthropic: string | null; openai: string | null };
+      expect(observed.input).toBe("prompt; echo injected");
+      expect(observed.argv).toEqual(["-p", "$(touch pwned)", "a b"]);
+      expect(observed.anthropic).toBeNull();
+      expect(observed.openai).toBeNull();
+      await expect(readFile(join(process.cwd(), "pwned"))).rejects.toThrow();
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+    }
+  });
+
+  it("enforces the timeout", async () => {
+    const executable = await writeFakeExecutable("setTimeout(() => {}, 30000);");
+    await expect(runClaudeCliProcess({ executable, arguments: [], input: "", timeoutMs: 300 })).rejects.toThrow();
+  });
+
+  it("rejects when the executable does not exist", async () => {
+    await expect(runClaudeCliProcess({ executable: "/nonexistent/claude-binary", arguments: [], input: "", timeoutMs: 1000 })).rejects.toThrow();
+  });
+});

@@ -1,0 +1,59 @@
+import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
+import type { AgentExploration } from "@silly-rabbit/driver";
+import type { CapturedObservation } from "@silly-rabbit/engine";
+import { lowerBudgetCap, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
+import type { Browser } from "playwright";
+import type { OrchestratorDeps } from "./orchestrator.js";
+import type { ResolvedLoginState } from "./profileAuthentication.js";
+import { buildRunStep, buildRunVideoRequest } from "./runRecording.js";
+import {
+  assertAllowedUrl,
+  assertNotDestructive,
+  assertNotProductionUrl,
+  buildNavigationAllowedCheck,
+  DEFAULT_DESTRUCTIVE_PATTERNS,
+} from "./safety.js";
+
+export interface RunExecutionScope {
+  routes?: RouteScope;
+  budget: RunBudget;
+  recordVideo?: boolean;
+}
+
+export interface RunExplorationInput {
+  run: Run;
+  deps: OrchestratorDeps;
+  scope: RunExecutionScope;
+  browser: Browser;
+  loginState: ResolvedLoginState | undefined;
+  agent?: AgentExploration;
+}
+
+export function exploreForRun(input: RunExplorationInput): Promise<CapturedObservation[]> {
+  const { run, deps, scope, browser, loginState, agent } = input;
+  const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
+  return explore({
+    charter: run.charter,
+    mode: run.mode,
+    routes: scope.routes,
+    baseUrl: run.targetBaseUrl,
+    browser,
+    loginCreds: deps.loginCreds,
+    storageState: loginState?.storageState,
+    storageStateCapturedAt: loginState?.capturedAt,
+    loginUrl: deps.loginUrl,
+    onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
+    installRoutes: deps.installRoutes,
+    maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
+    charterNav: deps.charterNav,
+    recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
+    agent,
+    onObservation: (observation, index) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index)),
+    onBeforeNavigate: (url) => {
+      assertAllowedUrl(url, deps.allowedDomains);
+      assertNotProductionUrl(url, deps.productionUrlPatterns);
+    },
+    onBeforeAction: (action: ActionDescriptor) => assertNotDestructive(action, destructivePatterns),
+    isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
+  });
+}

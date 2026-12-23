@@ -1,7 +1,17 @@
 import type { Finding } from "@silly-rabbit/shared";
 import { z } from "zod";
+import type { AnthropicLike, AnthropicToolDefinition } from "./anthropicTypes.js";
 import { BudgetExhaustedError } from "./budget.js";
 import { buildJudgePrompt, DEFAULT_MAX_JUDGE_PAYLOAD_CHARACTERS } from "./judgePrompt.js";
+
+export type {
+  AnthropicContentBlock,
+  AnthropicCreateParameters,
+  AnthropicLike,
+  AnthropicMessageResponse,
+  AnthropicToolDefinition,
+  AnthropicVisionLike,
+} from "./anthropicTypes.js";
 
 export interface JudgeVerdict {
   verdict: NonNullable<Finding["verdict"]>;
@@ -20,30 +30,6 @@ export interface JudgeInput {
   screenId: string;
   baselineAriaSnapshotMasked: string;
   currentAriaSnapshotMasked: string;
-}
-
-export interface AnthropicMessageResponse {
-  content: Array<{ type: string; name?: string; input?: unknown; text?: string }>;
-  usage: { input_tokens: number; output_tokens: number };
-}
-
-interface ToolInputSchema {
-  type: "object";
-  properties?: unknown;
-  required?: string[];
-  [key: string]: unknown;
-}
-
-export interface AnthropicLike {
-  messages: {
-    create(parameters: {
-      model: string;
-      max_tokens: number;
-      tools?: Array<{ name: string; description: string; input_schema: ToolInputSchema }>;
-      tool_choice?: { type: "tool"; name: string };
-      messages: Array<{ role: "user"; content: string }>;
-    }): Promise<AnthropicMessageResponse>;
-  };
 }
 
 export interface JudgeRunOptions {
@@ -127,7 +113,7 @@ const VerdictInputSchema = z.object({
   confidence: z.number().min(0).max(1),
 });
 
-function buildTool(): { name: string; description: string; input_schema: ToolInputSchema } {
+function buildTool(): AnthropicToolDefinition {
   return {
     name: VERDICT_TOOL_NAME,
     description: "Submit a structured verdict for whether a detected UI state divergence is an intended change or a regression.",

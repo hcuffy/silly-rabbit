@@ -11,6 +11,7 @@ import { registerFeatureDocumentRoutes } from "./featureDocumentRoutes.js";
 import { registerFindingRoutes } from "./findingRoutes.js";
 import { registerLoginStateRoutes } from "./loginStateRoutes.js";
 import { registerNavMapRoutes } from "./navMapRoutes.js";
+import { registerProviderRoutes } from "./providerRoutes.js";
 import { registerRunRoutes } from "./runRoutes.js";
 import { registerRunVideoRoutes } from "./runVideoRoutes.js";
 import { RunCapacityError, type OrchestratorDeps } from "./orchestrator.js";
@@ -191,6 +192,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   registerRunRoutes(app, deps);
+  registerProviderRoutes(app, deps);
   const { videoDirectory } = deps;
   if (videoDirectory) {
     registerRunVideoRoutes(app, { ...deps, videoDirectory });

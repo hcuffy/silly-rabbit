@@ -90,6 +90,7 @@ Every run has an explicit `mode`, stored on the `Run` (a run document without on
 
 - `charter` (default) — the charter-scripted loop above; the judge compares each screen to its baseline.
 - `smoke` — visits the target root plus any `routes.include` paths and reports only deterministic signals (console errors, HTTP errors, blank screens). It makes no LLM calls and neither learns nor compares baselines, so it needs no charter.
+- `agent` — an LLM navigates toward the charter (dashboard, `POST /runs` and the full MCP server only; not the CLI or trial MCP). See [Agent mode and AI providers](#agent-mode-and-ai-providers).
 
 ```bash
 pnpm --filter driver explore --mode smoke --run smoke-1
@@ -100,10 +101,10 @@ A run file is a `<name>.rabbit.yaml` with `fileType: silly-rabbit/run/v1`. The s
 ```yaml
 fileType: silly-rabbit/run/v1
 name: nightly locations
-mode: charter # smoke | charter, required
+mode: charter # smoke | charter | agent, required
 target: https://staging.example.com # optional, overrides the profile's baseUrl
 profile: staging # optional saved target profile, by name or id
-charters: # required for charter mode, not allowed for smoke
+charters: # required for charter and agent mode, not allowed for smoke
   - test the locations flow
 routes:
   include: [/locations] # concrete paths to visit in addition to the plan
@@ -118,6 +119,28 @@ recordVideo: true # optional, default true; false skips the Playwright video
 - Video caveats: videos are stored on disk without an automatic size cap or retention sweep yet (unlike screenshots), so prune `RUN_VIDEO_DIR` yourself or turn recording off with `recordVideo: false` / `--no-video`. A recording shows everything visible on screen, including typing into login forms (password fields are masked by the browser) and the URL of every step; treat the video directory as sensitive as the target app's data.
 - `routes.exclude` aborts direct navigations into an excluded route and drops any observation whose final URL is excluded (redirects, `pushState`, hash changes). Chromium still fetches a server-redirect hop before the landing page is discarded, because Playwright does not route redirect hops.
 - A run file can only tighten things: budgets can lower `MAX_LLM_CALLS`, `MAX_USD_PER_RUN` and `MAX_STEPS` but never raise them, and the file has no way to widen `ALLOWED_DOMAINS` or switch off a safety guard. Unknown keys, a missing `mode`, a wrong-shaped route or an API-key-looking value are rejected with `file:line:column`.
+
+## Agent mode and AI providers
+
+Agent mode (`mode: agent`) lets a model drive the browser toward a charter. It is built to spend as few tokens as possible and to never take the model's word for the result:
+
+- **ARIA-first observation.** Each turn the model sees a compact `page.locator("body").ariaSnapshot()`, bounded to a token budget, not raw HTML. A screenshot is attached only when the snapshot is empty or has nothing interactive, or the model asks for vision, and only vision-capable models are chosen for that turn.
+- **No `data-testid` needed.** Targets are `getByRole`, `getByLabel`, `getByPlaceholder` or `getByText`, with an `nth` index to disambiguate. Coordinate clicks exist only on a turn that included a screenshot.
+- **Batched actions.** The model emits 1 to 5 actions per turn (for example fill email, fill password, click submit). They run in order and stop at the first failure or navigation, then one verification observation is recorded.
+- **Script-verified end states and guardrails.** Every batch is compared before and after on URL, ARIA content, console and page errors, and HTTP responses of 400 or above. When the model reports the goal, a script checks the `urlContains` and `textVisible` it declared against the real page, and the run records `goalClaimed` and `endStateVerified` separately. A hard turn cap (`MAX_AGENT_TURNS`, default 15, lowered by a run's `maxSteps`) and the LLM-call and USD budgets apply. The destructive-action guard, domain allowlist and production-URL guard apply to every click, key press and navigation.
+
+Providers are configured on the server, never in the dashboard. Set any of these in `.env`; `GET /providers/status` reports only which are configured (never a key):
+
+| Provider     | How to enable                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `anthropic`  | `ANTHROPIC_API_KEY`                                                                                |
+| `openai`     | `OPENAI_API_KEY`                                                                                   |
+| `xai`        | `XAI_API_KEY`                                                                                      |
+| `claude-cli` | `CLAUDE_CLI_ENABLED=true` (opt-in) and a logged-in `claude` binary (`CLAUDE_CLI_PATH` to override) |
+
+The default routing is `auto` (cheapest first): routine navigation uses the cheapest configured `fast` model, escalates to `standard` after 2 consecutive no-op or failed turns and to `judge` after 4, and finding judgment starts at `standard` and escalates to `judge` on low confidence. Pick a provider in the New Run form (or `routing` on `POST /runs` and the MCP `trigger_charter_run`) to pin a run to it. Every run records the providers, models, calls, tokens and cost it used, shown in Run Detail.
+
+The model catalog and per-million-token prices live in `packages/engine/src/llm/modelCatalog.ts`; check them against your providers before relying on cost figures. `claude-cli` runs on your local Claude login with the provider keys scrubbed from the child environment and is priced at zero here, so the budget caps count its calls, not dollars. The Claude CLI provider has no vision input and is never chosen for a screenshot turn.
 
 ## Configure your real target
 

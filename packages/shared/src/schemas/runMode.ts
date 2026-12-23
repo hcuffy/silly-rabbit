@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const RUN_MODES = ["smoke", "charter"] as const;
+export const RUN_MODES = ["smoke", "charter", "agent"] as const;
 
 export const RunModeSchema = z.enum(RUN_MODES);
 

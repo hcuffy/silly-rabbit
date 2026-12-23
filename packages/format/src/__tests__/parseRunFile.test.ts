@@ -60,6 +60,18 @@ describe("parseRabbitRun", () => {
     expect(error?.message).toBe('missing required field "charters" for mode charter');
   });
 
+  it("agent mode requires charters like charter mode", () => {
+    const [error] = errorsFor(...VALID_HEAD, "mode: agent");
+    expect(error?.message).toBe('missing required field "charters" for mode agent');
+    const parsed = expectOk(
+      parseRabbitRun({
+        file: "run.rabbit.yaml",
+        source: lines(...VALID_HEAD, "mode: agent", "charters: [sign in and open the list]"),
+      }),
+    );
+    expect(parsed.mode).toBe("agent");
+  });
+
   it("smoke mode rejects charters and points at the offending key", () => {
     const [error] = errorsFor(...VALID_HEAD, "mode: smoke", "charters: [x]");
     expect(error?.line).toBe(4);

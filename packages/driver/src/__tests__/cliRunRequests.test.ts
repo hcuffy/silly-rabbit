@@ -47,6 +47,19 @@ describe("resolveCliRunRequests", () => {
     );
   });
 
+  it("rejects agent mode on the CLI with a pointer to the dashboard and MCP server", async () => {
+    await expect(resolveCliRunRequests({ mode: "agent", run: "x", charter: "y" }, ".")).rejects.toThrow(/not the CLI/);
+  });
+
+  it("rejects an agent run file on the CLI", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "silly-rabbit-cli-agent-"));
+    await writeFile(
+      join(directory, "agent.rabbit.yaml"),
+      "fileType: silly-rabbit/run/v1\nname: agent\nmode: agent\ntarget: https://staging.example.com\ncharters: [open the list]\n",
+    );
+    await expect(resolveCliRunRequests({ config: "agent" }, directory)).rejects.toThrow(/not the CLI/);
+  });
+
   it("charter mode without --charter, or any mode without --run, is a usage error mentioning --help", async () => {
     await expect(resolveCliRunRequests({ run: "x" }, ".")).rejects.toThrow(/--help/);
     await expect(resolveCliRunRequests({ charter: "x" }, ".")).rejects.toThrow(/--help/);
