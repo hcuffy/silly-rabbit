@@ -158,7 +158,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
   const registryEntry: CancellationEntry = { cancelRequested: false };
   runCancellationRegistry.set(run.id, registryEntry);
   try {
-    await deps.runRepo.updateStatus(run.id, { status: "RUNNING" });
+    await deps.runRepo.markRunning(run.id);
 
     assertAllowedUrl(run.targetBaseUrl, deps.allowedDomains);
     assertNotProductionUrl(run.targetBaseUrl, deps.productionUrlPatterns);

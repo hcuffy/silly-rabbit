@@ -23,7 +23,7 @@ export function TargetProfilePicker({ value, onChange }: TargetProfilePickerProp
           </option>
         ))}
       </select>
-      {selected && <LoginCapturePanel profileId={selected.id} />}
+      {selected && <LoginCapturePanel key={selected.id} profileId={selected.id} />}
     </>
   );
 }

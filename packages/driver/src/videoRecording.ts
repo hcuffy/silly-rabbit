@@ -26,15 +26,20 @@ export async function startVideoRecording(request: VideoRecordingRequest): Promi
       return false;
     }
     const partialPath = `${request.destinationPath}.partial`;
-    await mkdir(dirname(request.destinationPath), { recursive: true });
-    await video.saveAs(partialPath);
-    const savedFile = await stat(partialPath);
-    if (savedFile.size === 0) {
+    try {
+      await mkdir(dirname(request.destinationPath), { recursive: true });
+      await video.saveAs(partialPath);
+      const savedFile = await stat(partialPath);
+      if (savedFile.size === 0) {
+        await rm(partialPath, { force: true });
+        return false;
+      }
+      await rename(partialPath, request.destinationPath);
+      return true;
+    } catch (error) {
       await rm(partialPath, { force: true });
-      return false;
+      throw error;
     }
-    await rename(partialPath, request.destinationPath);
-    return true;
   }
 
   return {

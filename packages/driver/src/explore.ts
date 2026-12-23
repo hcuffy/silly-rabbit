@@ -65,10 +65,15 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
   const useStorageState = options.loginCreds === undefined && options.storageState !== undefined;
   const storedLogin: StoredLoginApplied | undefined = useStorageState ? { capturedAt: options.storageStateCapturedAt } : undefined;
   const recording = options.recordVideo ? await startVideoRecording(options.recordVideo) : undefined;
-  const context = await options.browser.newContext({
-    ...(useStorageState ? { storageState: options.storageState } : {}),
-    ...recording?.contextOptions,
-  });
+  const context = await options.browser
+    .newContext({
+      ...(useStorageState ? { storageState: options.storageState } : {}),
+      ...recording?.contextOptions,
+    })
+    .catch(async (error: unknown) => {
+      await recording?.finalize();
+      throw error;
+    });
 
   try {
     if (options.installRoutes) {
