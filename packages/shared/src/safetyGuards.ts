@@ -38,19 +38,67 @@ export const DEFAULT_DESTRUCTIVE_PATTERNS: readonly string[] = [
   "delete",
   "remove",
   "pay",
+  "buy",
   "purchase",
   "confirm",
   "cancel",
   "charge",
   "submit order",
   "place order",
+  "send",
+  "transfer",
+  "archive",
+  "deactivate",
+  "revoke",
+  "terminate",
+  "close account",
+  "unsubscribe",
+  "löschen",
+  "löschung",
+  "entfernen",
+  "bezahlen",
+  "kaufen",
+  "bestellen",
+  "bestätigen",
+  "konto schließen",
+  "konto schliessen",
+  "stornieren",
+  "kündigen",
+  "senden",
+  "überweisen",
+  "übertragen",
+  "archivieren",
+  "deaktivieren",
+  "widerrufen",
+  "beenden",
 ];
 
-const ACTIONABLE_ROLES = new Set(["button", "link"]);
+const ACTIONABLE_ROLES: ReadonlySet<string> = new Set([
+  "button",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "tab",
+  "switch",
+  "checkbox",
+  "radio",
+  "listitem",
+  "treeitem",
+]);
+
+function normalizeText(text: string): string {
+  return text.normalize("NFC");
+}
 
 function toWordBoundaryPattern(phrase: string): RegExp {
-  const escaped = escapeRegExpChars(phrase).replace(/\s+/g, "\\s+");
-  return new RegExp(`\\b${escaped}\\b`, "i");
+  const escaped = escapeRegExpChars(normalizeText(phrase)).replace(/\s+/g, "\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu");
+}
+
+function hasReadableLabel(accessibleName: string): boolean {
+  return /[\p{L}\p{N}]/u.test(accessibleName.replaceAll(/[\uE000-\uF8FF]/gu, ""));
 }
 
 export function assertAllowedUrl(url: string, allowedHosts: readonly string[]): void {
@@ -70,11 +118,20 @@ export function assertNotProductionUrl(url: string, productionUrlPatterns: reado
 }
 
 export function assertNotDestructive(action: ActionDescriptor, destructivePatterns: readonly string[] = DEFAULT_DESTRUCTIVE_PATTERNS): void {
-  if (!ACTIONABLE_ROLES.has(action.role)) {
+  if (!ACTIONABLE_ROLES.has(action.role.toLowerCase())) {
     return;
   }
 
-  const matched = destructivePatterns.find((phrase) => toWordBoundaryPattern(phrase).test(action.accessibleName));
+  const accessibleName = normalizeText(action.accessibleName);
+  if (!hasReadableLabel(accessibleName)) {
+    throw new SafetyViolation(
+      "DESTRUCTIVE_ACTION",
+      `action "${action.accessibleName}" (role: ${action.role}) has no readable accessible name — ` +
+        "an unnamed or icon-only control cannot be verified as safe, refusing",
+    );
+  }
+
+  const matched = destructivePatterns.find((phrase) => toWordBoundaryPattern(phrase).test(accessibleName));
   if (matched) {
     throw new SafetyViolation(
       "DESTRUCTIVE_ACTION",

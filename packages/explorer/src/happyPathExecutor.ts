@@ -85,9 +85,16 @@ export function resolveActionButton(research: ResearchInventory, check: Check): 
   return described ? resolveFoundButton(described) : { status: "unresolved" };
 }
 
-export async function fillElement(page: Page, element: SectionElement, value: string): Promise<void> {
+export interface FillRequest {
+  value: string;
+  onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+}
+
+export async function fillElement(page: Page, element: SectionElement, request: FillRequest): Promise<void> {
+  const { value, onBeforeAction } = request;
   if (element.kind === "dropdown") {
     await page.getByRole(element.role as PlaywrightRole, { name: element.accessibleName }).click();
+    await onBeforeAction?.({ role: "option", accessibleName: value });
     await page.getByRole("option", { name: value }).click();
     return;
   }
@@ -178,7 +185,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
   for (const [fieldName, value] of Object.entries(check.inputValues ?? {})) {
     const element = findElementByAccessibleName(research, fieldName);
     if (element) {
-      await fillElement(page, element, value);
+      await fillElement(page, element, { value, onBeforeAction: input.onBeforeAction });
     }
   }
 

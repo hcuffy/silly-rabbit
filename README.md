@@ -18,7 +18,8 @@ All three modes route every verdict through the same LLM judge (`claude-sonnet-4
 
 - **Domain allowlist** — refuses to navigate anywhere not explicitly allowed.
 - **Production-URL refusal** — a second, heuristic layer of defense in depth on top of the allowlist.
-- **Destructive-action guard** — refuses to click anything that looks like Delete/Pay/Confirm/Purchase, with one narrowly scoped, explicitly signed-off exception: the explorer's own rollback step may delete only the row it just created, and only after verifying the match by marker.
+- **Destructive-action guard** — refuses to click anything that looks like Delete/Pay/Confirm/Purchase (English and German verbs, across buttons, links, menu items, options, tabs, switches, checkboxes and list items), and refuses unnamed or icon-only controls it cannot read. One narrowly scoped, explicitly signed-off exception: the explorer's own rollback step may delete only the row it just created, and only after verifying the match by a unique test marker. With no marker field available it deletes nothing and reports cleanup-not-possible as a finding.
+- **Chromium sandbox** — on by default for every browser Silly Rabbit launches. Set `CHROMIUM_SANDBOX_DISABLED=true` only in a container or CI runner that cannot provide one.
 - **Budget enforcement** — a step cap, an LLM-call cap, and a hard USD-per-run cost cap.
 - All of it hard-fails the run with a stated reason in `Run.error` — nothing silently proceeds past a tripped guard.
 

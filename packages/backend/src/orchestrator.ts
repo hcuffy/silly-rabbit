@@ -1,9 +1,9 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike, type CapturedObservation } from "@silly-rabbit/engine";
-import { explore, getTriggeredBy, type ActionDescriptor, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
+import { explore, getTriggeredBy, launchChromium, type ActionDescriptor, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
 import type { AppMap, AppMapScreen, Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chromium, type Browser, type BrowserContext } from "playwright";
+import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
@@ -186,7 +186,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
       return;
     } // cancelled while PENDING — CANCELLED already written by cancelRun()
 
-    const browser = await chromium.launch();
+    const browser = await launchChromium();
     if (registryEntry.cancelRequested) {
       await browser.close();
       return; // cancelled during launch — CANCELLED already written by cancelRun()

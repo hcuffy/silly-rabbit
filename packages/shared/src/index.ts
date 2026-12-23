@@ -16,4 +16,5 @@ export * from "./schemas/activeTargetProfile.js";
 export * from "./analytics/findingStats.js";
 export * from "./analytics/judgeAccuracy.js";
 export * from "./safetyGuards.js";
+export * from "./chromiumSandbox.js";
 export * from "./targetProfileOverrides.js";

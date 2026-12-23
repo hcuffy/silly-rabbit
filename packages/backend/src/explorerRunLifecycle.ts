@@ -1,8 +1,8 @@
-import { getTriggeredBy, installNavigationGuard, login, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
+import { getTriggeredBy, installNavigationGuard, launchChromium, login, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
 import { locateSection, sweepNavMapEntries, trackClientUsage } from "@silly-rabbit/explorer";
 import type { NavMap, NavMapEntry, Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { runExplorerTestRun, type ExplorerOrchestratorDeps } from "./explorerOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
@@ -146,7 +146,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       return;
     } // cancelled while PENDING — CANCELLED already written by cancelExplorerRun()
 
-    const browser = await chromium.launch();
+    const browser = await launchChromium();
     if (registryEntry.cancelRequested) {
       await browser.close();
       return; // cancelled during launch — CANCELLED already written by cancelExplorerRun()

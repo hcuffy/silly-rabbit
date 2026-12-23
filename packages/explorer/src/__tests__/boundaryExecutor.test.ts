@@ -154,8 +154,8 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
   });
 
   it(
-    "fallback fieldMatch locator is used and finds+deletes the row when no field is free-text-capable per §8.5's " +
-      "exclusion rules — here an Email field is 'input' kind but excluded (§8.6/§11.1)",
+    "no marker-capable field (Email is 'input' kind but excluded per §8.5): never deletes by field values — " +
+      "reports cleanup-not-possible as a finding and leaves every row in place",
     async () => {
       await page.setContent(`
       <html><body>
@@ -196,9 +196,13 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
         judge: { clientFactory: () => client },
       });
 
-      expect(result.rollback).toEqual({ status: "OK" });
-      expect(result.findings).toHaveLength(0);
-      expect(await page.getByText("new@example.com", { exact: true }).count()).toBe(0);
+      expect(result.rollback).toEqual({ status: "FAILED", reason: "cleanup not possible: no free-text field to carry a unique test marker" });
+      expect(result.findings).toHaveLength(1);
+      expect(result.findings[0]).toMatchObject({ type: "OTHER", severity: "WARNING", verdict: "NEEDS_HUMAN" });
+      expect(result.findings[0]?.reasoning).toContain("cleanup not possible");
+      expect(result.findings[0]?.reasoning).toContain("new@example.com");
+      expect(await page.getByText("new@example.com", { exact: true }).count()).toBe(1);
+      expect(await page.getByText("existing@example.com", { exact: true }).count()).toBe(1);
     },
   );
 
