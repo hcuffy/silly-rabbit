@@ -41,7 +41,14 @@ export function registerMcpNavMapTools(server: McpServer, deps: McpToolDeps): vo
       }
 
       const effectiveDeps = resolution.overrides
-        ? { ...deps, navMapRepo: deps.navMapRepo, loginCreds: resolution.overrides.loginCreds, allowedDomains: resolution.overrides.allowedDomains }
+        ? {
+            ...deps,
+            navMapRepo: deps.navMapRepo,
+            loginCreds: resolution.overrides.loginCreds,
+            allowedDomains: resolution.overrides.allowedDomains,
+            profileId: resolution.overrides.profileId,
+            loginUrl: resolution.overrides.loginUrl,
+          }
         : { ...deps, navMapRepo: deps.navMapRepo };
 
       try {

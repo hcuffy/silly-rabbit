@@ -35,7 +35,7 @@ export async function captureLoginForProfile(options: CaptureLoginOptions): Prom
   assertAllowedUrl(loginUrl, profile.allowedDomains);
   assertNotProductionUrl(loginUrl, productionUrlPatterns);
 
-  const session = await startLoginCapture({ loginUrl, headless });
+  const session = await startLoginCapture({ loginUrl, allowedDomains: profile.allowedDomains, headless });
   try {
     if ((await waitForConfirmation(session)) === "closed") {
       throw new Error("the login window was closed before the login was confirmed — nothing was saved");

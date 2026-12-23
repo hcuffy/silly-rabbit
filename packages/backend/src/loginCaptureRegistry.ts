@@ -16,6 +16,7 @@ export interface LoginCaptureView {
 export interface StartLoginCaptureInput {
   profileId: string;
   loginUrl: string;
+  allowedDomains: readonly string[];
   targetOrigin: string;
   storageStateDirectory: string;
   headless?: boolean;
@@ -35,6 +36,7 @@ interface LoginCaptureRecord extends LoginCaptureView {
 const DEFAULT_CAPTURE_TIMEOUT_MS = 10 * 60 * 1000;
 
 const captureRecords = new Map<string, LoginCaptureRecord>();
+const startingProfiles = new Set<string>();
 
 function toView(record: LoginCaptureRecord): LoginCaptureView {
   const { captureId, profileId, status, loginUrl, startedAt, metadata } = record;
@@ -56,11 +58,17 @@ function finish(record: LoginCaptureRecord, status: LoginCaptureStatus): void {
 
 export async function startProfileLoginCapture(input: StartLoginCaptureInput): Promise<LoginCaptureView> {
   const existing = captureRecords.get(input.profileId);
-  if (existing && (existing.status === "AWAITING_LOGIN" || existing.status === "SAVING")) {
+  if (startingProfiles.has(input.profileId) || (existing && (existing.status === "AWAITING_LOGIN" || existing.status === "SAVING"))) {
     throw new LoginCaptureConflictError(`a login capture is already in progress for profile ${input.profileId}`);
   }
 
-  const session = await startLoginCapture({ loginUrl: input.loginUrl, headless: input.headless });
+  startingProfiles.add(input.profileId);
+  let session: LoginCaptureSession;
+  try {
+    session = await startLoginCapture({ loginUrl: input.loginUrl, allowedDomains: input.allowedDomains, headless: input.headless });
+  } finally {
+    startingProfiles.delete(input.profileId);
+  }
   const record: LoginCaptureRecord = {
     captureId: randomUUID(),
     profileId: input.profileId,

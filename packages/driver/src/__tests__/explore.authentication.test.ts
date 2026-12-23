@@ -24,7 +24,7 @@ describe("explore() attaches the stored login and reports an honest auth outcome
   });
 
   async function captureStorageState(): Promise<Awaited<ReturnType<Awaited<ReturnType<typeof startLoginCapture>>["snapshot"]>>["storageState"]> {
-    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, headless: true });
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
     try {
       return (await session.snapshot()).storageState;
     } finally {

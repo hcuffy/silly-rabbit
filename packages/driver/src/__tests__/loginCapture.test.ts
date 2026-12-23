@@ -25,7 +25,7 @@ describe("interactive login capture → persisted storageState → reused contex
   });
 
   async function captureAndSave(directory: string, profileId: string): Promise<void> {
-    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, headless: true });
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
     try {
       const { storageState, capturedFromOrigin } = await session.snapshot();
       await saveLoginState(directory, profileId, { targetOrigin: target.baseUrl, capturedFromOrigin, storageState });
@@ -110,8 +110,20 @@ describe("interactive login capture → persisted storageState → reused contex
     }
   });
 
+  it("cookies and storage from hosts outside allowedDomains are not captured", async () => {
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, allowedDomains: ["idp-only.example"], headless: true });
+    try {
+      const { storageState } = await session.snapshot();
+
+      expect(storageState.cookies).toEqual([]);
+      expect(storageState.origins).toEqual([]);
+    } finally {
+      await session.close();
+    }
+  });
+
   it("closing the login window before confirming is reported, not silently saved empty", async () => {
-    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/login`, headless: true });
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/login`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
     await session.close();
     await session.closed;
 
@@ -119,6 +131,6 @@ describe("interactive login capture → persisted storageState → reused contex
   });
 
   it("a login URL that cannot load fails the capture start and leaves no browser behind", async () => {
-    await expect(startLoginCapture({ loginUrl: "http://127.0.0.1:1/", headless: true })).rejects.toThrow();
+    await expect(startLoginCapture({ loginUrl: "http://127.0.0.1:1/", allowedDomains: ["127.0.0.1:1"], headless: true })).rejects.toThrow();
   });
 });

@@ -153,7 +153,7 @@ pnpm --filter driver capture-login --profile "<profile name or id>"
 
 A headed Chromium window opens on the profile's login URL (or base URL). Sign in however the app requires, then press Enter in the terminal. The window must target a host on the profile's `allowedDomains`.
 
-**2. Storage** — one `0600` file per profile in `~/.silly-rabbit/storage-states/<profileId>.json` (directory `0700`; override with `STORAGE_STATE_DIR`). It lives outside the repo, is never returned by any API response, and is deleted with the profile. Treat it like a password: anyone who can read the file is signed in as you.
+**2. Storage** — one `0600` file per profile in `~/.silly-rabbit/storage-states/<profileId>.json` (directory `0700`; override with `STORAGE_STATE_DIR`). It lives outside the repo, is never returned by any API response, and is deleted with the profile. Treat it like a password: anyone who can read the file is signed in as you. Only cookies and storage for hosts on the profile's `allowedDomains` are saved, so identity-provider (Okta, Google, …) session cookies never reach disk.
 
 **3. Every run attaches it automatically** — charter runs, explorer runs, session replays and nav-map crawls of the active profile. Before testing, the run checks that the stored login still works and records an `authOutcome` on the run record:
 

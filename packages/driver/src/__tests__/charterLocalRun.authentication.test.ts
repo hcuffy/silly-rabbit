@@ -30,7 +30,7 @@ describe("runCharterAgainstLocalStore with a stored login (CLI --profile path)",
   });
 
   async function captureStorageState(): Promise<BrowserStorageState> {
-    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, headless: true });
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/sso`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
     try {
       return (await session.snapshot()).storageState;
     } finally {

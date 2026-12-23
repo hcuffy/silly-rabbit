@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   deleteLoginState,
+  filterStorageStateToDomains,
   loadLoginState,
   readLoginStateMetadata,
   resolveStorageStateDirectory,
@@ -79,6 +80,15 @@ describe("storageStateStore — per-profile login state on disk", () => {
 
     expect(fileMode).toBe(0o600);
     expect(directoryMode).toBe(0o700);
+  });
+
+  it("tightens an existing, more permissive directory to 0700", async () => {
+    await mkdir(directory, { recursive: true });
+    await chmod(directory, 0o755);
+
+    await saveLoginState(directory, profileId, saveInput());
+
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
   });
 
   it("overwriting keeps 0600 and leaves no temporary files behind", async () => {
@@ -161,5 +171,60 @@ describe("resolveStorageStateDirectory", () => {
 
   it("an empty STORAGE_STATE_DIR falls back to the default", () => {
     expect(resolveStorageStateDirectory({ STORAGE_STATE_DIR: "" }, "/home/someone")).toBe("/home/someone/.silly-rabbit/storage-states");
+  });
+});
+
+describe("filterStorageStateToDomains — third-party identity-provider state is never persisted", () => {
+  const cookie = (domain: string): BrowserStorageState["cookies"][number] => ({
+    name: "c",
+    value: "v",
+    domain,
+    path: "/",
+    expires: -1,
+    httpOnly: false,
+    secure: true,
+    sameSite: "Lax",
+  });
+
+  it("keeps cookies for allowed hosts and their parent domains, drops IdP cookies", () => {
+    const filtered = filterStorageStateToDomains(
+      {
+        cookies: [
+          cookie("app.example.com"),
+          cookie(".example.com"),
+          cookie("accounts.google.com"),
+          cookie("login.okta.com"),
+          cookie("other.example.com"),
+        ],
+        origins: [],
+      },
+      ["app.example.com"],
+    );
+
+    expect(filtered.cookies.map((entry) => entry.domain)).toEqual(["app.example.com", ".example.com"]);
+  });
+
+  it("keeps only origins whose host (with port) is allowed", () => {
+    const origin = (value: string): BrowserStorageState["origins"][number] => ({ origin: value, localStorage: [] });
+    const filtered = filterStorageStateToDomains(
+      {
+        cookies: [],
+        origins: [
+          origin("https://app.example.com"),
+          origin("https://accounts.google.com"),
+          origin("http://127.0.0.1:4000"),
+          origin("http://127.0.0.1:5000"),
+        ],
+      },
+      ["app.example.com", "127.0.0.1:4000"],
+    );
+
+    expect(filtered.origins.map((entry) => entry.origin)).toEqual(["https://app.example.com", "http://127.0.0.1:4000"]);
+  });
+
+  it("matches the port-less hostname for cookies when the allowed entry has a port", () => {
+    const filtered = filterStorageStateToDomains({ cookies: [cookie("127.0.0.1")], origins: [] }, ["127.0.0.1:4000"]);
+
+    expect(filtered.cookies).toHaveLength(1);
   });
 });

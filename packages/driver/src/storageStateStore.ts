@@ -87,6 +87,25 @@ function summarize(state: StoredLoginState): StorageStateMetadata {
   });
 }
 
+function hostnameOf(host: string): string {
+  return new URL(`http://${host}`).hostname.toLowerCase();
+}
+
+function cookieAppliesToAllowedHost(cookieDomain: string, allowedHostnames: readonly string[]): boolean {
+  const domain = cookieDomain.replace(/^\./, "").toLowerCase();
+  return allowedHostnames.some((hostname) => hostname === domain || hostname.endsWith(`.${domain}`));
+}
+
+export function filterStorageStateToDomains(storageState: BrowserStorageState, allowedDomains: readonly string[]): BrowserStorageState {
+  const allowedHosts = new Set(allowedDomains.map((domain) => domain.toLowerCase()));
+  const allowedHostnames = allowedDomains.map(hostnameOf);
+  return {
+    ...storageState,
+    cookies: storageState.cookies.filter((cookie) => cookieAppliesToAllowedHost(cookie.domain, allowedHostnames)),
+    origins: storageState.origins.filter((origin) => allowedHosts.has(new URL(origin.origin).host.toLowerCase())),
+  };
+}
+
 export async function saveLoginState(directory: string, profileId: string, input: SaveLoginStateInput): Promise<StorageStateMetadata> {
   const finalPath = storageStatePathForProfile(directory, profileId);
   const state: StoredLoginState = { profileId, capturedAt: new Date(), ...input };
@@ -101,6 +120,7 @@ export async function saveLoginState(directory: string, profileId: string, input
   StoredLoginStateFileSchema.parse(file);
 
   await mkdir(directory, { recursive: true, mode: DIRECTORY_MODE });
+  await chmod(directory, DIRECTORY_MODE);
   const temporaryPath = `${finalPath}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporaryPath, JSON.stringify(file), { mode: FILE_MODE, flag: "wx" });

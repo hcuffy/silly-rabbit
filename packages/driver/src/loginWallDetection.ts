@@ -39,9 +39,6 @@ function detectFromNavigation(currentUrl: URL, options: LoginWallDetectionOption
   if (loginUrl && samePage(currentUrl, loginUrl)) {
     return `redirected to the login page ${currentUrl.pathname}`;
   }
-  if (requestedUrl && currentUrl.origin !== requestedUrl.origin) {
-    return `redirected to a different origin ${currentUrl.origin}`;
-  }
   if (LOGIN_PATH_PATTERN.test(currentUrl.pathname)) {
     return `redirected to a login-like path ${currentUrl.pathname}`;
   }

@@ -202,6 +202,30 @@ describe("login-state routes — interactive capture, verify, delete", () => {
     expect(retry.statusCode).toBe(202);
   }, 30_000);
 
+  it("two simultaneous capture requests for one profile open exactly one browser: one 202, one 409", async () => {
+    const profileId = await createProfile();
+    const start = (): Promise<LightMyRequestResponse> => injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
+
+    const responses = await Promise.all([start(), start()]);
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([202, 409]);
+  }, 30_000);
+
+  it("a capture that fails to launch frees the profile for a retry", async () => {
+    const profileId = await createProfile({ loginUrl: "http://127.0.0.1:1/unreachable", allowedDomains: ["127.0.0.1:1"] });
+    const failed = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
+    expect(failed.statusCode).toBe(500);
+
+    await injectAuthed({
+      method: "PUT",
+      url: `/target-profiles/${profileId}`,
+      payload: { loginUrl: `${target.baseUrl}/sso`, allowedDomains: [target.host] },
+    });
+    const retry = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
+
+    expect(retry.statusCode).toBe(202);
+  }, 30_000);
+
   it("confirming an unknown capture id is a 404", async () => {
     const profileId = await createProfile();
 

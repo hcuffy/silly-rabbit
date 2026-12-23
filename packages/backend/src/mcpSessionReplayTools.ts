@@ -41,7 +41,14 @@ export function registerSessionReplayAndFindingTools(server: McpServer, deps: Mc
         return resolution.result;
       }
 
-      const effectiveDeps = resolution.overrides ? { ...deps, allowedDomains: resolution.overrides.allowedDomains } : deps;
+      const effectiveDeps = resolution.overrides
+        ? {
+            ...deps,
+            allowedDomains: resolution.overrides.allowedDomains,
+            profileId: resolution.overrides.profileId,
+            loginUrl: resolution.overrides.loginUrl,
+          }
+        : deps;
 
       try {
         const run = await startSessionReplayRun(

@@ -1,9 +1,10 @@
 import type { Browser, BrowserContext } from "playwright";
 import { launchChromium } from "./launchChromium.js";
-import type { BrowserStorageState } from "./storageStateStore.js";
+import { filterStorageStateToDomains, type BrowserStorageState } from "./storageStateStore.js";
 
 export interface StartLoginCaptureOptions {
   loginUrl: string;
+  allowedDomains: readonly string[];
   headless?: boolean;
 }
 
@@ -49,7 +50,7 @@ export async function startLoginCapture(options: StartLoginCaptureOptions): Prom
         if (!browser.isConnected()) {
           throw new Error("the login window was closed before the login was captured");
         }
-        const storageState = await context.storageState({ indexedDB: true });
+        const storageState = filterStorageStateToDomains(await context.storageState({ indexedDB: true }), options.allowedDomains);
         return { storageState, capturedFromOrigin: currentOrigin(context, options.loginUrl) };
       },
       close: () => closeBrowser(browser),

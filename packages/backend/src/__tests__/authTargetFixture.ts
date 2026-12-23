@@ -69,7 +69,7 @@ export async function startAuthTargetFixture(): Promise<AuthTargetFixture> {
 }
 
 export async function seedLoginState(fixture: AuthTargetFixture, directory: string, profileId: string): Promise<void> {
-  const session = await startLoginCapture({ loginUrl: `${fixture.baseUrl}/sso`, headless: true });
+  const session = await startLoginCapture({ loginUrl: `${fixture.baseUrl}/sso`, allowedDomains: [fixture.host], headless: true });
   try {
     const { storageState, capturedFromOrigin } = await session.snapshot();
     await saveLoginState(directory, profileId, { targetOrigin: fixture.baseUrl, capturedFromOrigin, storageState });

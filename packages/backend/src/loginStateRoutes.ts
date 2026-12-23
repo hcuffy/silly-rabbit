@@ -126,6 +126,7 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
       const capture = await startProfileLoginCapture({
         profileId: profile.id,
         loginUrl,
+        allowedDomains: profile.allowedDomains,
         targetOrigin: new URL(profile.baseUrl).origin,
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
