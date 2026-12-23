@@ -1,7 +1,7 @@
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
-import { resolveStorageStateDirectory, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
+import { createDefaultLlmRuntime, resolveStorageStateDirectory, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { buildApp } from "./app.js";
 import { closeAllLoginCaptures } from "./loginCaptureRegistry.js";
@@ -100,6 +100,7 @@ async function main(): Promise<void> {
   const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
   const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
   const maxSteps = Number(process.env.MAX_STEPS ?? 200);
+  const maxAgentTurns = Number(process.env.MAX_AGENT_TURNS ?? 15);
   const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
   const loginCreds = parseLoginCreds(process.env);
   const storageState = process.env.STORAGE_STATE_PATH || undefined;
@@ -149,6 +150,7 @@ async function main(): Promise<void> {
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
+  const llmRuntime = createDefaultLlmRuntime(process.env);
 
   const app = buildApp({
     runRepo,
@@ -170,6 +172,8 @@ async function main(): Promise<void> {
     screenshotStorageCapBytes,
     videoDirectory,
     judgeClientFactory,
+    llmRuntime,
+    maxAgentTurns,
     maxLlmCalls,
     maxUsdPerRun,
     maxSteps,

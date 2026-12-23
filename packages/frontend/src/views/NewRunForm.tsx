@@ -1,8 +1,9 @@
-import { RUN_MODES, type RunMode } from "@silly-rabbit/shared";
+import { RUN_MODES, type RoutingPreference, type RunMode } from "@silly-rabbit/shared";
 import { useState, type FormEvent } from "react";
 import { CreateRunInputSchema } from "../lib/apiClient.js";
 import { CycleSelect } from "../components/CycleSelect.js";
 import { FieldHint } from "../components/FieldHint.js";
+import { RoutingSelect } from "../components/RoutingSelect.js";
 import { TargetProfilePicker } from "../components/TargetProfilePicker.js";
 import { getLastUsedCycleId, setLastUsedCycleId } from "../lib/lastUsedCycle.js";
 import { useCreateRun } from "../lib/queries.js";
@@ -21,12 +22,14 @@ const EXAMPLE_CHARTERS: readonly string[] = [
 const MODE_LABELS: Record<RunMode, string> = {
   charter: "Charter — follow a plain-language instruction",
   smoke: "Smoke — visit the target and any listed routes, no charter needed",
+  agent: "Agent — an AI navigates by accessibility snapshot, then a script verifies the end state",
 };
 
 export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }) {
   const [profileId, setProfileId] = useState("");
   const [mode, setMode] = useState<RunMode>("charter");
   const [recordVideo, setRecordVideo] = useState(true);
+  const [routing, setRouting] = useState<RoutingPreference>("auto");
   const [charter, setCharter] = useState("");
   const [targetBaseUrl, setTargetBaseUrl] = useState("");
   const [cycleId, setCycleId] = useState(() => getLastUsedCycleId() ?? "");
@@ -37,7 +40,7 @@ export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const requiredFields = [
-      ...(mode === "charter" ? [{ key: "charter", id: "charter", value: charter }] : []),
+      ...(mode !== "smoke" ? [{ key: "charter", id: "charter", value: charter }] : []),
       ...(profileId ? [] : [{ key: "targetBaseUrl", id: "targetBaseUrl", value: targetBaseUrl }]),
     ];
     const emptyFields = findEmptyRequiredFields(requiredFields);
@@ -50,11 +53,12 @@ export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }
 
     const parsed = CreateRunInputSchema.safeParse({
       mode,
-      charter: mode === "charter" ? charter : undefined,
+      charter: mode === "smoke" ? undefined : charter,
       targetBaseUrl: targetBaseUrl || undefined,
       profileId: profileId || undefined,
       recordVideo,
       cycleId: cycleId || undefined,
+      routing: routing === "auto" ? undefined : routing,
     });
     if (!parsed.success) {
       setValidationError(parsed.error.issues[0]?.message ?? "Invalid input.");
@@ -83,7 +87,7 @@ export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }
           </option>
         ))}
       </select>
-      {mode === "charter" && (
+      {mode !== "smoke" && (
         <>
           <div className="field-label">
             <label htmlFor="charter">Charter</label>
@@ -151,6 +155,7 @@ export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }
           {TARGET_BASE_URL_REQUIRED_MESSAGE}
         </p>
       )}
+      <RoutingSelect value={routing} onChange={setRouting} />
       <label className="checkbox-field" htmlFor="recordVideo">
         <input id="recordVideo" type="checkbox" checked={recordVideo} onChange={(event) => setRecordVideo(event.target.checked)} />
         Record a video of the run

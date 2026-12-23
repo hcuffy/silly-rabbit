@@ -1,4 +1,4 @@
-import { deriveScreenId, runEngineLoop, type AnthropicLike } from "@silly-rabbit/engine";
+import { deriveScreenId, runEngineLoop, type AnthropicLike, type JudgeRunOptions } from "@silly-rabbit/engine";
 import type { AuthOutcome, Finding, RouteScope, RunMode } from "@silly-rabbit/shared";
 import {
   assertAllowedUrl,
@@ -32,6 +32,7 @@ export interface CharterLocalRunOptions {
   statePath: string;
   outputDirectory: string;
   judgeClientFactory: () => AnthropicLike;
+  judgeOptions?: Omit<JudgeRunOptions, "clientFactory">;
   baseUrl?: string;
   variant?: MockVariant;
   loginCreds?: LoginCreds;
@@ -146,7 +147,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       observations,
       existingBaselines: store.baselines,
       existingFindings: store.findings,
-      judge: { clientFactory: judgeClientFactory },
+      judge: { ...options.judgeOptions, clientFactory: judgeClientFactory },
       maxLlmCalls,
       maxUsdPerRun,
     });

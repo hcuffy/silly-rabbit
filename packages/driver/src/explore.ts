@@ -2,6 +2,7 @@ import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@sil
 import { DEFAULT_RUN_MODE, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
 import { assessPageAuthentication, loginWithCredentials, navigateForAuthentication, type StoredLoginApplied } from "./authentication.js";
+import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
@@ -34,6 +35,7 @@ export interface ExploreOptions {
   maxSteps?: number;
   charterNav?: CharterNavConfig;
   recordVideo?: VideoRecordingRequest;
+  agent?: AgentExploration;
   onObservation?: (observation: CapturedObservation, index: number) => Promise<void> | void;
 }
 
@@ -55,12 +57,13 @@ function buildNavigationCheck(
 }
 
 export async function explore(options: ExploreOptions): Promise<CapturedObservation[]> {
-  const plan = resolveExplorationPlan({
-    mode: options.mode ?? DEFAULT_RUN_MODE,
-    charter: options.charter,
-    nav: options.charterNav,
-    routes: options.routes,
-  });
+  const mode = options.mode ?? DEFAULT_RUN_MODE;
+  if (mode === "agent" && !options.agent) {
+    throw new Error("agent mode needs an LLM-driven agent; it is available through the dashboard backend, not this entry point");
+  }
+  const plan = options.agent
+    ? { name: "agent", steps: [] }
+    : resolveExplorationPlan({ mode, charter: options.charter, nav: options.charterNav, routes: options.routes });
   const steps = options.maxSteps !== undefined ? plan.steps.slice(0, options.maxSteps) : plan.steps;
   const useStorageState = options.loginCreds === undefined && options.storageState !== undefined;
   const storedLogin: StoredLoginApplied | undefined = useStorageState ? { capturedAt: options.storageStateCapturedAt } : undefined;
@@ -95,6 +98,22 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (options.loginCreds) {
       authOutcome = await loginWithCredentials(page, options.loginCreds, options.onBeforeNavigate);
       await options.onAuthOutcome?.(authOutcome);
+    }
+
+    if (options.agent) {
+      return await runAgentExploration({
+        page,
+        capture: handle,
+        baseUrl: options.baseUrl,
+        agent: options.agent,
+        loginUrl: options.loginUrl,
+        storedLogin,
+        authAssessed: authOutcome !== undefined,
+        onAuthOutcome: options.onAuthOutcome,
+        onBeforeNavigate: options.onBeforeNavigate,
+        onBeforeAction: options.onBeforeAction,
+        onObservation: options.onObservation,
+      });
     }
 
     const observations: CapturedObservation[] = [];

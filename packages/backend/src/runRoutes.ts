@@ -1,10 +1,11 @@
 import type { ResolvedRunRequest } from "@silly-rabbit/format";
 import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
-import { describeSmokeCharter, RouteScopeSchema, RunBudgetSchema, RunModeSchema, type Run } from "@silly-rabbit/shared";
+import { describeSmokeCharter, RouteScopeSchema, RoutingPreferenceSchema, RunBudgetSchema, RunModeSchema, type Run } from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import { RunCapacityError, startRun } from "./orchestrator.js";
+import { describeRoutingProblem } from "./routingValidation.js";
 import {
   resolveActiveProfileForRequest,
   resolveProfileOverridesByReference,
@@ -22,10 +23,12 @@ const CreateRunBodySchema = z
     budget: RunBudgetSchema.optional(),
     profileId: z.string().uuid().optional(),
     recordVideo: z.boolean().optional(),
+    routing: RoutingPreferenceSchema.optional(),
   })
   .superRefine((body, context) => {
-    if ((body.mode ?? "charter") === "charter" && body.charter === undefined) {
-      context.addIssue({ code: "custom", path: ["charter"], message: "charter is required when mode is charter" });
+    const mode = body.mode ?? "charter";
+    if (mode !== "smoke" && body.charter === undefined) {
+      context.addIssue({ code: "custom", path: ["charter"], message: `charter is required when mode is ${mode}` });
     }
   });
 
@@ -43,6 +46,10 @@ interface StartedRunSummary {
 class RunRequestRejectedError extends Error {}
 
 async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string | undefined, deps: AppDeps): Promise<Run> {
+  const routingProblem = await describeRoutingProblem(deps, { mode: request.mode });
+  if (routingProblem) {
+    throw new RunRequestRejectedError(routingProblem);
+  }
   let targetBaseUrl = request.target;
   let effectiveDeps: AppDeps;
   if (request.profile) {
@@ -116,6 +123,10 @@ export function registerRunRoutes(app: FastifyInstance, deps: AppDeps): void {
       }
 
       const mode = runFields.mode ?? "charter";
+      const routingProblem = await describeRoutingProblem(deps, { mode, routing: runFields.routing });
+      if (routingProblem) {
+        return reply.status(400).send({ error: routingProblem });
+      }
       const charter = runFields.charter ?? describeSmokeCharter(new URL(targetBaseUrl).host);
       const run = await startRun({ ...runFields, mode, charter, targetBaseUrl }, resolvedDeps);
       return reply.status(202).send({ runId: run.id, status: run.status, mode: run.mode });

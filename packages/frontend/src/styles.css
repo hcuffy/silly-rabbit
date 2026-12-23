@@ -938,3 +938,26 @@ button:focus-visible {
   background: #000;
   border-radius: var(--radius-md);
 }
+
+.field-note {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.llm-usage,
+.agent-summary {
+  margin: var(--space-5) 0;
+}
+
+.llm-usage__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.llm-usage__table th,
+.llm-usage__table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}

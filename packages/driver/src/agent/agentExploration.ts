@@ -1,0 +1,58 @@
+import type { AgentPageSession, CapturedObservation } from "@silly-rabbit/engine";
+import type { ActionDescriptor, AgentActionKind, AuthOutcome } from "@silly-rabbit/shared";
+import type { Page } from "playwright";
+import { assessPageAuthentication, navigateForAuthentication, type StoredLoginApplied } from "../authentication.js";
+import type { CaptureHandle } from "../capture.js";
+import { createAgentSession } from "./agentSession.js";
+
+export interface AgentExploration {
+  drive: (session: AgentPageSession) => Promise<void>;
+  allowedActionKinds?: readonly AgentActionKind[];
+  tokenBudget?: number;
+  actionTimeoutMs?: number;
+}
+
+export interface AgentExplorationInput {
+  page: Page;
+  capture: CaptureHandle;
+  baseUrl: string;
+  agent: AgentExploration;
+  loginUrl?: string;
+  storedLogin?: StoredLoginApplied;
+  authAssessed: boolean;
+  onAuthOutcome?: (outcome: AuthOutcome) => Promise<void> | void;
+  onBeforeNavigate?: (url: string) => Promise<void> | void;
+  onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+  onObservation?: (observation: CapturedObservation, index: number) => Promise<void> | void;
+}
+
+export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
+  const { page, baseUrl, storedLogin } = input;
+  await input.onBeforeNavigate?.(baseUrl);
+  const response = await navigateForAuthentication({ page, url: baseUrl, storedLogin });
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  if (!input.authAssessed) {
+    const outcome = await assessPageAuthentication({
+      page,
+      requestedUrl: baseUrl,
+      loginUrl: input.loginUrl,
+      responseStatus: response?.status(),
+      storedLogin,
+    });
+    await input.onAuthOutcome?.(outcome);
+  }
+
+  const session = createAgentSession({
+    page,
+    capture: input.capture,
+    baseUrl,
+    allowedActionKinds: input.agent.allowedActionKinds,
+    tokenBudget: input.agent.tokenBudget,
+    actionTimeoutMs: input.agent.actionTimeoutMs,
+    onBeforeNavigate: input.onBeforeNavigate,
+    onBeforeAction: input.onBeforeAction,
+    onObservation: input.onObservation,
+  });
+  await input.agent.drive(session);
+  return session.observations();
+}

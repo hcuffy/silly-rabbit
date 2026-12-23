@@ -32,3 +32,4 @@ export { generateFeatureDocument } from "./featureDocumentGenerator.js";
 export type { FeatureDocumentGeneratorOptions, FeatureDocumentGenerationResult } from "./featureDocumentGenerator.js";
 export { buildStepFailureFinding, executeSessionReplayStep } from "./sessionReplayExecutor.js";
 export type { SessionReplayStepInput, SessionReplayStepResult } from "./sessionReplayExecutor.js";
+export * from "./agent/index.js";

@@ -1,18 +1,17 @@
-import { deriveScreenId, runEngineLoop, type AnthropicLike, type CapturedObservation } from "@silly-rabbit/engine";
+import { deriveScreenId, NoProviderConfiguredError, runEngineLoop, type CapturedObservation, type RoutedLlm } from "@silly-rabbit/engine";
+import { extractAuthOutcome, getTriggeredBy, launchChromium, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
 import {
-  explore,
-  extractAuthOutcome,
-  getTriggeredBy,
-  launchChromium,
-  type ActionDescriptor,
-  type CharterNavConfig,
-  type LoginCreds,
-} from "@silly-rabbit/driver";
-import { DEFAULT_RUN_MODE, lowerBudgetCap, type Run, type RunBudget, type RouteScope, type RunMode } from "@silly-rabbit/shared";
+  DEFAULT_RUN_MODE,
+  lowerBudgetCap,
+  type Run,
+  type RouteScope,
+  type RoutingPreference,
+  type RunBudget,
+  type RunMode,
+} from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
-import { buildRunStep, buildRunVideoRequest } from "./runRecording.js";
 import { persistAppMap } from "./persistAppMap.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
@@ -22,17 +21,23 @@ import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
 import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo, type ScreenshotStorageOptions } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
+import { exploreForRun, type RunExecutionScope } from "./runExploration.js";
 import {
-  assertAllowedUrl,
-  assertNotDestructive,
-  assertNotProductionUrl,
-  buildNavigationAllowedCheck,
-  DEFAULT_DESTRUCTIVE_PATTERNS,
-} from "./safety.js";
+  buildAgentRun,
+  buildJudgeOptions,
+  collectRunLlmRecord,
+  DEFAULT_MAX_AGENT_TURNS,
+  remainingCaps,
+  resolveRoutedLlm,
+  type AgentRunHandle,
+  type RunLlmDeps,
+  type RunLlmRecord,
+} from "./runLlm.js";
+import { assertAllowedUrl, assertNotProductionUrl } from "./safety.js";
 
 export { RunCapacityError, waitForInFlightRuns, trackInFlightRun, reserveRunSlot } from "./runConcurrency.js";
 
-export interface OrchestratorDeps extends ProfileAuthenticationDeps {
+export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps {
   runRepo: RunRepo;
   findingRepo: FindingRepo;
   baselineRepo: BaselineRepo;
@@ -41,7 +46,6 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps {
   reproSpecDirectory: string;
   screenshotDirectory: string;
   screenshotStorageCapBytes: number;
-  judgeClientFactory: () => AnthropicLike;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
   maxConcurrentRuns?: number;
@@ -62,6 +66,7 @@ export interface StartRunInput {
   routes?: RouteScope;
   budget?: RunBudget;
   recordVideo?: boolean;
+  routing?: RoutingPreference;
   targetBaseUrl: string;
   cycleId?: string;
 }
@@ -116,6 +121,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
       llmCallsUsed: 0,
       costUsd: 0,
       triggeredBy: getTriggeredBy(),
+      ...(input.routing ? { routing: input.routing } : {}),
       ...cycleFields,
     };
     await deps.runRepo.create(run);
@@ -135,28 +141,31 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
   }
 }
 
-async function runFailed(run: Run, deps: OrchestratorDeps, error: unknown): Promise<void> {
+interface RunFailure {
+  error: unknown;
+  record: RunLlmRecord;
+}
+
+async function runFailed(run: Run, deps: OrchestratorDeps, failure: RunFailure): Promise<void> {
+  const { error, record } = failure;
   try {
     await deps.runRepo.updateStatus(run.id, {
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
       authOutcome: extractAuthOutcome(error),
+      ...record,
     });
   } catch (updateError) {
     console.error("orchestrator: failed to persist FAILED status for run", run.id, updateError);
   }
 }
 
-interface RunExecutionScope {
-  routes?: RouteScope;
-  budget: RunBudget;
-  recordVideo?: boolean;
-}
-
 async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionScope): Promise<void> {
   const registryEntry: CancellationEntry = { cancelRequested: false };
   runCancellationRegistry.set(run.id, registryEntry);
+  let routed: RoutedLlm | undefined;
+  let agent: AgentRunHandle | undefined;
   try {
     await deps.runRepo.markRunning(run.id);
 
@@ -167,7 +176,18 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       assertNotProductionUrl(deps.loginCreds.loginUrl, deps.productionUrlPatterns);
     }
 
-    const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
+    routed = await resolveRoutedLlm(deps, run.routing);
+    const caps = {
+      maxLlmCalls: lowerBudgetCap(deps.maxLlmCalls, scope.budget.maxLlmCalls),
+      maxUsdPerRun: lowerBudgetCap(deps.maxUsdPerRun, scope.budget.maxUsdPerRun),
+    };
+    if (run.mode === "agent") {
+      if (!routed?.router.select({ purpose: "navigation" })) {
+        throw new NoProviderConfiguredError("agent navigation");
+      }
+      const maxTurns = Math.min(deps.maxAgentTurns ?? DEFAULT_MAX_AGENT_TURNS, lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps) ?? Infinity);
+      agent = buildAgentRun({ charter: run.charter, routed, caps, maxTurns, actionTimeoutMs: deps.agentActionTimeoutMs });
+    }
 
     const loginState = await resolveLoginState(deps);
 
@@ -184,29 +204,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
 
     let observations: CapturedObservation[];
     try {
-      observations = await explore({
-        charter: run.charter,
-        mode: run.mode,
-        routes: scope.routes,
-        baseUrl: run.targetBaseUrl,
-        browser,
-        loginCreds: deps.loginCreds,
-        storageState: loginState?.storageState,
-        storageStateCapturedAt: loginState?.capturedAt,
-        loginUrl: deps.loginUrl,
-        onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
-        installRoutes: deps.installRoutes,
-        maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
-        charterNav: deps.charterNav,
-        recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
-        onObservation: (observation, index) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index)),
-        onBeforeNavigate: (url) => {
-          assertAllowedUrl(url, deps.allowedDomains);
-          assertNotProductionUrl(url, deps.productionUrlPatterns);
-        },
-        onBeforeAction: (action: ActionDescriptor) => assertNotDestructive(action, destructivePatterns),
-        isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
-      });
+      observations = await exploreForRun({ run, deps, scope, browser, loginState, agent: agent?.exploration });
     } finally {
       await browser.close();
     }
@@ -229,9 +227,8 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       observations,
       existingBaselines,
       existingFindings,
-      judge: { clientFactory: deps.judgeClientFactory },
-      maxLlmCalls: lowerBudgetCap(deps.maxLlmCalls, scope.budget.maxLlmCalls),
-      maxUsdPerRun: lowerBudgetCap(deps.maxUsdPerRun, scope.budget.maxUsdPerRun),
+      judge: buildJudgeOptions(deps, routed),
+      ...remainingCaps(caps, agent),
     });
 
     const screenshotStorage: ScreenshotStorageOptions = {
@@ -249,14 +246,15 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       status: "COMPLETED",
       finishedAt: new Date(),
       stepsUsed: observations.length,
-      llmCallsUsed: output.llmCallsUsed,
-      costUsd: output.costUsd,
+      llmCallsUsed: output.llmCallsUsed + (agent?.budget.llmCallsUsed ?? 0),
+      costUsd: output.costUsd + (agent?.budget.costUsd ?? 0),
+      ...collectRunLlmRecord(routed, agent),
     });
   } catch (error) {
     if (registryEntry.cancelRequested) {
       return;
     } // CANCELLED already written by cancelRun(), not a real failure
-    await runFailed(run, deps, error);
+    await runFailed(run, deps, { error, record: collectRunLlmRecord(routed, agent) });
   } finally {
     runCancellationRegistry.delete(run.id);
   }

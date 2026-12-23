@@ -16,6 +16,7 @@ const AUTH_METHOD_LABEL: Record<AuthOutcome["method"], string> = {
 const MODE_LABEL: Record<RunMode, string> = {
   smoke: "Smoke",
   charter: "Charter",
+  agent: "Agent",
 };
 
 export function RunBadges({ mode, authOutcome }: { mode: RunMode; authOutcome: AuthOutcome | undefined }) {

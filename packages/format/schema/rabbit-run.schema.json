@@ -15,7 +15,8 @@
       "type": "string",
       "enum": [
         "smoke",
-        "charter"
+        "charter",
+        "agent"
       ]
     },
     "target": {

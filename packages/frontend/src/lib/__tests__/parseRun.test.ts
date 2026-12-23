@@ -45,3 +45,30 @@ describe("parseRun", () => {
     expect(run.steps).toBeUndefined();
   });
 });
+
+describe("parseRun — llmUsage, routing and agent summary", () => {
+  it("round-trips the routing metadata a run carries", () => {
+    const run = parseRun({
+      id: "7c1d8b0e-5f43-4f0a-9a52-0d2f2f3c1a11",
+      charter: "x",
+      mode: "agent",
+      targetBaseUrl: "http://mock.local",
+      status: "COMPLETED",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      stepsUsed: 1,
+      llmCallsUsed: 1,
+      costUsd: 0.001,
+      routing: "openai",
+      llmUsage: {
+        routing: "openai",
+        entries: [{ providerId: "openai", model: "gpt-5-mini", calls: 1, inputTokens: 5, outputTokens: 2, costUsd: 0.001 }],
+        totalInputTokens: 5,
+        totalOutputTokens: 2,
+      },
+      agent: { turnsUsed: 1, actionsExecuted: 1, stopReason: "turn_cap", goalClaimed: false, endStateVerified: false, verificationNotes: [] },
+    });
+    expect(run.routing).toBe("openai");
+    expect(run.llmUsage?.entries[0]?.model).toBe("gpt-5-mini");
+    expect(run.agent?.stopReason).toBe("turn_cap");
+  });
+});

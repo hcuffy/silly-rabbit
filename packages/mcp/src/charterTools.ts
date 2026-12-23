@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describeSmokeCharter, RunModeSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { errorResult, jsonResult } from "./result.js";
-import { BUSY_MESSAGE, type CharterJobInput, type CharterJobResult, type RunJobRegistry } from "./runJobs.js";
+import { AGENT_MODE_UNAVAILABLE_MESSAGE, BUSY_MESSAGE, type CharterJobInput, type CharterJobResult, type RunJobRegistry } from "./runJobs.js";
 
 export interface CharterToolDeps {
   jobs: RunJobRegistry;
@@ -36,6 +36,9 @@ export function registerCharterTools(server: McpServer, deps: CharterToolDeps): 
     },
     (arguments_) => {
       const mode = arguments_.mode ?? "charter";
+      if (mode === "agent") {
+        return errorResult(AGENT_MODE_UNAVAILABLE_MESSAGE);
+      }
       if (mode === "charter" && arguments_.charter === undefined) {
         return errorResult("charter is required when mode is charter");
       }

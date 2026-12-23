@@ -30,7 +30,14 @@ function parseMode(rawMode: string | undefined): RunMode {
   if (!parsed.success) {
     throw new Error(`invalid --mode "${rawMode}": expected smoke or charter`);
   }
+  assertCliSupportedMode(parsed.data);
   return parsed.data;
+}
+
+function assertCliSupportedMode(mode: RunMode): void {
+  if (mode === "agent") {
+    throw new Error("agent mode is available through the dashboard and the MCP server, not the CLI");
+  }
 }
 
 function resolveVideoFlag(flags: CliRunFlags): boolean | undefined {
@@ -50,6 +57,7 @@ async function resolveFromConfigFile(flags: CliRunFlags, directory: string, refe
   const loaded = await loadRunFileByReference(reference, directory);
   const runIdBase = flags.run ?? loaded.name.replaceAll(/\s+/g, "-");
   const videoOverride = resolveVideoFlag(flags);
+  loaded.requests.forEach((request) => assertCliSupportedMode(request.mode));
   return loaded.requests.map((request, index) => ({
     ...request,
     recordVideo: videoOverride ?? request.recordVideo ?? DEFAULT_RECORD_VIDEO,

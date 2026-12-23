@@ -1,7 +1,6 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { DEFAULT_LOCAL_STORE_PATH, runCharterAgainstLocalStore } from "@silly-rabbit/driver";
-import type { AnthropicLike } from "@silly-rabbit/engine";
+import { createDefaultLlmRuntime, DEFAULT_LOCAL_STORE_PATH, runCharterAgainstLocalStore } from "@silly-rabbit/driver";
+import type { AnthropicLike, LlmRuntime } from "@silly-rabbit/engine";
 import { parseAllowedDomains, parseProductionUrlPatterns } from "@silly-rabbit/shared";
 import { registerCharterTools, type CharterToolDeps } from "./charterTools.js";
 import { registerExcludedTools } from "./excludedTools.js";
@@ -14,26 +13,30 @@ export interface EphemeralServerOptions {
   allowedDomains?: readonly string[];
   productionUrlPatterns?: readonly RegExp[];
   judgeClientFactory?: () => AnthropicLike;
+  llmRuntime?: LlmRuntime;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
 }
 
-function defaultExecuteCharter(input: CharterJobInput, options: EphemeralServerOptions): Promise<CharterJobResult> {
-  let judgeClient: Anthropic | undefined;
-  const judgeClientFactory = options.judgeClientFactory ?? (() => (judgeClient ??= new Anthropic()));
-  return runCharterAgainstLocalStore({
+async function defaultExecuteCharter(input: CharterJobInput, options: EphemeralServerOptions): Promise<CharterJobResult> {
+  const routed = await (options.llmRuntime ?? createDefaultLlmRuntime(process.env)).createRouted();
+  const result = await runCharterAgainstLocalStore({
     charter: input.charter,
     mode: input.mode,
     runId: input.runId,
     statePath: options.statePath ?? DEFAULT_LOCAL_STORE_PATH,
     outputDirectory: options.outputDirectory ?? "./repro-specs",
-    judgeClientFactory,
+    judgeClientFactory: options.judgeClientFactory ?? routed.clientFactory,
+    judgeOptions: options.judgeClientFactory
+      ? undefined
+      : { sonnetModel: routed.judgeModels.standard, opusModel: routed.judgeModels.escalation, modelPricing: routed.pricing },
     baseUrl: input.targetBaseUrl,
     allowedDomains: options.allowedDomains,
     productionUrlPatterns: options.productionUrlPatterns,
     maxLlmCalls: options.maxLlmCalls,
     maxUsdPerRun: options.maxUsdPerRun,
   });
+  return { ...result, llmUsage: routed.usageSummary() };
 }
 
 export function createEphemeralServer(options: EphemeralServerOptions = {}): McpServer {

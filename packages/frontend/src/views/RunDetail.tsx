@@ -1,6 +1,8 @@
 import { computeFindingStats, computeJudgeAccuracy, isExplorerRun } from "@silly-rabbit/shared";
 import { useEffect, useState } from "react";
+import { AgentSummaryPanel } from "../components/AgentSummaryPanel.js";
 import { FindingCard } from "../components/FindingCard.js";
+import { LlmUsagePanel } from "../components/LlmUsagePanel.js";
 import { RunBadges } from "../components/RunBadges.js";
 import { RunId } from "../components/RunId.js";
 import { RunLifecycleControls } from "../components/RunLifecycleControls.js";
@@ -93,6 +95,9 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
           Error: {run.error}
         </p>
       )}
+
+      {run.agent && <AgentSummaryPanel summary={run.agent} />}
+      {run.llmUsage && <LlmUsagePanel usage={run.llmUsage} />}
 
       {run.hasVideo && <RunVideoPlayer runId={run.id} />}
       {!isExplorerRun(run) && <RunStepTimeline steps={run.steps ?? []} status={run.status} />}

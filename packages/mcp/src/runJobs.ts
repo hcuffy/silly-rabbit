@@ -1,4 +1,4 @@
-import type { Finding, RunMode } from "@silly-rabbit/shared";
+import type { Finding, LlmUsageSummary, RunMode } from "@silly-rabbit/shared";
 
 export const TRIAL_MODE_LABEL = "trial mode — local file store, no Mongo; history only lasts as long as this store file";
 
@@ -7,6 +7,10 @@ export const FULL_INSTALL_MESSAGE =
   "see README's 'Configure your real target' section. Ephemeral mode supports trigger_charter_run only.";
 
 export const BUSY_MESSAGE = "A charter run is already in progress in this session. Poll get_charter_run or wait for it to finish.";
+
+export const AGENT_MODE_UNAVAILABLE_MESSAGE =
+  "Agent mode is not available in trial mode. It needs the full Silly Rabbit install (dashboard backend); " +
+  "trial mode supports smoke and charter runs.";
 
 export type EphemeralRunStatus = "RUNNING" | "COMPLETED" | "FAILED";
 
@@ -21,6 +25,7 @@ export interface EphemeralRunState {
   newBaselines?: number;
   llmCallsUsed?: number;
   costUsd?: number;
+  llmUsage?: LlmUsageSummary;
   error?: string;
 }
 
@@ -36,6 +41,7 @@ export interface CharterJobResult {
   newBaselines: number;
   llmCallsUsed: number;
   costUsd: number;
+  llmUsage?: LlmUsageSummary;
 }
 
 export function annotateTrialFindings(findings: Finding[]): TrialFinding[] {
@@ -70,6 +76,7 @@ export class RunJobRegistry {
       newBaselines: result.newBaselines,
       llmCallsUsed: result.llmCallsUsed,
       costUsd: result.costUsd,
+      llmUsage: result.llmUsage,
     });
   }
 
