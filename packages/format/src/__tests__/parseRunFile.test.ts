@@ -140,6 +140,17 @@ describe("resolveRunFile", () => {
   });
 });
 
+describe("recordVideo", () => {
+  it("is optional, carried through resolution, and must be a boolean", () => {
+    const withoutVideo = expectOk(parseRabbitRun({ file: "run.rabbit.yaml", source: SMOKE_FILE }));
+    const withVideoOff = expectOk(parseRabbitRun({ file: "run.rabbit.yaml", source: lines(SMOKE_FILE, "recordVideo: false") }));
+
+    expect(resolveRunFile(withoutVideo)[0]?.recordVideo).toBeUndefined();
+    expect(resolveRunFile(withVideoOff)[0]?.recordVideo).toBe(false);
+    expect(errorsFor(...VALID_HEAD, "mode: smoke", "recordVideo: yes please")).not.toHaveLength(0);
+  });
+});
+
 describe("peekRabbitFileType", () => {
   it("reads the fileType of valid YAML and returns undefined for anything unreadable", () => {
     expect(peekRabbitFileType(SMOKE_FILE)).toBe("silly-rabbit/run/v1");

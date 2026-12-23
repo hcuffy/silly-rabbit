@@ -30,6 +30,8 @@ export type { LoginCaptureSession, LoginCaptureSnapshot, StartLoginCaptureOption
 export { login } from "./login.js";
 export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";
+export { closeContextAndFinalizeVideo, startVideoRecording, VIDEO_SIZE } from "./videoRecording.js";
+export type { VideoRecording, VideoRecordingRequest } from "./videoRecording.js";
 export { explore } from "./explore.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";
 export { DEFAULT_LOCAL_STORE_PATH, MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";

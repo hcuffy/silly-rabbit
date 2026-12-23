@@ -30,6 +30,7 @@ describe("resolveCliRunRequests", () => {
         profile: undefined,
         routes: { include: [], exclude: [] },
         budget: {},
+        recordVideo: true,
       },
     ]);
   });
@@ -80,5 +81,32 @@ describe("resolveCliRunRequests", () => {
     await writeFile(join(directory, "bad.rabbit.yaml"), "fileType: silly-rabbit/run/v1\nname: bad\nmode: nope\n");
 
     await expect(resolveCliRunRequests({ config: "bad" }, directory)).rejects.toThrow(/bad\.rabbit\.yaml:3:\d+/);
+  });
+
+  it("records video by default, and --no-video / --record-video override that", async () => {
+    const [defaulted] = await resolveCliRunRequests({ mode: "smoke", run: "v-1" }, ".");
+    const [disabled] = await resolveCliRunRequests({ mode: "smoke", run: "v-2", "no-video": true }, ".");
+    const [enabled] = await resolveCliRunRequests({ mode: "smoke", run: "v-3", "record-video": true }, ".");
+
+    expect([defaulted?.recordVideo, disabled?.recordVideo, enabled?.recordVideo]).toEqual([true, false, true]);
+  });
+
+  it("rejects --record-video together with --no-video", async () => {
+    await expect(resolveCliRunRequests({ mode: "smoke", run: "v-4", "record-video": true, "no-video": true }, ".")).rejects.toThrow(
+      /cannot be combined/,
+    );
+  });
+
+  it("a run file's recordVideo: false is honored, and --record-video overrides it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "silly-rabbit-cli-video-"));
+    await writeFile(
+      join(directory, "quiet.rabbit.yaml"),
+      "fileType: silly-rabbit/run/v1\nname: quiet\nmode: smoke\ntarget: https://staging.example.com\nrecordVideo: false\n",
+    );
+
+    const [fromFile] = await resolveCliRunRequests({ config: "quiet" }, directory);
+    const [overridden] = await resolveCliRunRequests({ config: "quiet", "record-video": true }, directory);
+
+    expect([fromFile?.recordVideo, overridden?.recordVideo]).toEqual([false, true]);
   });
 });

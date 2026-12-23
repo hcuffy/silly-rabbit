@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AuthOutcomeSchema } from "./authOutcome.js";
 import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
+import { RunStepSchema } from "./runStep.js";
 
 export const RunSchema = z.object({
   id: z.string().uuid(),
@@ -18,6 +19,8 @@ export const RunSchema = z.object({
   cycleId: z.string().uuid().optional(),
   cycleRunNumber: z.number().int().min(1).optional(),
   authOutcome: AuthOutcomeSchema.optional(),
+  hasVideo: z.boolean().optional(),
+  steps: z.array(RunStepSchema).optional(),
 });
 
 export type Run = z.infer<typeof RunSchema>;

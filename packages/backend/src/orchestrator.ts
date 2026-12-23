@@ -12,6 +12,7 @@ import { DEFAULT_RUN_MODE, lowerBudgetCap, type Run, type RunBudget, type RouteS
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
+import { buildRunStep, buildRunVideoRequest } from "./runRecording.js";
 import { persistAppMap } from "./persistAppMap.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
@@ -52,6 +53,7 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps {
   storageState?: string;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   charterNav?: CharterNavConfig;
+  videoDirectory?: string;
 }
 
 export interface StartRunInput {
@@ -59,6 +61,7 @@ export interface StartRunInput {
   mode?: RunMode;
   routes?: RouteScope;
   budget?: RunBudget;
+  recordVideo?: boolean;
   targetBaseUrl: string;
   cycleId?: string;
 }
@@ -117,7 +120,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
     };
     await deps.runRepo.create(run);
 
-    const job: Promise<void> = executeRun(run, deps, { routes: input.routes, budget: input.budget ?? {} });
+    const job: Promise<void> = executeRun(run, deps, { routes: input.routes, budget: input.budget ?? {}, recordVideo: input.recordVideo });
     trackInFlightRun(job);
     // executeRun's own first line already registered its CancellationEntry synchronously —
     // safe to attach the job promise to it right here, no race.
@@ -148,6 +151,7 @@ async function runFailed(run: Run, deps: OrchestratorDeps, error: unknown): Prom
 interface RunExecutionScope {
   routes?: RouteScope;
   budget: RunBudget;
+  recordVideo?: boolean;
 }
 
 async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionScope): Promise<void> {
@@ -194,6 +198,8 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
         installRoutes: deps.installRoutes,
         maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
         charterNav: deps.charterNav,
+        recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
+        onObservation: (observation, index) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index)),
         onBeforeNavigate: (url) => {
           assertAllowedUrl(url, deps.allowedDomains);
           assertNotProductionUrl(url, deps.productionUrlPatterns);

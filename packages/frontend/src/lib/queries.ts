@@ -27,6 +27,7 @@ import {
   type TargetStats,
   type TriggerSessionReplayRunInput,
 } from "./apiClient.js";
+import { cancelRunRequest, deleteRunRequest } from "./runLifecycleApiClient.js";
 import {
   activateTargetProfile,
   createTargetProfile,
@@ -88,6 +89,27 @@ export function useRunDetail(id: string | undefined): UseQueryResult<RunDetail> 
     queryFn: () => getRunDetail(id as string),
     enabled: id !== undefined,
     refetchInterval: (query) => (isTerminalStatus(query.state.data?.status) ? false : POLL_INTERVAL_MS),
+  });
+}
+
+export function useCancelRun() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, Pick<Run, "id" | "charter">>({
+    mutationFn: cancelRunRequest,
+    onSuccess: (_result, run) => {
+      void queryClient.invalidateQueries({ queryKey: ["runDetail", run.id] });
+      void queryClient.invalidateQueries({ queryKey: ["runs"] });
+    },
+  });
+}
+
+export function useDeleteRun() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, Pick<Run, "id" | "charter">>({
+    mutationFn: deleteRunRequest,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["runs"] });
+    },
   });
 }
 

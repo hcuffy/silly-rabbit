@@ -1,11 +1,11 @@
-import { RunSchema, type Run } from "@silly-rabbit/shared";
+import { RunSchema, type Run, type RunStep } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
 type RunDocument = Omit<Run, "id"> & { _id: string };
 
-const RunPatchSchema = RunSchema.omit({ id: true, charter: true, mode: true, targetBaseUrl: true, startedAt: true }).partial();
+const RunPatchSchema = RunSchema.omit({ id: true, charter: true, mode: true, targetBaseUrl: true, startedAt: true, steps: true }).partial();
 export type RunPatch = z.infer<typeof RunPatchSchema>;
 
 function toDocument(run: Run): RunDocument {
@@ -42,7 +42,12 @@ export class RunRepo {
   async list(pagination: { limit: number; offset: number; cycleId?: string }): Promise<{ runs: Run[]; total: number }> {
     const filter = pagination.cycleId ? { cycleId: pagination.cycleId } : {};
     const [documents, total] = await Promise.all([
-      this.collection.find(filter).sort({ startedAt: -1 }).skip(pagination.offset).limit(pagination.limit).toArray(),
+      this.collection
+        .find(filter, { projection: { steps: 0 } })
+        .sort({ startedAt: -1 })
+        .skip(pagination.offset)
+        .limit(pagination.limit)
+        .toArray(),
       this.collection.countDocuments(filter),
     ]);
     return { runs: documents.map(fromDocument), total };
@@ -56,6 +61,10 @@ export class RunRepo {
   async updateStatus(id: string, patch: RunPatch): Promise<void> {
     const parsed = RunPatchSchema.parse(patch);
     await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(parsed) });
+  }
+
+  async appendStep(id: string, step: RunStep): Promise<void> {
+    await this.collection.updateOne({ _id: id, status: "RUNNING" }, { $push: { steps: step }, $set: { stepsUsed: step.index + 1 } });
   }
 
   async cancel(id: string): Promise<boolean> {

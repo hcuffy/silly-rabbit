@@ -2,6 +2,8 @@ export * from "./schemas/authOutcome.js";
 export * from "./schemas/finding.js";
 export * from "./schemas/run.js";
 export * from "./schemas/runMode.js";
+export * from "./schemas/runStep.js";
+export * from "./explorerRun.js";
 export * from "./schemas/appMap.js";
 export * from "./schemas/cycle.js";
 export * from "./schemas/navMap.js";
