@@ -48,6 +48,6 @@ export class RunStore {
   }
 
   async updateStatus(id: string, patch: RunPatch): Promise<void> {
-    await this.collection.updateOne({ _id: id }, { $set: RunPatchSchema.parse(patch) });
+    await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(RunPatchSchema.parse(patch)) });
   }
 }

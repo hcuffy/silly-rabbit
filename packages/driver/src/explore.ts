@@ -1,12 +1,14 @@
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
-import { DEFAULT_RUN_MODE, type RouteScope, type RunMode } from "@silly-rabbit/shared";
+import { DEFAULT_RUN_MODE, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
+import { assessPageAuthentication, loginWithCredentials, navigateForAuthentication, type StoredLoginApplied } from "./authentication.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
-import { login, type LoginCreds } from "./login.js";
+import type { LoginCreds } from "./login.js";
 import { installNavigationGuard, type NavigationGuardOptions } from "./navigationGuard.js";
 import { isRouteExcluded } from "./routeScope.js";
+import type { BrowserStorageState } from "./storageStateStore.js";
 
 export interface ActionDescriptor {
   role: string;
@@ -20,7 +22,10 @@ export interface ExploreOptions {
   baseUrl: string;
   browser: Browser;
   loginCreds?: LoginCreds;
-  storageState?: string;
+  storageState?: string | BrowserStorageState;
+  storageStateCapturedAt?: Date;
+  loginUrl?: string;
+  onAuthOutcome?: (outcome: AuthOutcome) => Promise<void> | void;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
@@ -55,6 +60,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
   });
   const steps = options.maxSteps !== undefined ? plan.steps.slice(0, options.maxSteps) : plan.steps;
   const useStorageState = options.loginCreds === undefined && options.storageState !== undefined;
+  const storedLogin: StoredLoginApplied | undefined = useStorageState ? { capturedAt: options.storageStateCapturedAt } : undefined;
   const context = await options.browser.newContext(useStorageState ? { storageState: options.storageState } : {});
 
   try {
@@ -72,23 +78,28 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
     const handle = attachCapture(page);
 
+    let authOutcome: AuthOutcome | undefined;
     if (options.loginCreds) {
-      await login(page, options.loginCreds, options.onBeforeNavigate);
+      authOutcome = await loginWithCredentials(page, options.loginCreds, options.onBeforeNavigate);
+      await options.onAuthOutcome?.(authOutcome);
     }
 
     const observations: CapturedObservation[] = [];
 
     for (const step of steps) {
       handle.reset();
+      let requestedUrl: string | undefined;
+      let responseStatus: number | undefined;
       excludedRouteBlocked = false;
       if (step.kind === "navigate") {
-        const url = `${options.baseUrl}${step.path}`;
-        if (isRouteExcluded(url, options.routes?.exclude)) {
+        requestedUrl = `${options.baseUrl}${step.path}`;
+        if (isRouteExcluded(requestedUrl, options.routes?.exclude)) {
           continue;
         }
-        await options.onBeforeNavigate?.(url);
+        await options.onBeforeNavigate?.(requestedUrl);
         try {
-          await page.goto(url);
+          const response = await navigateForAuthentication({ page, url: requestedUrl, storedLogin });
+          responseStatus = response?.status();
         } catch (error) {
           if (excludedRouteBlocked) {
             continue;
@@ -119,6 +130,11 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       await page.waitForLoadState("networkidle");
       if (excludedRouteBlocked || isRouteExcluded(page.url(), options.routes?.exclude)) {
         continue;
+      }
+      if (authOutcome === undefined) {
+        const assessment = { page, requestedUrl: requestedUrl ?? page.url(), loginUrl: options.loginUrl, responseStatus, storedLogin };
+        authOutcome = await assessPageAuthentication(assessment);
+        await options.onAuthOutcome?.(authOutcome);
       }
       observations.push(await captureObservation(page, handle));
     }

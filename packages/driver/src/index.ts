@@ -1,5 +1,32 @@
 export { resolveCharter } from "./charter.js";
 export type { CharterNavConfig } from "./charter.js";
+export {
+  AuthenticationFailedError,
+  assessPageAuthentication,
+  buildNotConfiguredOutcome,
+  establishAuthenticatedSession,
+  extractAuthOutcome,
+  loginWithCredentials,
+  navigateForAuthentication,
+} from "./authentication.js";
+export type { AssessPageAuthenticationOptions, EstablishAuthenticatedSessionOptions, StoredLoginApplied } from "./authentication.js";
+export { detectLoginWall } from "./loginWallDetection.js";
+export type { LoginWallDetection, LoginWallDetectionOptions } from "./loginWallDetection.js";
+export {
+  deleteLoginState,
+  loadLoginState,
+  readLoginStateMetadata,
+  resolveStorageStateDirectory,
+  saveLoginState,
+  storageStatePathForProfile,
+  StoredLoginStateError,
+  STORAGE_STATE_DIRECTORY_ENVIRONMENT_VARIABLE,
+} from "./storageStateStore.js";
+export type { BrowserStorageState, SaveLoginStateInput, StoredLoginState } from "./storageStateStore.js";
+export { captureLoginForProfile } from "./captureLogin.js";
+export type { CaptureConfirmation, CaptureLoginOptions, CaptureLoginProfile } from "./captureLogin.js";
+export { startLoginCapture } from "./loginCapture.js";
+export type { LoginCaptureSession, LoginCaptureSnapshot, StartLoginCaptureOptions } from "./loginCapture.js";
 export { login } from "./login.js";
 export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";

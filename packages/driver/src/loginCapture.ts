@@ -1,0 +1,62 @@
+import type { Browser, BrowserContext } from "playwright";
+import { launchChromium } from "./launchChromium.js";
+import { filterStorageStateToDomains, type BrowserStorageState } from "./storageStateStore.js";
+
+export interface StartLoginCaptureOptions {
+  loginUrl: string;
+  allowedDomains: readonly string[];
+  headless?: boolean;
+}
+
+export interface LoginCaptureSnapshot {
+  storageState: BrowserStorageState;
+  capturedFromOrigin: string;
+}
+
+export interface LoginCaptureSession {
+  closed: Promise<void>;
+  snapshot: () => Promise<LoginCaptureSnapshot>;
+  close: () => Promise<void>;
+}
+
+function currentOrigin(context: BrowserContext, fallbackUrl: string): string {
+  for (const page of [...context.pages()].reverse()) {
+    const origin = new URL(page.url(), fallbackUrl).origin;
+    if (origin !== "null") {
+      return origin;
+    }
+  }
+  return new URL(fallbackUrl).origin;
+}
+
+async function closeBrowser(browser: Browser): Promise<void> {
+  if (browser.isConnected()) {
+    await browser.close();
+  }
+}
+
+export async function startLoginCapture(options: StartLoginCaptureOptions): Promise<LoginCaptureSession> {
+  const browser = await launchChromium({ headless: options.headless ?? false });
+  const closed = new Promise<void>((resolve) => browser.on("disconnected", () => resolve()));
+
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(options.loginUrl);
+
+    return {
+      closed,
+      snapshot: async () => {
+        if (!browser.isConnected()) {
+          throw new Error("the login window was closed before the login was captured");
+        }
+        const storageState = filterStorageStateToDomains(await context.storageState({ indexedDB: true }), options.allowedDomains);
+        return { storageState, capturedFromOrigin: currentOrigin(context, options.loginUrl) };
+      },
+      close: () => closeBrowser(browser),
+    };
+  } catch (error) {
+    await closeBrowser(browser);
+    throw error;
+  }
+}

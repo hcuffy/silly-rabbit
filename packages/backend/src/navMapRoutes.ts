@@ -1,3 +1,4 @@
+import { AuthenticationFailedError } from "@silly-rabbit/driver";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
@@ -33,6 +34,9 @@ export function registerNavMapRoutes(app: FastifyInstance, deps: AppDeps & { nav
     } catch (error) {
       if (error instanceof RunCapacityError) {
         return reply.status(429).send({ error: error.message });
+      }
+      if (error instanceof AuthenticationFailedError) {
+        return reply.status(409).send({ error: error.message, authOutcome: error.authOutcome });
       }
       throw error;
     }

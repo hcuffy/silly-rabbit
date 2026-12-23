@@ -1,19 +1,19 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike, type CapturedObservation } from "@silly-rabbit/engine";
-import { explore, getTriggeredBy, launchChromium, type ActionDescriptor, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
 import {
-  DEFAULT_RUN_MODE,
-  lowerBudgetCap,
-  type AppMap,
-  type AppMapScreen,
-  type Run,
-  type RunBudget,
-  type RouteScope,
-  type RunMode,
-} from "@silly-rabbit/shared";
+  explore,
+  extractAuthOutcome,
+  getTriggeredBy,
+  launchChromium,
+  type ActionDescriptor,
+  type CharterNavConfig,
+  type LoginCreds,
+} from "@silly-rabbit/driver";
+import { DEFAULT_RUN_MODE, lowerBudgetCap, type Run, type RunBudget, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
+import { persistAppMap } from "./persistAppMap.js";
+import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
@@ -31,7 +31,7 @@ import {
 
 export { RunCapacityError, waitForInFlightRuns, trackInFlightRun, reserveRunSlot } from "./runConcurrency.js";
 
-export interface OrchestratorDeps {
+export interface OrchestratorDeps extends ProfileAuthenticationDeps {
   runRepo: RunRepo;
   findingRepo: FindingRepo;
   baselineRepo: BaselineRepo;
@@ -132,43 +132,13 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
   }
 }
 
-async function persistAppMap(screens: ScreenInfo[], baseUrl: string, appMapRepo: AppMapRepo): Promise<void> {
-  const existing = await appMapRepo.get();
-  const knownScreenIds = new Set((existing?.screens ?? []).map((screen) => screen.screenId));
-  const now = new Date();
-
-  const discovered: AppMapScreen[] = [];
-  for (const screen of screens) {
-    if (knownScreenIds.has(screen.screenId)) {
-      continue;
-    }
-    knownScreenIds.add(screen.screenId);
-    discovered.push({
-      screenId: screen.screenId,
-      normalizedUrl: screen.normalizedUrl,
-      headingAnchor: screen.headingAnchor,
-      discoveredAt: now,
-    });
-  }
-
-  if (!existing && discovered.length === 0) {
-    return;
-  }
-
-  const appMap: AppMap = {
-    id: existing?.id ?? randomUUID(),
-    baseUrl,
-    screens: [...(existing?.screens ?? []), ...discovered],
-  };
-  await appMapRepo.upsert(appMap);
-}
-
 async function runFailed(run: Run, deps: OrchestratorDeps, error: unknown): Promise<void> {
   try {
     await deps.runRepo.updateStatus(run.id, {
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
+      authOutcome: extractAuthOutcome(error),
     });
   } catch (updateError) {
     console.error("orchestrator: failed to persist FAILED status for run", run.id, updateError);
@@ -195,10 +165,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
 
     const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
 
-    let storageState: string | undefined;
-    if (!deps.loginCreds && deps.storageState && existsSync(deps.storageState)) {
-      storageState = deps.storageState;
-    }
+    const loginState = await resolveLoginState(deps);
 
     if (registryEntry.cancelRequested) {
       return;
@@ -220,7 +187,10 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
         baseUrl: run.targetBaseUrl,
         browser,
         loginCreds: deps.loginCreds,
-        storageState,
+        storageState: loginState?.storageState,
+        storageStateCapturedAt: loginState?.capturedAt,
+        loginUrl: deps.loginUrl,
+        onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
         installRoutes: deps.installRoutes,
         maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
         charterNav: deps.charterNav,

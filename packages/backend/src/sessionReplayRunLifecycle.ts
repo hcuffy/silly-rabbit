@@ -1,4 +1,11 @@
-import { installNavigationGuard, launchChromium, type ActionDescriptor } from "@silly-rabbit/driver";
+import {
+  buildNotConfiguredOutcome,
+  establishAuthenticatedSession,
+  extractAuthOutcome,
+  installNavigationGuard,
+  launchChromium,
+  type ActionDescriptor,
+} from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import { trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
 import type { SessionRecording, SessionReplayRun } from "@silly-rabbit/shared";
@@ -7,6 +14,7 @@ import type { Browser, BrowserContext } from "playwright";
 import { resolveSessionReplayRunCycleFields } from "./cycleAssignment.js";
 import { runSessionReplay, type SessionReplayMode } from "./sessionReplayOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
+import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
@@ -14,7 +22,7 @@ import type { SessionRecordingRepo } from "./repos/sessionRecordingRepo.js";
 import type { SessionReplayRunRepo } from "./repos/sessionReplayRunRepo.js";
 import { assertAllowedUrl, assertNotDestructive, assertNotProductionUrl, buildNavigationAllowedCheck } from "./safety.js";
 
-export interface SessionReplayRunLifecycleDeps {
+export interface SessionReplayRunLifecycleDeps extends ProfileAuthenticationDeps {
   sessionRecordingRepo: SessionRecordingRepo;
   sessionReplayRunRepo: SessionReplayRunRepo;
   baselineRepo: BaselineRepo;
@@ -23,6 +31,7 @@ export interface SessionReplayRunLifecycleDeps {
   allowedDomains: string[];
   productionUrlPatterns: RegExp[];
   installRoutes?: (context: BrowserContext) => Promise<void>;
+  storageState?: string;
   maxConcurrentRuns?: number;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
@@ -130,7 +139,8 @@ async function executeSessionReplayRun(
     maxUsdPerRun: deps.maxUsdPerRun,
   });
   try {
-    const context = await browser.newContext();
+    const loginState = await resolveLoginState(deps);
+    const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
     if (deps.installRoutes) {
       await deps.installRoutes(context);
     }
@@ -145,6 +155,17 @@ async function executeSessionReplayRun(
       assertNotProductionUrl(url, deps.productionUrlPatterns);
     };
     const onBeforeAction = (action: ActionDescriptor): void => assertNotDestructive(action);
+
+    const authOutcome = loginState
+      ? await establishAuthenticatedSession({
+          page,
+          targetUrl: sessionRecording.targetBaseUrl,
+          loginUrl: deps.loginUrl,
+          storedLogin: loginState,
+          onBeforeNavigate,
+        })
+      : buildNotConfiguredOutcome();
+    await deps.sessionReplayRunRepo.update(run.id, { authOutcome });
 
     await runSessionReplay(
       { page, sessionRecording, runId: run.id },
@@ -169,6 +190,7 @@ async function executeSessionReplayRun(
       status: "FAILED",
       completedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
+      authOutcome: extractAuthOutcome(error),
     });
   } finally {
     try {

@@ -1,0 +1,164 @@
+import {
+  AuthenticationFailedError,
+  buildNotConfiguredOutcome,
+  deleteLoginState,
+  establishAuthenticatedSession,
+  installNavigationGuard,
+  launchChromium,
+  readLoginStateMetadata,
+} from "@silly-rabbit/driver";
+import type { AuthOutcome, TargetProfile } from "@silly-rabbit/shared";
+import type { FastifyInstance, FastifyReply } from "fastify";
+import type { AppDeps } from "./app.js";
+import {
+  cancelProfileLoginCapture,
+  confirmProfileLoginCapture,
+  getProfileLoginCapture,
+  LoginCaptureConflictError,
+  LoginCaptureNotFoundError,
+  startProfileLoginCapture,
+} from "./loginCaptureRegistry.js";
+import { resolveLoginState } from "./profileAuthentication.js";
+import { RunCapacityError, reserveRunSlot } from "./orchestrator.js";
+import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
+import { assertAllowedUrl, assertNotProductionUrl, buildNavigationAllowedCheck, SafetyViolation } from "./safety.js";
+
+interface LoginStateRouteDeps extends AppDeps {
+  targetProfileRepo: TargetProfileRepo;
+  storageStateDirectory: string;
+}
+
+interface ProfileParameters {
+  id: string;
+}
+
+interface CaptureParameters extends ProfileParameters {
+  captureId: string;
+}
+
+async function verifyStoredLogin(profile: TargetProfile, deps: LoginStateRouteDeps): Promise<AuthOutcome> {
+  const loginState = await resolveLoginState({ profileId: profile.id, storageStateDirectory: deps.storageStateDirectory });
+  if (!loginState) {
+    return buildNotConfiguredOutcome();
+  }
+
+  assertAllowedUrl(profile.baseUrl, profile.allowedDomains);
+  assertNotProductionUrl(profile.baseUrl, deps.productionUrlPatterns);
+
+  const releaseSlot = reserveRunSlot(deps.maxConcurrentRuns);
+  try {
+    const browser = await launchChromium();
+    try {
+      const context = await browser.newContext({ storageState: loginState.storageState });
+      const page = await context.newPage();
+      await installNavigationGuard(page, { isNavigationAllowed: buildNavigationAllowedCheck(profile.allowedDomains, deps.productionUrlPatterns) });
+      return await establishAuthenticatedSession({ page, targetUrl: profile.baseUrl, loginUrl: profile.loginUrl, storedLogin: loginState });
+    } finally {
+      await browser.close();
+    }
+  } catch (error) {
+    if (error instanceof AuthenticationFailedError) {
+      return error.authOutcome;
+    }
+    throw error;
+  } finally {
+    releaseSlot();
+  }
+}
+
+function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
+  if (error instanceof LoginCaptureNotFoundError) {
+    return reply.status(404).send({ error: error.message });
+  }
+  if (error instanceof LoginCaptureConflictError) {
+    return reply.status(409).send({ error: error.message });
+  }
+  if (error instanceof RunCapacityError) {
+    return reply.status(429).send({ error: error.message });
+  }
+  if (error instanceof SafetyViolation) {
+    return reply.status(403).send({ error: error.message });
+  }
+  throw error;
+}
+
+export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateRouteDeps): void {
+  const { targetProfileRepo, storageStateDirectory } = deps;
+
+  app.get<{ Params: ProfileParameters }>("/target-profiles/:id/login-state", async (request, reply) => {
+    if (!(await targetProfileRepo.get(request.params.id))) {
+      return reply.status(404).send({ error: "target profile not found" });
+    }
+    const metadata = await readLoginStateMetadata(storageStateDirectory, request.params.id);
+    return { configured: metadata !== undefined, metadata: metadata ?? null };
+  });
+
+  app.delete<{ Params: ProfileParameters }>("/target-profiles/:id/login-state", async (request, reply) => {
+    if (!(await targetProfileRepo.get(request.params.id))) {
+      return reply.status(404).send({ error: "target profile not found" });
+    }
+    await deleteLoginState(storageStateDirectory, request.params.id);
+    return reply.status(204).send();
+  });
+
+  app.post<{ Params: ProfileParameters }>("/target-profiles/:id/login-state/verify", async (request, reply) => {
+    const profile = await targetProfileRepo.get(request.params.id);
+    if (!profile) {
+      return reply.status(404).send({ error: "target profile not found" });
+    }
+    try {
+      return await verifyStoredLogin(profile, deps);
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.post<{ Params: ProfileParameters }>("/target-profiles/:id/login-state/capture", async (request, reply) => {
+    const profile = await targetProfileRepo.get(request.params.id);
+    if (!profile) {
+      return reply.status(404).send({ error: "target profile not found" });
+    }
+
+    const loginUrl = profile.loginUrl ?? profile.baseUrl;
+    try {
+      assertAllowedUrl(loginUrl, profile.allowedDomains);
+      assertNotProductionUrl(loginUrl, deps.productionUrlPatterns);
+      const capture = await startProfileLoginCapture({
+        profileId: profile.id,
+        loginUrl,
+        allowedDomains: profile.allowedDomains,
+        targetOrigin: new URL(profile.baseUrl).origin,
+        storageStateDirectory,
+        headless: deps.loginCaptureHeadless,
+      });
+      return reply.status(202).send(capture);
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.get<{ Params: CaptureParameters }>("/target-profiles/:id/login-state/capture/:captureId", async (request, reply) => {
+    try {
+      return getProfileLoginCapture(request.params.id, request.params.captureId);
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.post<{ Params: CaptureParameters }>("/target-profiles/:id/login-state/capture/:captureId/confirm", async (request, reply) => {
+    try {
+      return await confirmProfileLoginCapture(request.params.id, request.params.captureId);
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.delete<{ Params: CaptureParameters }>("/target-profiles/:id/login-state/capture/:captureId", async (request, reply) => {
+    try {
+      await cancelProfileLoginCapture(request.params.id, request.params.captureId);
+      return reply.status(204).send();
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+}

@@ -65,6 +65,8 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
             loginCreds: resolution.overrides.loginCreds,
             allowedDomains: resolution.overrides.allowedDomains,
             charterNav: resolution.overrides.charterNav,
+            profileId: resolution.overrides.profileId,
+            loginUrl: resolution.overrides.loginUrl,
           }
         : deps;
 
@@ -134,6 +136,8 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
             loginCreds: resolution.overrides.loginCreds,
             allowedDomains: resolution.overrides.allowedDomains,
             charterNav: resolution.overrides.charterNav,
+            profileId: resolution.overrides.profileId,
+            loginUrl: resolution.overrides.loginUrl,
           }
         : deps;
 

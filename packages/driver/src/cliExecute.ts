@@ -9,12 +9,14 @@ import {
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { randomUUID } from "node:crypto";
+import { extractAuthOutcome } from "./authentication.js";
 import { MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
 import type { CliRunRequest } from "./cliRunRequests.js";
 import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
 import type { LoginCreds } from "./login.js";
 import type { MockVariant } from "./mock/pages.js";
 import { RunStore, type RunStoreConnection } from "./runStore.js";
+import { loadLoginState, resolveStorageStateDirectory, type StoredLoginState } from "./storageStateStore.js";
 import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
 import { getTriggeredBy } from "./triggeredBy.js";
 
@@ -81,6 +83,8 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
   let baseUrl = process.env.TARGET_BASE_URL ?? MOCK_BASE_URL;
   let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
   let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
+  let loginUrl: string | undefined;
+  let storedLogin: StoredLoginState | undefined;
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
 
   if (request.profile) {
@@ -96,12 +100,14 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     baseUrl = overrides.baseUrl;
     allowedDomains = overrides.allowedDomains;
     locationsPath = overrides.charterNav.locationsPath;
+    loginUrl = overrides.loginUrl;
+    storedLogin = loginCreds ? undefined : await loadLoginState(resolveStorageStateDirectory(process.env), overrides.profileId);
   }
   if (request.target) {
     baseUrl = request.target;
   }
 
-  const usesRealTarget = Boolean(loginCreds) || request.target !== undefined;
+  const usesRealTarget = Boolean(loginCreds) || Boolean(storedLogin) || request.target !== undefined;
   if (usesRealTarget) {
     assertAllowedUrl(baseUrl, allowedDomains);
     assertNotProductionUrl(baseUrl, productionUrlPatterns);
@@ -140,6 +146,9 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       baseUrl: usesRealTarget ? baseUrl : undefined,
       variant: context.variant,
       loginCreds,
+      storageState: storedLogin?.storageState,
+      storageStateCapturedAt: storedLogin?.capturedAt,
+      loginUrl,
       allowedDomains,
       productionUrlPatterns,
       locationsPath,
@@ -154,6 +163,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       stepsUsed: result.stepsUsed,
       llmCallsUsed: result.llmCallsUsed,
       costUsd: result.costUsd,
+      authOutcome: result.authOutcome,
     });
 
     console.log(
@@ -175,6 +185,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
+      authOutcome: extractAuthOutcome(error),
     });
     throw error;
   }

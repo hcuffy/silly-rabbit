@@ -1,9 +1,10 @@
-import { installNavigationGuard, launchChromium, login, type LoginCreds } from "@silly-rabbit/driver";
+import { establishAuthenticatedSession, installNavigationGuard, launchChromium, type LoginCreds } from "@silly-rabbit/driver";
 import { crawlNavMap } from "@silly-rabbit/explorer";
 import { NavMapSchema, type NavMap } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "playwright";
 import { reserveRunSlot } from "./orchestrator.js";
+import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import {
   assertAllowedUrl,
@@ -14,11 +15,12 @@ import {
   type ActionDescriptor,
 } from "./safety.js";
 
-export interface NavMapLifecycleDeps {
+export interface NavMapLifecycleDeps extends ProfileAuthenticationDeps {
   navMapRepo: NavMapRepo;
   allowedDomains: string[];
   productionUrlPatterns: RegExp[];
   loginCreds?: LoginCreds;
+  storageState?: string;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   maxConcurrentRuns?: number;
   maxNavMapEntries?: number;
@@ -41,7 +43,8 @@ async function executeNavMapCrawl(input: BuildNavMapInput, deps: NavMapLifecycle
   const startedAt = Date.now();
   const browser = await launchChromium();
   try {
-    const context = await browser.newContext();
+    const loginState = await resolveLoginState(deps);
+    const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
     if (deps.installRoutes) {
       await deps.installRoutes(context);
     }
@@ -58,12 +61,14 @@ async function executeNavMapCrawl(input: BuildNavMapInput, deps: NavMapLifecycle
     const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
     const onBeforeAction = (action: ActionDescriptor): void => assertNotDestructive(action, destructivePatterns);
 
-    if (deps.loginCreds) {
-      await login(page, deps.loginCreds, onBeforeNavigate);
-    } else {
-      onBeforeNavigate(baseUrl);
-      await page.goto(baseUrl);
-    }
+    await establishAuthenticatedSession({
+      page,
+      targetUrl: baseUrl,
+      loginCreds: deps.loginCreds,
+      loginUrl: deps.loginUrl,
+      storedLogin: loginState,
+      onBeforeNavigate,
+    });
 
     const entries = await crawlNavMap(page, { onBeforeNavigate, onBeforeAction, maxEntries: deps.maxNavMapEntries });
 

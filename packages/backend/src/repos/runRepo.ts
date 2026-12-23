@@ -55,7 +55,7 @@ export class RunRepo {
 
   async updateStatus(id: string, patch: RunPatch): Promise<void> {
     const parsed = RunPatchSchema.parse(patch);
-    await this.collection.updateOne({ _id: id }, { $set: parsed });
+    await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(parsed) });
   }
 
   async cancel(id: string): Promise<boolean> {
