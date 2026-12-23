@@ -14,6 +14,8 @@ export const SessionReplayRunSchema = z.object({
   startedAt: z.date(),
   completedAt: z.date().optional(),
   summary: SessionReplayRunSummarySchema,
+  llmCallsUsed: z.number().int().min(0).default(0),
+  costUsd: z.number().min(0).default(0),
   error: z.string().optional(),
   cycleId: z.string().uuid().optional(),
   replayRunNumber: z.number().int().min(1).optional(),

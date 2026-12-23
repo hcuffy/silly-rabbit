@@ -133,6 +133,8 @@ describe("GET /explorer/runs and GET /session-replay/runs (LIST-ALL audit fix) â
       status: "COMPLETED",
       startedAt: new Date(),
       summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+      llmCallsUsed: 0,
+      costUsd: 0,
     };
     await deps.sessionReplayRunRepo.create(run);
 

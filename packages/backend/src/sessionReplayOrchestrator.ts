@@ -1,6 +1,6 @@
 import { installMockedReplayRoute, installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
-import { buildStepFailureFinding, executeSessionReplayStep, type SessionReplayStepResult } from "@silly-rabbit/explorer";
+import { buildStepFailureFinding, executeSessionReplayStep, type SessionReplayStepResult, type UsageTotals } from "@silly-rabbit/explorer";
 import type { Finding, SessionRecording } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
@@ -15,6 +15,7 @@ export interface SessionReplayOrchestratorDeps {
   findingRepo: FindingRepo;
   sessionReplayRunRepo: SessionReplayRunRepo;
   judgeClientFactory: () => AnthropicLike;
+  usageTotals?: UsageTotals;
   allowedDomains: string[];
   productionUrlPatterns: RegExp[];
   replayMode?: SessionReplayMode;
@@ -109,7 +110,10 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       findings.push(findingWithReplayMode);
     }
 
-    await deps.sessionReplayRunRepo.update(runId, { summary: { stepsExecuted, stepsDrifted, stepsErrored } });
+    await deps.sessionReplayRunRepo.update(runId, {
+      summary: { stepsExecuted, stepsDrifted, stepsErrored },
+      ...(deps.usageTotals ? { llmCallsUsed: deps.usageTotals.llmCallsUsed, costUsd: deps.usageTotals.costUsd } : {}),
+    });
 
     if (await isCancelled()) {
       return { stepsExecuted, stepsDrifted, stepsErrored, findings };

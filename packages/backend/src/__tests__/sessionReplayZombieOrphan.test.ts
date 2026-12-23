@@ -182,6 +182,8 @@ describe("session-replay zombie-orphan fix + SessionRecording cascade batching (
           startedAt: new Date(),
           completedAt: new Date(),
           summary: { stepsExecuted: 0, stepsDrifted: 0, stepsErrored: 0 },
+          llmCallsUsed: 0,
+          costUsd: 0,
         });
         await deps.findingRepo.upsert(makeFinding({ runId }));
       }

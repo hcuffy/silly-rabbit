@@ -123,6 +123,8 @@ describe("cascadeDelete — mid-crash safety (delete-cancel-spec.md §8, non-ato
         status: "COMPLETED",
         startedAt: new Date(),
         summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+        llmCallsUsed: 0,
+        costUsd: 0,
       };
       await sessionReplayRunRepo.create(run);
       await findingRepo.upsert(makeFinding({ runId: run.id, origin: "session-replay" }));
@@ -164,6 +166,8 @@ describe("cascadeDelete — mid-crash safety (delete-cancel-spec.md §8, non-ato
         status: "COMPLETED",
         startedAt: new Date(),
         summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+        llmCallsUsed: 0,
+        costUsd: 0,
       };
       await sessionReplayRunRepo.create(replayRun);
 

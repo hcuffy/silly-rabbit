@@ -1,30 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding } from "@silly-rabbit/shared";
+import { BudgetTracker } from "./budget.js";
+import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { computeDedupKey } from "./dedup.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { runJudge, type JudgeRunOptions, type JudgeVerdict } from "./judge.js";
 import { runOracle } from "./oracle.js";
 import { deriveScreenId } from "./screenId.js";
 import type { EngineLoopInput, EngineLoopOutput, FindingDraft } from "./types.js";
-
-class BudgetTracker {
-  llmCallsUsed = 0;
-  costUsd = 0;
-
-  constructor(
-    private readonly maxLlmCalls: number,
-    private readonly maxUsdPerRun: number,
-  ) {}
-
-  exhausted(): boolean {
-    return this.llmCallsUsed >= this.maxLlmCalls || this.costUsd >= this.maxUsdPerRun;
-  }
-
-  record(llmCallsUsed: number, costUsd: number): void {
-    this.llmCallsUsed += llmCallsUsed;
-    this.costUsd += costUsd;
-  }
-}
 
 interface BuildFindingContext {
   charter: string;
@@ -49,7 +32,7 @@ async function judgeDivergence(
     };
   }
 
-  const result = await runJudge(
+  return runJudge(
     {
       charter: context.charter,
       screenId: draft.screenId,
@@ -58,8 +41,6 @@ async function judgeDivergence(
     },
     context.judge,
   );
-  context.budget.record(result.llmCallsUsed, result.costUsd);
-  return result;
 }
 
 interface BuildFindingInput {
@@ -98,7 +79,11 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const now = new Date();
   const baselineByScreen = new Map(input.existingBaselines.map((b) => [b.screenId, b]));
   const findingByDedupKey = new Map(input.existingFindings.map((f) => [f.dedupKey, f]));
-  const budget = new BudgetTracker(input.maxLlmCalls ?? Infinity, input.maxUsdPerRun ?? Infinity);
+  const budget = BudgetTracker.fromCaps({ maxLlmCalls: input.maxLlmCalls, maxUsdPerRun: input.maxUsdPerRun });
+  const budgetedJudge: JudgeRunOptions = {
+    ...input.judge,
+    clientFactory: createBudgetedClientFactory(input.judge.clientFactory, budget, input.judge.modelPricing),
+  };
 
   const newBaselines: Baseline[] = [];
   const findings: Finding[] = [];
@@ -128,7 +113,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const context: BuildFindingContext = {
       charter: input.charter,
       baselineAriaSnapshotMasked: existingBaseline?.ariaSnapshotMasked ?? "",
-      judge: input.judge,
+      judge: budgetedJudge,
       budget,
     };
 

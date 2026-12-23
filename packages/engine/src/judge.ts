@@ -1,5 +1,7 @@
 import type { Finding } from "@silly-rabbit/shared";
 import { z } from "zod";
+import { BudgetExhaustedError } from "./budget.js";
+import { buildJudgePrompt, DEFAULT_MAX_JUDGE_PAYLOAD_CHARACTERS } from "./judgePrompt.js";
 
 export interface JudgeVerdict {
   verdict: NonNullable<Finding["verdict"]>;
@@ -50,6 +52,7 @@ export interface JudgeRunOptions {
   opusModel?: string;
   confidenceThreshold?: number;
   modelPricing?: ModelPricingTable;
+  maxPayloadCharacters?: number;
 }
 
 export const DEFAULT_SONNET_MODEL = "claude-sonnet-4-6";
@@ -142,18 +145,6 @@ function buildTool(): { name: string; description: string; input_schema: ToolInp
   };
 }
 
-function buildPrompt(input: JudgeInput): string {
-  return [
-    `Charter (what this run is testing): ${input.charter}`,
-    `Screen: ${input.screenId}`,
-    "Baseline accessibility-tree state (masked):",
-    input.baselineAriaSnapshotMasked,
-    "Current accessibility-tree state (masked):",
-    input.currentAriaSnapshotMasked,
-    "Decide whether the change from baseline to current is an intended change or a regression, and submit your verdict via the tool.",
-  ].join("\n\n");
-}
-
 interface CallResult {
   verdict: JudgeVerdict | undefined;
   usage: JudgeUsage;
@@ -165,7 +156,7 @@ interface ModelTarget {
   pricing?: ModelPricingTable;
 }
 
-async function callModel(input: JudgeInput, client: AnthropicLike, target: ModelTarget): Promise<CallResult> {
+async function callModel(prompt: string, client: AnthropicLike, target: ModelTarget): Promise<CallResult> {
   const { model, pricing } = target;
   try {
     const response = await client.messages.create({
@@ -173,7 +164,7 @@ async function callModel(input: JudgeInput, client: AnthropicLike, target: Model
       max_tokens: MAX_TOKENS,
       tools: [buildTool()],
       tool_choice: { type: "tool", name: VERDICT_TOOL_NAME },
-      messages: [{ role: "user", content: buildPrompt(input) }],
+      messages: [{ role: "user", content: prompt }],
     });
 
     const usage: JudgeUsage = { llmCallsUsed: 1, costUsd: computeCostUsd(model, response.usage, pricing) };
@@ -182,7 +173,7 @@ async function callModel(input: JudgeInput, client: AnthropicLike, target: Model
 
     return { verdict: parsed?.success ? parsed.data : undefined, usage };
   } catch (error) {
-    if (error instanceof UnpricedModelError || error instanceof InvalidModelPricingError) {
+    if (error instanceof UnpricedModelError || error instanceof InvalidModelPricingError || error instanceof BudgetExhaustedError) {
       throw error;
     }
     const message = error instanceof Error ? error.message : String(error);
@@ -202,6 +193,28 @@ function describeJudgeFailure(result: CallResult): string {
     : "Judge returned no parseable verdict.";
 }
 
+interface BudgetExhaustedContext {
+  severity: JudgeVerdict["severity"];
+  usage: JudgeUsage;
+  escalatedToOpus: boolean;
+}
+
+function budgetExhaustedVerdict(
+  error: BudgetExhaustedError,
+  partial: BudgetExhaustedContext,
+): JudgeVerdict & JudgeUsage & { escalatedToOpus: boolean } {
+  return {
+    verdict: "NEEDS_HUMAN",
+    severity: partial.severity,
+    reasoning: `LLM budget cap reached for this run; not judged. ${error.message}`,
+    confidence: 0,
+    ...partial.usage,
+    escalatedToOpus: partial.escalatedToOpus,
+  };
+}
+
+const NO_USAGE: JudgeUsage = { llmCallsUsed: 0, costUsd: 0 };
+
 export async function runJudge(
   input: JudgeInput,
   options: JudgeRunOptions,
@@ -209,11 +222,20 @@ export async function runJudge(
   const sonnetModel = options.sonnetModel ?? DEFAULT_SONNET_MODEL;
   const opusModel = options.opusModel ?? DEFAULT_OPUS_MODEL;
   const threshold = options.confidenceThreshold ?? DEFAULT_CONFIDENCE_THRESHOLD;
+  const prompt = buildJudgePrompt(input, options.maxPayloadCharacters ?? DEFAULT_MAX_JUDGE_PAYLOAD_CHARACTERS);
 
   resolveModelPricing(sonnetModel, options.modelPricing);
   resolveModelPricing(opusModel, options.modelPricing);
 
-  const sonnet = await callModel(input, options.clientFactory(), { model: sonnetModel, pricing: options.modelPricing });
+  let sonnet: CallResult;
+  try {
+    sonnet = await callModel(prompt, options.clientFactory(), { model: sonnetModel, pricing: options.modelPricing });
+  } catch (error) {
+    if (error instanceof BudgetExhaustedError) {
+      return budgetExhaustedVerdict(error, { severity: "MEDIUM", usage: NO_USAGE, escalatedToOpus: false });
+    }
+    throw error;
+  }
   if (!sonnet.verdict) {
     return {
       verdict: "NEEDS_HUMAN",
@@ -229,7 +251,15 @@ export async function runJudge(
     return { ...sonnet.verdict, ...sonnet.usage, escalatedToOpus: false };
   }
 
-  const opus = await callModel(input, options.clientFactory(), { model: opusModel, pricing: options.modelPricing });
+  let opus: CallResult;
+  try {
+    opus = await callModel(prompt, options.clientFactory(), { model: opusModel, pricing: options.modelPricing });
+  } catch (error) {
+    if (error instanceof BudgetExhaustedError) {
+      return budgetExhaustedVerdict(error, { severity: sonnet.verdict.severity, usage: sonnet.usage, escalatedToOpus: false });
+    }
+    throw error;
+  }
   const combinedUsage: JudgeUsage = {
     llmCallsUsed: sonnet.usage.llmCallsUsed + opus.usage.llmCallsUsed,
     costUsd: sonnet.usage.costUsd + opus.usage.costUsd,

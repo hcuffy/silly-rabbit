@@ -1,5 +1,5 @@
 import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
-import { DEFAULT_SONNET_MODEL, UnpricedModelError } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, DEFAULT_SONNET_MODEL, UnpricedModelError } from "@silly-rabbit/engine";
 import { describe, expect, it, vi } from "vitest";
 import { trackClientUsage } from "../usageTracking.js";
 
@@ -105,5 +105,41 @@ describe("trackClientUsage (D8 cost-tracking fix — previously Run.llmCallsUsed
 
     expect(totals.llmCallsUsed).toBe(1);
     expect(totals.costUsd).toBeCloseTo((1000 * 1 + 1000 * 2) / 1_000_000, 10);
+  });
+
+  it("with maxLlmCalls set, throws BudgetExhaustedError before the call that would exceed it and never reaches the client", async () => {
+    const create = vi.fn(() => Promise.resolve(response(10, 10)));
+    const { clientFactory, totals } = trackClientUsage(() => ({ messages: { create } }), undefined, { maxLlmCalls: 2 });
+    const client = clientFactory();
+    const parameters = { model: DEFAULT_SONNET_MODEL, max_tokens: 1024, messages: [{ role: "user" as const, content: "hi" }] };
+
+    await client.messages.create(parameters);
+    await client.messages.create(parameters);
+    await expect(client.messages.create(parameters)).rejects.toBeInstanceOf(BudgetExhaustedError);
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(totals.llmCallsUsed).toBe(2);
+  });
+
+  it("with maxUsdPerRun set, stops calling once recorded spend reaches the cap", async () => {
+    const create = vi.fn(() => Promise.resolve(response(1_000_000, 0)));
+    const { clientFactory, totals } = trackClientUsage(() => ({ messages: { create } }), undefined, { maxUsdPerRun: 2 });
+    const client = clientFactory();
+    const parameters = { model: DEFAULT_SONNET_MODEL, max_tokens: 1024, messages: [{ role: "user" as const, content: "hi" }] };
+
+    await client.messages.create(parameters);
+    await expect(client.messages.create(parameters)).rejects.toMatchObject({ name: "BudgetExhaustedError", limit: "maxUsdPerRun" });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(totals.costUsd).toBeCloseTo(3, 10);
+  });
+
+  it("the cap is shared across every client the factory mints, so one budget covers every LLM call site in a run", async () => {
+    const create = vi.fn(() => Promise.resolve(response(1, 1)));
+    const { clientFactory } = trackClientUsage(() => ({ messages: { create } }), undefined, { maxLlmCalls: 1 });
+    const parameters = { model: DEFAULT_SONNET_MODEL, max_tokens: 1024, messages: [{ role: "user" as const, content: "hi" }] };
+
+    await clientFactory().messages.create(parameters);
+    await expect(clientFactory().messages.create(parameters)).rejects.toBeInstanceOf(BudgetExhaustedError);
   });
 });

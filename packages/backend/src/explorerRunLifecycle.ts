@@ -16,6 +16,8 @@ export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps {
   loginCreds?: LoginCreds;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   maxConcurrentRuns?: number;
+  maxLlmCalls?: number;
+  maxUsdPerRun?: number;
   navMapRepo?: NavMapRepo;
   cycleRepo?: CycleRepo;
 }
@@ -175,7 +177,10 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         await page.goto(run.targetBaseUrl);
       }
 
-      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory);
+      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
+        maxLlmCalls: deps.maxLlmCalls,
+        maxUsdPerRun: deps.maxUsdPerRun,
+      });
       const navMap = (await deps.navMapRepo?.getByBaseUrl(run.targetBaseUrl)) ?? undefined;
       const navMapRepo = deps.navMapRepo;
 

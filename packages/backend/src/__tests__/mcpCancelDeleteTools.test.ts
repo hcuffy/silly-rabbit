@@ -246,6 +246,8 @@ describe("MCP cancel_*/delete_* tools (delete-cancel-spec.md phase 2)", () => {
       status: "COMPLETED",
       startedAt: new Date(),
       summary: { stepsExecuted: 1, stepsDrifted: 0, stepsErrored: 0 },
+      llmCallsUsed: 0,
+      costUsd: 0,
     });
 
     const preview = await client.callTool({
