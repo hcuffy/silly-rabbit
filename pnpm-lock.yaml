@@ -68,6 +68,9 @@ importers:
       '@silly-rabbit/explorer':
         specifier: workspace:*
         version: link:../explorer
+      '@silly-rabbit/format':
+        specifier: workspace:*
+        version: link:../format
       '@silly-rabbit/shared':
         specifier: workspace:*
         version: link:../shared
@@ -114,6 +117,9 @@ importers:
       '@silly-rabbit/engine':
         specifier: workspace:*
         version: link:../engine
+      '@silly-rabbit/format':
+        specifier: workspace:*
+        version: link:../format
       '@silly-rabbit/shared':
         specifier: workspace:*
         version: link:../shared
@@ -204,6 +210,9 @@ importers:
 
   packages/format:
     dependencies:
+      '@silly-rabbit/shared':
+        specifier: workspace:*
+        version: link:../shared
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -306,6 +315,9 @@ importers:
       '@silly-rabbit/engine':
         specifier: workspace:*
         version: link:../engine
+      '@silly-rabbit/format':
+        specifier: workspace:*
+        version: link:../format
       '@silly-rabbit/shared':
         specifier: workspace:*
         version: link:../shared

@@ -24,6 +24,7 @@
   "devDependencies": {
     "@silly-rabbit/driver": "workspace:*",
     "@silly-rabbit/engine": "workspace:*",
+    "@silly-rabbit/format": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
     "tsup": "^9.0.0",
     "typescript": "^7.0.2",

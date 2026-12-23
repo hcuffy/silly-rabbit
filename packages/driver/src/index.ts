@@ -5,11 +5,7 @@ export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";
 export { explore } from "./explore.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";
-export {
-  DEFAULT_LOCAL_STORE_PATH,
-  MOCK_BASE_URL,
-  runCharterAgainstLocalStore,
-} from "./charterLocalRun.js";
+export { DEFAULT_LOCAL_STORE_PATH, MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
 export type { CharterLocalRunOptions, CharterLocalRunResult } from "./charterLocalRun.js";
 export { installNavigationGuard } from "./navigationGuard.js";
 export type { NavigationGuardOptions } from "./navigationGuard.js";
@@ -27,3 +23,16 @@ export { getTriggeredBy } from "./triggeredBy.js";
 export { installMockTarget } from "./mock/routes.js";
 export { renderLocationDetailHtml, renderLocationsListHtml } from "./mock/pages.js";
 export type { MockSeed, MockVariant } from "./mock/pages.js";
+export { resolveExplorationPlan } from "./explorationPlan.js";
+export type { ExplorationPlanInput } from "./explorationPlan.js";
+export { isRouteExcluded, matchesRoutePattern } from "./routeScope.js";
+export {
+  discoverRunFiles,
+  loadRunFileAtPath,
+  loadRunFileByName,
+  loadRunFileByReference,
+  MAX_RUN_FILE_BYTES,
+  RUN_FILE_SUFFIX,
+  RunFileError,
+} from "./runFiles.js";
+export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";

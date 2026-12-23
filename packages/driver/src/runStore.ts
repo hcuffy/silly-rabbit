@@ -4,7 +4,7 @@ import { z } from "zod";
 
 type RunDocument = Omit<Run, "id"> & { _id: string };
 
-const RunPatchSchema = RunSchema.omit({ id: true, charter: true, targetBaseUrl: true, startedAt: true }).partial();
+const RunPatchSchema = RunSchema.omit({ id: true, charter: true, mode: true, targetBaseUrl: true, startedAt: true }).partial();
 export type RunPatch = z.infer<typeof RunPatchSchema>;
 
 export function stripUndefinedKeys<T extends object>(document: T): T {

@@ -33,6 +33,7 @@ function makeRun(overrides: Partial<Run> = {}): Run {
   return {
     id: randomUUID(),
     charter: "test the locations flow",
+    mode: "charter",
     targetBaseUrl: "http://mock.local",
     status: "COMPLETED",
     startedAt: new Date(),

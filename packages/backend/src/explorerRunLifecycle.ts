@@ -68,6 +68,7 @@ export async function startExplorerRun(input: StartExplorerRunInput, deps: Explo
     const run: Run = {
       id: randomUUID(),
       charter: `explorer: ${input.featureId} — "${input.sectionDescription}"`,
+      mode: "charter",
       targetBaseUrl: input.targetBaseUrl,
       status: "PENDING",
       startedAt: new Date(),

@@ -7,5 +7,5 @@
     "emitDeclarationOnly": true
   },
   "include": ["src"],
-  "references": [{ "path": "../shared" }, { "path": "../engine" }, { "path": "../driver" }]
+  "references": [{ "path": "../shared" }, { "path": "../engine" }, { "path": "../driver" }, { "path": "../format" }]
 }

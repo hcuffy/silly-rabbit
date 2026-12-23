@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { ConfigSchema } from "./configSchema.js";
 import { ModuleFileSchema, TestFileSchema } from "./fileSchemas.js";
+import { RunFileSchema } from "./runFileSchema.js";
 
 export const JSON_SCHEMA_FILES = {
   "rabbit-test.schema.json": { title: "silly-rabbit test file", schema: TestFileSchema },
   "rabbit-module.schema.json": { title: "silly-rabbit module file", schema: ModuleFileSchema },
+  "rabbit-run.schema.json": { title: "silly-rabbit run file", schema: RunFileSchema },
   "rabbit-config.schema.json": { title: "silly-rabbit config file", schema: ConfigSchema },
 };
 

@@ -1,9 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  DEFAULT_LOCAL_STORE_PATH,
-  runCharterAgainstLocalStore,
-} from "@silly-rabbit/driver";
+import { DEFAULT_LOCAL_STORE_PATH, runCharterAgainstLocalStore } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import { parseAllowedDomains, parseProductionUrlPatterns } from "@silly-rabbit/shared";
 import { registerCharterTools, type CharterToolDeps } from "./charterTools.js";
@@ -21,15 +18,12 @@ export interface EphemeralServerOptions {
   maxUsdPerRun?: number;
 }
 
-function defaultExecuteCharter(
-  input: CharterJobInput,
-  options: EphemeralServerOptions,
-): Promise<CharterJobResult> {
+function defaultExecuteCharter(input: CharterJobInput, options: EphemeralServerOptions): Promise<CharterJobResult> {
   let judgeClient: Anthropic | undefined;
-  const judgeClientFactory =
-    options.judgeClientFactory ?? (() => (judgeClient ??= new Anthropic()));
+  const judgeClientFactory = options.judgeClientFactory ?? (() => (judgeClient ??= new Anthropic()));
   return runCharterAgainstLocalStore({
     charter: input.charter,
+    mode: input.mode,
     runId: input.runId,
     statePath: options.statePath ?? DEFAULT_LOCAL_STORE_PATH,
     outputDirectory: options.outputDirectory ?? "./repro-specs",
