@@ -1,4 +1,4 @@
-import { isExplorerRun, type Run } from "@silly-rabbit/shared";
+import { isExplorerRun, type Run, type SafetyConfirmDecision } from "@silly-rabbit/shared";
 import { API_BASE_URL, request } from "./apiClient.js";
 
 export async function cancelRunRequest(run: Pick<Run, "id" | "charter">): Promise<void> {
@@ -11,4 +11,13 @@ export async function deleteRunRequest(run: Pick<Run, "id" | "charter">): Promis
 
 export function runVideoUrl(runId: string): string {
   return `${API_BASE_URL}/runs/${runId}/video`;
+}
+
+export interface SafetyConfirmInput {
+  runId: string;
+  decision: SafetyConfirmDecision;
+}
+
+export async function confirmSafetyCheckRequest(input: SafetyConfirmInput): Promise<void> {
+  await request(`/runs/${input.runId}/safety-confirm`, { method: "POST", body: JSON.stringify({ decision: input.decision }) });
 }

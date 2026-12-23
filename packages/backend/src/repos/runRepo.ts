@@ -1,9 +1,11 @@
-import { RunSchema, type Run, type RunStep } from "@silly-rabbit/shared";
+import { RunSchema, type Run, type RunStep, type SafetyPause, type SafetyPauseResolution } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
 type RunDocument = Omit<Run, "id"> & { _id: string };
+
+const CANCELLABLE_STATUSES: Run["status"][] = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION"];
 
 const RunPatchSchema = RunSchema.omit({ id: true, charter: true, mode: true, targetBaseUrl: true, startedAt: true, steps: true }).partial();
 export type RunPatch = z.infer<typeof RunPatchSchema>;
@@ -71,12 +73,35 @@ export class RunRepo {
     await this.collection.updateOne({ _id: id, status: "RUNNING" }, { $push: { steps: step }, $set: { stepsUsed: step.index + 1 } });
   }
 
-  async cancel(id: string): Promise<boolean> {
+  async markAwaitingSafetyConfirmation(id: string, pause: SafetyPause): Promise<boolean> {
     const result = await this.collection.updateOne(
-      { _id: id, status: { $in: ["PENDING", "RUNNING"] } },
-      { $set: { status: "CANCELLED", finishedAt: new Date() } },
+      { _id: id, status: "RUNNING" },
+      { $set: { status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: stripUndefinedKeys({ ...pause }) } },
     );
     return result.modifiedCount > 0;
+  }
+
+  async resolveSafetyPause(id: string, resolution: SafetyPauseResolution): Promise<boolean> {
+    const result = await this.collection.updateOne(
+      { _id: id, status: "AWAITING_SAFETY_CONFIRMATION" },
+      { $set: { status: "RUNNING", "safetyPause.resolution": resolution, "safetyPause.resolvedAt": new Date() } },
+    );
+    return result.modifiedCount > 0;
+  }
+
+  async cancel(id: string): Promise<boolean> {
+    const result = await this.collection.updateOne(
+      { _id: id, status: { $in: CANCELLABLE_STATUSES } },
+      { $set: { status: "CANCELLED", finishedAt: new Date() } },
+    );
+    if (result.modifiedCount === 0) {
+      return false;
+    }
+    await this.collection.updateOne(
+      { _id: id, safetyPause: { $exists: true }, "safetyPause.resolution": { $exists: false } },
+      { $set: { "safetyPause.resolution": "cancelled", "safetyPause.resolvedAt": new Date() } },
+    );
+    return true;
   }
 
   async delete(id: string): Promise<void> {

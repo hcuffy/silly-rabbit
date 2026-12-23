@@ -1,11 +1,13 @@
-import { realpath, stat } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { resolveConfinedVideoFile, type ConfinedVideoFile } from "@silly-rabbit/driver";
+import { join } from "node:path";
 import { z } from "zod";
 
 const RunIdSchema = z.string().uuid();
 const VIDEO_FILE_EXTENSION = ".webm";
 
 export class InvalidRunVideoIdError extends Error {}
+
+export type ConfinedRunVideo = ConfinedVideoFile;
 
 export function runVideoPath(videoDirectory: string, runId: string): string {
   const parsed = RunIdSchema.safeParse(runId);
@@ -15,17 +17,6 @@ export function runVideoPath(videoDirectory: string, runId: string): string {
   return join(videoDirectory, `${parsed.data.toLowerCase()}${VIDEO_FILE_EXTENSION}`);
 }
 
-export interface ConfinedRunVideo {
-  path: string;
-  sizeBytes: number;
-}
-
 export async function resolveConfinedRunVideo(videoDirectory: string, runId: string): Promise<ConfinedRunVideo | undefined> {
-  const candidate = runVideoPath(videoDirectory, runId);
-  const [realDirectory, realFile] = await Promise.all([realpath(videoDirectory), realpath(candidate)]).catch(() => [undefined, undefined]);
-  if (realDirectory === undefined || realFile === undefined || !realFile.startsWith(`${realDirectory}${sep}`)) {
-    return undefined;
-  }
-  const fileStats = await stat(realFile);
-  return fileStats.isFile() && fileStats.size > 0 ? { path: realFile, sizeBytes: fileStats.size } : undefined;
+  return resolveConfinedVideoFile(videoDirectory, runVideoPath(videoDirectory, runId));
 }

@@ -13,6 +13,17 @@ export interface ToolInputSchema {
 export type AnthropicContentBlock =
   { type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: "image/png"; data: string } };
 
+export interface AnthropicVideoContentBlock {
+  type: "video";
+  source: { type: "base64"; media_type: "video/webm"; data: string };
+}
+
+export type AnthropicMediaContentBlock = AnthropicContentBlock | AnthropicVideoContentBlock;
+
+export interface SafetyCheckAcknowledgement {
+  id: string;
+}
+
 export interface AnthropicToolDefinition {
   name: string;
   description: string;
@@ -27,6 +38,7 @@ export interface AnthropicLike {
       tools?: AnthropicToolDefinition[];
       tool_choice?: { type: "tool"; name: string };
       messages: Array<{ role: "user"; content: string }>;
+      acknowledgedSafetyChecks?: readonly SafetyCheckAcknowledgement[];
     }): Promise<AnthropicMessageResponse>;
   };
 }
@@ -38,6 +50,16 @@ export interface AnthropicVisionLike {
     create(
       parameters: Omit<AnthropicCreateParameters, "messages"> & {
         messages: Array<{ role: "user"; content: string | AnthropicContentBlock[] }>;
+      },
+    ): Promise<AnthropicMessageResponse>;
+  };
+}
+
+export interface AnthropicMediaLike {
+  messages: {
+    create(
+      parameters: Omit<AnthropicCreateParameters, "messages"> & {
+        messages: Array<{ role: "user"; content: string | AnthropicMediaContentBlock[] }>;
       },
     ): Promise<AnthropicMessageResponse>;
   };

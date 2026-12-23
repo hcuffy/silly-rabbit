@@ -450,6 +450,11 @@ button:focus-visible {
   color: var(--tint-pass-text);
 }
 
+.status-badge--awaiting_safety_confirmation {
+  background: var(--tint-warning-bg);
+  color: var(--tint-warning-text);
+}
+
 .status-badge--inactive {
   background: var(--tint-neutral-bg);
   color: var(--tint-neutral-text);
@@ -470,6 +475,10 @@ button:focus-visible {
 .status-icon--running {
   background: var(--tint-warning-text);
   animation: status-icon-pulse 1.4s ease-in-out infinite;
+}
+
+.status-icon--awaiting_safety_confirmation {
+  background: var(--tint-warning-text);
 }
 
 .status-icon--completed {
@@ -960,4 +969,28 @@ button:focus-visible {
   text-align: left;
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
+}
+
+.safety-banner {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  background: var(--tint-warning-bg);
+  border: 1px solid var(--tint-warning-text);
+  border-radius: var(--radius-md);
+}
+
+.safety-banner__checks {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-5);
+}
+
+.judge-evidence,
+.allowed-actions {
+  margin: var(--space-5) 0;
+}
+
+.run-timeline__blocked {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  color: var(--tint-critical-text);
 }

@@ -6,11 +6,18 @@ import {
   type ProvidersStatus,
   type RoutingPreference,
 } from "@silly-rabbit/shared";
-import { DEFAULT_OPUS_MODEL, DEFAULT_SONNET_MODEL, type AnthropicVisionLike, type ModelPricingTable } from "../judge.js";
+import { DEFAULT_OPUS_MODEL, DEFAULT_SONNET_MODEL, type AnthropicMediaLike, type AnthropicVisionLike, type ModelPricingTable } from "../judge.js";
+import { adaptVisionClient } from "./visionClientAdapter.js";
 import { createClaudeCliClient, type ClaudeCliRunner } from "./claudeCliClient.js";
-import { catalogEntriesForProvider, catalogPricingTable } from "./modelCatalog.js";
+import { catalogEntriesForProvider, catalogPricingTable, MODEL_CATALOG } from "./modelCatalog.js";
 import { createModelRouter, type ModelRouter } from "./modelRouter.js";
 import { createOpenAiCompatibleClient } from "./openAiCompatibleClient.js";
+import {
+  applyPricingOverrides,
+  parsePricingOverrides,
+  PRICING_OVERRIDES_ENVIRONMENT_VARIABLE,
+  validatePricingOverrides,
+} from "./pricingOverrides.js";
 import {
   createCachedProbe,
   detectConfiguredProviders,
@@ -31,11 +38,12 @@ export interface LlmRuntimeOptions {
   fetchImplementation?: typeof fetch;
   claudeCliRunner?: ClaudeCliRunner;
   claudeCliProbe?: ClaudeCliProbe;
+  pricingOverrides?: ModelPricingTable;
 }
 
 export interface RoutedLlm {
   router: ModelRouter;
-  clientFactory: () => AnthropicVisionLike;
+  clientFactory: () => AnthropicMediaLike;
   pricing: ModelPricingTable;
   judgeModels: { standard: string; escalation: string };
   usageSummary(): LlmUsageSummary;
@@ -50,7 +58,7 @@ function buildClients(credentials: ProviderCredentials, configured: readonly Pro
   const clients: ProviderClients = {};
   const { anthropicApiKey, openAiApiKey, xaiApiKey } = credentials;
   if (configured.includes("anthropic") && anthropicApiKey) {
-    clients.anthropic = options.anthropicClientFactory(anthropicApiKey);
+    clients.anthropic = adaptVisionClient(options.anthropicClientFactory(anthropicApiKey));
   }
   if (configured.includes("openai") && openAiApiKey) {
     clients.openai = createOpenAiCompatibleClient({
@@ -76,17 +84,21 @@ function buildClients(credentials: ProviderCredentials, configured: readonly Pro
 
 export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
   const credentials = readProviderCredentials(options.environment);
+  const pricingOverrides = options.pricingOverrides
+    ? validatePricingOverrides(options.pricingOverrides)
+    : parsePricingOverrides(options.environment[PRICING_OVERRIDES_ENVIRONMENT_VARIABLE]);
+  const catalog = applyPricingOverrides(MODEL_CATALOG, pricingOverrides);
   const probe = createCachedProbe(options.claudeCliProbe ?? probeClaudeCli);
 
   return {
     async status() {
       const configured = await detectConfiguredProviders(credentials, probe);
-      const router = createModelRouter(configured, DEFAULT_ROUTING_PREFERENCE);
+      const router = createModelRouter(configured, DEFAULT_ROUTING_PREFERENCE, catalog);
       return {
         providers: PROVIDER_IDS.map((id) => ({
           id,
           configured: configured.includes(id),
-          models: catalogEntriesForProvider(id).map(({ tier, model, supportsVision, supportsVideo }) => ({
+          models: catalogEntriesForProvider(id, catalog).map(({ tier, model, supportsVision, supportsVideo }) => ({
             tier,
             model,
             supportsVision,
@@ -101,12 +113,12 @@ export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
 
     async createRouted(preference = DEFAULT_ROUTING_PREFERENCE) {
       const configured = await detectConfiguredProviders(credentials, probe);
-      const router = createModelRouter(configured, preference);
+      const router = createModelRouter(configured, preference, catalog);
       const ledger = new UsageLedger();
       return {
         router,
-        clientFactory: () => createRoutedClient({ clients: buildClients(credentials, router.configuredProviderIds, options), ledger }),
-        pricing: catalogPricingTable(),
+        clientFactory: () => createRoutedClient({ clients: buildClients(credentials, router.configuredProviderIds, options), ledger, catalog }),
+        pricing: catalogPricingTable(catalog),
         judgeModels: {
           standard: router.selectForTier("standard")?.model ?? DEFAULT_SONNET_MODEL,
           escalation: router.selectForTier("judge")?.model ?? DEFAULT_OPUS_MODEL,

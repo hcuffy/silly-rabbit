@@ -4,6 +4,9 @@ import {
   type AgentAction,
   type AgentActionKind,
   type AgentEndStateExpectation,
+  isActionKindAllowed,
+  type AllowedActions,
+  type BlockedActionRecord,
 } from "@silly-rabbit/shared";
 import {
   DEFAULT_ARIA_TOKEN_BUDGET,
@@ -22,16 +25,21 @@ import { compareStates, digestAria, evaluateEndState } from "./stateVerification
 export const DEFAULT_ACTION_TIMEOUT_MS = 5000;
 const NETWORK_SETTLE_TIMEOUT_MS = 3000;
 
+export interface ObservationContext {
+  blockedActions: BlockedActionRecord[];
+}
+
 export interface AgentSessionOptions {
   page: Page;
   capture: CaptureHandle;
   baseUrl: string;
   allowedActionKinds?: readonly AgentActionKind[];
+  allowedActions?: AllowedActions;
   tokenBudget?: number;
   actionTimeoutMs?: number;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
-  onObservation?: (observation: CapturedObservation, index: number) => Promise<void> | void;
+  onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
 export interface DriverAgentSession extends AgentPageSession {
@@ -44,8 +52,11 @@ async function readAria(page: Page): Promise<string> {
 
 export function createAgentSession(options: AgentSessionOptions): DriverAgentSession {
   const { page, capture } = options;
-  const allowedKinds: ReadonlySet<AgentActionKind> = new Set(options.allowedActionKinds ?? AGENT_ACTION_KINDS);
+  const allowedKinds: ReadonlySet<AgentActionKind> = new Set(
+    (options.allowedActionKinds ?? AGENT_ACTION_KINDS).filter((kind) => isActionKindAllowed(options.allowedActions, kind)),
+  );
   const recorded: CapturedObservation[] = [];
+  let pendingBlockedActions: BlockedActionRecord[] = [];
   let visionAvailable = false;
 
   return {
@@ -68,10 +79,16 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           actionTimeoutMs: options.actionTimeoutMs ?? DEFAULT_ACTION_TIMEOUT_MS,
           visionAvailable,
           allowedKinds,
+          allowedActions: options.allowedActions,
           onBeforeNavigate: options.onBeforeNavigate,
           onBeforeAction: options.onBeforeAction,
         },
         actions,
+      );
+      pendingBlockedActions.push(
+        ...outcomes
+          .filter((outcome) => outcome.status === "blocked")
+          .map((outcome) => ({ kind: outcome.kind, description: outcome.description, reason: outcome.detail ?? "blocked" })),
       );
       await page.waitForLoadState("networkidle", { timeout: NETWORK_SETTLE_TIMEOUT_MS }).catch(() => undefined);
       const afterAria = await readAria(page);
@@ -91,7 +108,9 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
       await page.waitForLoadState("networkidle", { timeout: NETWORK_SETTLE_TIMEOUT_MS }).catch(() => undefined);
       const observation = await captureObservation(page, capture);
       recorded.push(observation);
-      await options.onObservation?.(observation, recorded.length - 1);
+      const blockedActions = pendingBlockedActions;
+      pendingBlockedActions = [];
+      await options.onObservation?.(observation, recorded.length - 1, { blockedActions });
       return observation;
     },
 

@@ -27,7 +27,7 @@ import {
   type TargetStats,
   type TriggerSessionReplayRunInput,
 } from "./apiClient.js";
-import { cancelRunRequest, deleteRunRequest } from "./runLifecycleApiClient.js";
+import { cancelRunRequest, confirmSafetyCheckRequest, deleteRunRequest, type SafetyConfirmInput } from "./runLifecycleApiClient.js";
 import {
   activateTargetProfile,
   createTargetProfile,
@@ -98,6 +98,17 @@ export function useCancelRun() {
     mutationFn: cancelRunRequest,
     onSuccess: (_result, run) => {
       void queryClient.invalidateQueries({ queryKey: ["runDetail", run.id] });
+      void queryClient.invalidateQueries({ queryKey: ["runs"] });
+    },
+  });
+}
+
+export function useConfirmSafetyCheck() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, SafetyConfirmInput>({
+    mutationFn: confirmSafetyCheckRequest,
+    onSuccess: (_result, input) => {
+      void queryClient.invalidateQueries({ queryKey: ["runDetail", input.runId] });
       void queryClient.invalidateQueries({ queryKey: ["runs"] });
     },
   });

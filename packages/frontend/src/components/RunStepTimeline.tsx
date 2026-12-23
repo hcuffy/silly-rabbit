@@ -32,6 +32,15 @@ export function RunStepTimeline({ steps, status }: { steps: RunStep[]; status: R
                   {step.url} · {formatDateTime(step.observedAt)}
                   {errors && <strong className="run-timeline__errors"> · {errors}</strong>}
                 </span>
+                {step.blockedActions && step.blockedActions.length > 0 && (
+                  <ul className="run-timeline__blocked" aria-label={`Blocked actions on step ${step.index + 1}`}>
+                    {step.blockedActions.map((blocked) => (
+                      <li key={`${blocked.description}-${blocked.reason}`}>
+                        Blocked {blocked.description}: {blocked.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </span>
             </li>
           );

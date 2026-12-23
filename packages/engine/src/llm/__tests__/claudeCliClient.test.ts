@@ -171,6 +171,46 @@ process.stdin.on("end", () => {
     expect(environment).toEqual({ PATH: "/usr/bin", HOME: "/home/user", CLAUDE_CONFIG_DIR: "/home/user/.claude" });
   });
 
+  it("passes proxy and CA settings so the CLI works behind corporate networks, while still excluding credentials", () => {
+    const environment = buildClaudeCliEnvironment({
+      PATH: "/usr/bin",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "en_US.UTF-8",
+      HTTP_PROXY: "http://proxy.internal:3128",
+      HTTPS_PROXY: "http://proxy.internal:3128",
+      NO_PROXY: "localhost",
+      NODE_EXTRA_CA_CERTS: "/etc/ssl/corp.pem",
+      SSL_CERT_FILE: "/etc/ssl/cert.pem",
+      ANTHROPIC_API_KEY: "sk-ant-secret",
+      OPENAI_API_KEY: "sk-openai-secret",
+      GITHUB_TOKEN: "ghp_secret",
+      AWS_SECRET_ACCESS_KEY: "aws-secret",
+    });
+    expect(environment).toEqual({
+      PATH: "/usr/bin",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "en_US.UTF-8",
+      HTTP_PROXY: "http://proxy.internal:3128",
+      HTTPS_PROXY: "http://proxy.internal:3128",
+      NO_PROXY: "localhost",
+      NODE_EXTRA_CA_CERTS: "/etc/ssl/corp.pem",
+      SSL_CERT_FILE: "/etc/ssl/cert.pem",
+    });
+  });
+
+  it("rejects video input with a clear error and never invokes the runner", async () => {
+    const runner = vi.fn<ClaudeCliRunner>(() => Promise.resolve(cliOutput("{}")));
+    const client = createClaudeCliClient({ executable: "claude", runner });
+    await expect(
+      client.messages.create({
+        model: "claude-cli:haiku",
+        max_tokens: 10,
+        messages: [{ role: "user", content: [{ type: "video", source: { type: "base64", media_type: "video/webm", data: "AAAA" } }] }],
+      }),
+    ).rejects.toThrow(/video input is not supported/);
+    expect(runner).not.toHaveBeenCalled();
+  });
+
   it("enforces the timeout", async () => {
     const executable = await writeFakeExecutable("setTimeout(() => {}, 30000);");
     await expect(runClaudeCliProcess({ executable, arguments: [], input: "", timeoutMs: 300 })).rejects.toThrow();

@@ -1,6 +1,6 @@
 import type { CapturedObservation } from "@silly-rabbit/engine";
 import type { VideoRecordingRequest } from "@silly-rabbit/driver";
-import type { Run, RunStep } from "@silly-rabbit/shared";
+import type { BlockedActionRecord, Run, RunStep } from "@silly-rabbit/shared";
 import type { RunRepo } from "./repos/runRepo.js";
 import { runVideoPath } from "./runVideoStore.js";
 
@@ -9,7 +9,7 @@ export interface RunRecordingDeps {
   videoDirectory?: string;
 }
 
-export function buildRunStep(observation: CapturedObservation, index: number): RunStep {
+export function buildRunStep(observation: CapturedObservation, index: number, blockedActions: readonly BlockedActionRecord[] = []): RunStep {
   return {
     index,
     url: observation.url,
@@ -17,6 +17,7 @@ export function buildRunStep(observation: CapturedObservation, index: number): R
     observedAt: new Date(),
     consoleErrorCount: observation.consoleErrors?.length ?? 0,
     httpErrorCount: observation.httpErrors?.length ?? 0,
+    ...(blockedActions.length > 0 ? { blockedActions: [...blockedActions] } : {}),
   };
 }
 

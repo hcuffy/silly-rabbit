@@ -1,4 +1,4 @@
-import type { AgentActionKind, AgentEndStateExpectation, AgentAction } from "@silly-rabbit/shared";
+import type { AgentActionKind, AgentEndStateExpectation, AgentAction, SafetyGuardName } from "@silly-rabbit/shared";
 import type { CapturedObservation, HttpErrorSignal } from "../types.js";
 
 export interface AriaObservation {
@@ -23,6 +23,7 @@ export interface ActionOutcome {
   description: string;
   status: ActionStatus;
   detail?: string;
+  guard?: SafetyGuardName;
 }
 
 export interface StateTransition {

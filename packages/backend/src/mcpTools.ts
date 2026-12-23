@@ -1,8 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { describeSmokeCharter, RouteScopeSchema, RoutingPreferenceSchema, RunBudgetSchema, RunModeSchema } from "@silly-rabbit/shared";
+import {
+  AllowedActionsSchema,
+  describeSmokeCharter,
+  RouteScopeSchema,
+  RoutingPreferenceSchema,
+  RunBudgetSchema,
+  RunModeSchema,
+} from "@silly-rabbit/shared";
 import { z } from "zod";
 import { RunCapacityError, startRun } from "./orchestrator.js";
+import { RunConfigError } from "./runConfig.js";
 import { describeRoutingProblem } from "./routingValidation.js";
 import { startExplorerRun } from "./explorerRunLifecycle.js";
 import { registerSessionReplayAndFindingTools } from "./mcpSessionReplayTools.js";
@@ -34,7 +42,9 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
         "routes.exclude patterns are never visited; budget can only lower the server's caps. Returns immediately; " +
         "poll get_charter_run with the returned runId. Pass profileId to use a saved target " +
         "profile's baseUrl/login/allowedDomains; targetBaseUrl is then optional and, if provided " +
-        "anyway, overrides the profile's baseUrl. cycleId optionally attaches this run to a cycle.",
+        "anyway, overrides the profile's baseUrl. cycleId optionally attaches this run to a cycle. " +
+        "allowedActions (agent mode only) restricts the agent to the listed action kinds and/or target role/name patterns; " +
+        "anything outside it is blocked on top of the always-on destructive-action guard.",
       inputSchema: {
         charter: z.string().optional(),
         mode: RunModeSchema.optional(),
@@ -44,6 +54,7 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
         profileId: z.string().uuid().optional(),
         cycleId: z.string().uuid().optional(),
         routing: RoutingPreferenceSchema.optional(),
+        allowedActions: AllowedActionsSchema.optional(),
       },
     },
     async (arguments_) => {
@@ -88,12 +99,13 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
             targetBaseUrl,
             cycleId: arguments_.cycleId,
             routing: arguments_.routing,
+            allowedActions: arguments_.allowedActions,
           },
           effectiveDeps,
         );
         return jsonResult({ runId: run.id, status: run.status, mode: run.mode });
       } catch (error) {
-        if (error instanceof RunCapacityError) {
+        if (error instanceof RunCapacityError || error instanceof RunConfigError) {
           return errorResult(error.message);
         }
         throw error;

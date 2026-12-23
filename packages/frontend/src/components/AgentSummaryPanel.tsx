@@ -6,6 +6,7 @@ const STOP_REASON_LABELS: Record<AgentStopReason, string> = {
   budget_exhausted: "LLM budget exhausted",
   stuck: "Agent got stuck",
   no_actions: "Agent proposed no actions",
+  safety_check_aborted: "Halted at a provider safety check",
 };
 
 function describeVerification(summary: AgentRunSummary): string {
@@ -23,6 +24,16 @@ export function AgentSummaryPanel({ summary }: { summary: AgentRunSummary }) {
         {STOP_REASON_LABELS[summary.stopReason]} · {summary.turnsUsed} turn{summary.turnsUsed === 1 ? "" : "s"} · {summary.actionsExecuted} action
         {summary.actionsExecuted === 1 ? "" : "s"} executed
       </p>
+      {summary.actionsBlockedByScenario > 0 && (
+        <p className="form-error">
+          {summary.actionsBlockedByScenario} action{summary.actionsBlockedByScenario === 1 ? "" : "s"} blocked by the scenario allowlist
+        </p>
+      )}
+      {summary.safetyChecksRaised > 0 && (
+        <p>
+          {summary.safetyChecksRaised} provider safety check{summary.safetyChecksRaised === 1 ? "" : "s"} raised
+        </p>
+      )}
       <p className={summary.goalClaimed && !summary.endStateVerified ? "form-error" : undefined}>{describeVerification(summary)}</p>
       {summary.verificationNotes.length > 0 && (
         <ul>

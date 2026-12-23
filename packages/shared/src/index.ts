@@ -1,4 +1,7 @@
 export * from "./schemas/agentAction.js";
+export * from "./schemas/allowedActions.js";
+export * from "./schemas/judgeEvidence.js";
+export * from "./schemas/safetyPause.js";
 export * from "./schemas/authOutcome.js";
 export * from "./schemas/llmRouting.js";
 export * from "./schemas/finding.js";

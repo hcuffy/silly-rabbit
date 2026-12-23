@@ -1,10 +1,20 @@
 import type { ResolvedRunRequest } from "@silly-rabbit/format";
 import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
-import { describeSmokeCharter, RouteScopeSchema, RoutingPreferenceSchema, RunBudgetSchema, RunModeSchema, type Run } from "@silly-rabbit/shared";
+import {
+  AllowedActionsSchema,
+  describeAllowedActionsMisuse,
+  describeSmokeCharter,
+  RouteScopeSchema,
+  RoutingPreferenceSchema,
+  RunBudgetSchema,
+  RunModeSchema,
+  type Run,
+} from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import { RunCapacityError, startRun } from "./orchestrator.js";
+import { RunConfigError } from "./runConfig.js";
 import { describeRoutingProblem } from "./routingValidation.js";
 import {
   resolveActiveProfileForRequest,
@@ -24,9 +34,14 @@ const CreateRunBodySchema = z
     profileId: z.string().uuid().optional(),
     recordVideo: z.boolean().optional(),
     routing: RoutingPreferenceSchema.optional(),
+    allowedActions: AllowedActionsSchema.optional(),
   })
   .superRefine((body, context) => {
     const mode = body.mode ?? "charter";
+    const misuse = describeAllowedActionsMisuse(mode, body.allowedActions);
+    if (misuse) {
+      context.addIssue({ code: "custom", path: ["allowedActions"], message: misuse });
+    }
     if (mode !== "smoke" && body.charter === undefined) {
       context.addIssue({ code: "custom", path: ["charter"], message: `charter is required when mode is ${mode}` });
     }
@@ -77,6 +92,7 @@ async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string
       routes: request.routes,
       budget: request.budget,
       recordVideo: request.recordVideo,
+      allowedActions: request.allowedActions,
       targetBaseUrl,
       cycleId,
     },
@@ -101,7 +117,7 @@ function rejectRunRequest(reply: FastifyReply, error: unknown, startedRuns: Star
   if (error instanceof RunCapacityError) {
     return reply.status(429).send({ error: error.message, runs: startedRuns });
   }
-  if (error instanceof RunRequestRejectedError) {
+  if (error instanceof RunRequestRejectedError || error instanceof RunConfigError) {
     return reply.status(400).send({ error: error.message, runs: startedRuns });
   }
   throw error;

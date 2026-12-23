@@ -1,7 +1,15 @@
 import { describeAction, type ActionOutcome } from "@silly-rabbit/engine";
-import { SafetyViolation, type ActionDescriptor, type AgentAction, type AgentActionKind } from "@silly-rabbit/shared";
+import {
+  isActionKindAllowed,
+  SafetyViolation,
+  type ActionDescriptor,
+  type AgentAction,
+  type AgentActionKind,
+  type AllowedActions,
+} from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
-import { readFocusedGuardLabels, readLocatorGuardLabel, readPointGuardLabels } from "./guardLabels.js";
+import { readFocusedGuardTarget, readLocatorGuardTarget, readPointGuardTarget, type GuardTarget } from "./guardLabels.js";
+import { assertScenarioTargets, isTargetAllowlistActive } from "./scenarioGuard.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
 
 const PERMITTED_KEY_PATTERN = /^(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
@@ -14,16 +22,36 @@ export interface ActionContext {
   actionTimeoutMs: number;
   visionAvailable: boolean;
   allowedKinds: ReadonlySet<AgentActionKind>;
+  allowedActions?: AllowedActions;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
 
 async function guardLocator(context: ActionContext, descriptor: ActionDescriptor, locator: Locator): Promise<void> {
   await context.onBeforeAction?.(descriptor);
-  const label = await readLocatorGuardLabel(locator, "own");
-  if (label.length > 0 && label !== descriptor.accessibleName) {
-    await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
+  const target = await readLocatorGuardTarget(locator, "element");
+  for (const label of target.labels) {
+    if (label !== descriptor.accessibleName) {
+      await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
+    }
   }
+  assertScenarioTargets(context.allowedActions, [target]);
+}
+
+async function guardScenarioOnly(context: ActionContext, locator: Locator): Promise<void> {
+  if (isTargetAllowlistActive(context.allowedActions)) {
+    assertScenarioTargets(context.allowedActions, [await readLocatorGuardTarget(locator, "element")]);
+  }
+}
+
+async function guardKeyPress(context: ActionContext, key: string): Promise<void> {
+  const activatesControl = key === "Enter" || key === "Space";
+  if (!activatesControl && !isTargetAllowlistActive(context.allowedActions)) {
+    return;
+  }
+  const target = await readFocusedGuardTarget(context.page, activatesControl ? (key === "Enter" ? "focusedEnter" : "focusedSpace") : "focusedKey");
+  await guardLabels(context, target?.labels ?? []);
+  assertScenarioTargets(context.allowedActions, target ? [target, ...target.effectTargets] : undefined);
 }
 
 async function guardLabels(context: ActionContext, labels: readonly string[]): Promise<void> {
@@ -40,7 +68,9 @@ async function clickAtCoordinates(context: ActionContext, x: number, y: number):
   if (viewport && (x >= viewport.width || y >= viewport.height)) {
     throw new AgentActionError(`(${x}, ${y}) is outside the ${viewport.width}x${viewport.height} viewport`);
   }
-  await guardLabels(context, await readPointGuardLabels(context.page, x, y));
+  const target: GuardTarget | undefined = await readPointGuardTarget(context.page, x, y);
+  await guardLabels(context, target?.labels ?? [""]);
+  assertScenarioTargets(context.allowedActions, target ? [target] : undefined);
   await context.page.mouse.click(x, y);
 }
 
@@ -66,11 +96,13 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
     }
     case "fill": {
       const locator = await resolveTarget(page, action.target, actionTimeoutMs);
+      await guardScenarioOnly(context, locator);
       await locator.fill(action.text, { timeout: actionTimeoutMs });
       return;
     }
     case "select": {
       const locator = await resolveTarget(page, action.target, actionTimeoutMs);
+      await guardScenarioOnly(context, locator);
       await locator.selectOption({ label: action.option }, { timeout: actionTimeoutMs });
       return;
     }
@@ -78,9 +110,7 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
       if (!PERMITTED_KEY_PATTERN.test(action.key)) {
         throw new AgentActionError(`key "${action.key}" is not permitted; use a single key without modifiers`);
       }
-      if (action.key === "Enter" || action.key === "Space") {
-        await guardLabels(context, await readFocusedGuardLabels(page, action.key === "Enter" ? "focusedEnter" : "focusedSpace"));
-      }
+      await guardKeyPress(context, action.key);
       await page.keyboard.press(action.key);
       return;
     }
@@ -96,9 +126,9 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
   }
 }
 
-function describeFailure(error: unknown): { status: "failed" | "blocked"; detail: string } {
+function describeFailure(error: unknown): Pick<ActionOutcome, "status" | "detail" | "guard"> {
   if (error instanceof SafetyViolation) {
-    return { status: "blocked", detail: `blocked by safety policy: ${error.message}` };
+    return { status: "blocked", detail: `blocked by safety policy: ${error.message}`, guard: error.guard };
   }
   const message = error instanceof Error ? error.message : String(error);
   return { status: "failed", detail: message.split("\n")[0] ?? message };
@@ -113,13 +143,14 @@ export async function executeActionBatch(context: ActionContext, actions: readon
       outcomes.push({ index, kind: action.kind, description, status: "skipped" });
       continue;
     }
-    if (!context.allowedKinds.has(action.kind)) {
+    if (!context.allowedKinds.has(action.kind) || !isActionKindAllowed(context.allowedActions, action.kind)) {
       outcomes.push({
         index,
         kind: action.kind,
         description,
         status: "blocked",
         detail: `${action.kind} actions are not permitted for this scenario`,
+        guard: "SCENARIO_ALLOWLIST",
       });
       halted = true;
       continue;

@@ -66,7 +66,7 @@ export type AgentTarget = z.infer<typeof AgentTargetSchema>;
 export type AgentTurn = z.infer<typeof AgentTurnSchema>;
 export type AgentEndStateExpectation = z.infer<typeof AgentEndStateExpectationSchema>;
 
-export const AGENT_STOP_REASONS = ["goal_reported", "turn_cap", "budget_exhausted", "stuck", "no_actions"] as const;
+export const AGENT_STOP_REASONS = ["goal_reported", "turn_cap", "budget_exhausted", "stuck", "no_actions", "safety_check_aborted"] as const;
 export const AgentStopReasonSchema = z.enum(AGENT_STOP_REASONS);
 export type AgentStopReason = z.infer<typeof AgentStopReasonSchema>;
 
@@ -77,6 +77,8 @@ export const AgentRunSummarySchema = z.object({
   goalClaimed: z.boolean(),
   endStateVerified: z.boolean(),
   verificationNotes: z.array(z.string()),
+  actionsBlockedByScenario: z.number().int().min(0).default(0),
+  safetyChecksRaised: z.number().int().min(0).default(0),
 });
 
 export type AgentRunSummary = z.infer<typeof AgentRunSummarySchema>;

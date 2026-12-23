@@ -3,6 +3,7 @@ import { extractAuthOutcome, getTriggeredBy, launchChromium, type CharterNavConf
 import {
   DEFAULT_RUN_MODE,
   lowerBudgetCap,
+  type AllowedActions,
   type Run,
   type RouteScope,
   type RoutingPreference,
@@ -12,6 +13,10 @@ import {
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
+import { assertRunConfig } from "./runConfig.js";
+import { buildRunJudgeVideoSource } from "./runJudgeVideo.js";
+import { requestSafetyConfirmation } from "./safetyConfirmation.js";
+import { settleSafetyGate } from "./safetyGate.js";
 import { persistAppMap } from "./persistAppMap.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
@@ -58,6 +63,8 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps 
   installRoutes?: (context: BrowserContext) => Promise<void>;
   charterNav?: CharterNavConfig;
   videoDirectory?: string;
+  judgeVideoMaxBytes?: number;
+  safetyConfirmTimeoutMs?: number;
 }
 
 export interface StartRunInput {
@@ -67,6 +74,7 @@ export interface StartRunInput {
   budget?: RunBudget;
   recordVideo?: boolean;
   routing?: RoutingPreference;
+  allowedActions?: AllowedActions;
   targetBaseUrl: string;
   cycleId?: string;
 }
@@ -96,6 +104,7 @@ export async function cancelRun(id: string, deps: OrchestratorDeps): Promise<boo
   const entry = runCancellationRegistry.get(id);
   if (entry) {
     entry.cancelRequested = true;
+    settleSafetyGate(id, "cancelled");
     if (entry.browser) {
       await entry.browser.close();
     }
@@ -107,6 +116,7 @@ export async function cancelRun(id: string, deps: OrchestratorDeps): Promise<boo
 }
 
 export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Promise<Run> {
+  assertRunConfig(input.mode ?? DEFAULT_RUN_MODE, input.allowedActions);
   const releaseSlot = reserveRunSlot(deps.maxConcurrentRuns);
   try {
     const cycleFields = await resolveRunCycleFields(input.cycleId, deps.cycleRepo);
@@ -122,6 +132,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
       costUsd: 0,
       triggeredBy: getTriggeredBy(),
       ...(input.routing ? { routing: input.routing } : {}),
+      ...(input.allowedActions ? { allowedActions: input.allowedActions } : {}),
       ...cycleFields,
     };
     await deps.runRepo.create(run);
@@ -186,7 +197,15 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
         throw new NoProviderConfiguredError("agent navigation");
       }
       const maxTurns = Math.min(deps.maxAgentTurns ?? DEFAULT_MAX_AGENT_TURNS, lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps) ?? Infinity);
-      agent = buildAgentRun({ charter: run.charter, routed, caps, maxTurns, actionTimeoutMs: deps.agentActionTimeoutMs });
+      agent = buildAgentRun({
+        charter: run.charter,
+        routed,
+        caps,
+        maxTurns,
+        actionTimeoutMs: deps.agentActionTimeoutMs,
+        allowedActions: run.allowedActions,
+        onSafetyCheck: (event) => requestSafetyConfirmation(run, event, deps),
+      });
     }
 
     const loginState = await resolveLoginState(deps);
@@ -208,6 +227,9 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
     } finally {
       await browser.close();
     }
+    if (registryEntry.cancelRequested) {
+      return;
+    }
 
     const screens: ScreenInfo[] = observations.map((observation) => ({
       observation,
@@ -227,7 +249,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       observations,
       existingBaselines,
       existingFindings,
-      judge: buildJudgeOptions(deps, routed),
+      judge: buildJudgeOptions(deps, routed, buildRunJudgeVideoSource(run, deps)),
       ...remainingCaps(caps, agent),
     });
 
@@ -248,6 +270,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       stepsUsed: observations.length,
       llmCallsUsed: output.llmCallsUsed + (agent?.budget.llmCallsUsed ?? 0),
       costUsd: output.costUsd + (agent?.budget.costUsd ?? 0),
+      judgeEvidence: output.judgeEvidence,
       ...collectRunLlmRecord(routed, agent),
     });
   } catch (error) {

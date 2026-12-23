@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Baseline, Finding } from "@silly-rabbit/shared";
+import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { computeDedupKey } from "./dedup.js";
 import { deriveFingerprint } from "./fingerprint.js";
-import { runJudge, type JudgeRunOptions, type JudgeVerdict } from "./judge.js";
+import { runJudge, type JudgeOutcome, type JudgeRunOptions } from "./judge.js";
+import { memoizeJudgeVideoSource, mergeJudgeEvidence } from "./judgeMedia.js";
 import { runOracle } from "./oracle.js";
 import { deriveScreenId } from "./screenId.js";
 import type { EngineLoopInput, EngineLoopOutput, FindingDraft } from "./types.js";
@@ -14,12 +15,11 @@ interface BuildFindingContext {
   baselineAriaSnapshotMasked: string;
   judge: JudgeRunOptions;
   budget: BudgetTracker;
+  endStateScreenshotBase64?: string;
+  evidenceCollector: JudgeEvidence[];
 }
 
-async function judgeDivergence(
-  draft: FindingDraft,
-  context: BuildFindingContext,
-): Promise<JudgeVerdict & { llmCallsUsed: number; costUsd: number; infraError?: string; escalatedToOpus: boolean }> {
+async function judgeDivergence(draft: FindingDraft, context: BuildFindingContext): Promise<JudgeOutcome> {
   if (context.budget.exhausted()) {
     return {
       verdict: "NEEDS_HUMAN",
@@ -32,15 +32,20 @@ async function judgeDivergence(
     };
   }
 
-  return runJudge(
+  const outcome = await runJudge(
     {
       charter: context.charter,
       screenId: draft.screenId,
       baselineAriaSnapshotMasked: context.baselineAriaSnapshotMasked,
       currentAriaSnapshotMasked: draft.evidence.ariaSnapshot ?? "",
+      endStateScreenshotBase64: context.endStateScreenshotBase64,
     },
     context.judge,
   );
+  if (outcome.evidence) {
+    context.evidenceCollector.push(outcome.evidence);
+  }
+  return outcome;
 }
 
 interface BuildFindingInput {
@@ -83,11 +88,13 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const budgetedJudge: JudgeRunOptions = {
     ...input.judge,
     clientFactory: createBudgetedClientFactory(input.judge.clientFactory, budget, input.judge.modelPricing),
+    video: memoizeJudgeVideoSource(input.judge.video),
   };
 
   const isSmokeRun = input.mode === "smoke";
   const newBaselines: Baseline[] = [];
   const findings: Finding[] = [];
+  const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
 
   for (const observation of input.observations) {
@@ -116,6 +123,8 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       baselineAriaSnapshotMasked: existingBaseline?.ariaSnapshotMasked ?? "",
       judge: budgetedJudge,
       budget,
+      endStateScreenshotBase64: observation.screenshotBuffer?.toString("base64"),
+      evidenceCollector: judgeEvidences,
     };
 
     const thisScreenDedupKeys = dedupKeysByScreen.get(screenId) ?? new Set<string>();
@@ -144,5 +153,11 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     }
   }
 
-  return { baselines: newBaselines, findings, llmCallsUsed: budget.llmCallsUsed, costUsd: budget.costUsd };
+  return {
+    baselines: newBaselines,
+    findings,
+    llmCallsUsed: budget.llmCallsUsed,
+    costUsd: budget.costUsd,
+    judgeEvidence: mergeJudgeEvidence(judgeEvidences),
+  };
 }

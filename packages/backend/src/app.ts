@@ -14,6 +14,7 @@ import { registerNavMapRoutes } from "./navMapRoutes.js";
 import { registerProviderRoutes } from "./providerRoutes.js";
 import { registerRunRoutes } from "./runRoutes.js";
 import { registerRunVideoRoutes } from "./runVideoRoutes.js";
+import { registerSafetyConfirmRoutes } from "./safetyConfirmRoutes.js";
 import { RunCapacityError, type OrchestratorDeps } from "./orchestrator.js";
 import type { ActiveCycleRepo } from "./repos/activeCycleRepo.js";
 import type { ActiveTargetProfileRepo } from "./repos/activeTargetProfileRepo.js";
@@ -192,6 +193,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   registerRunRoutes(app, deps);
+  registerSafetyConfirmRoutes(app, deps);
   registerProviderRoutes(app, deps);
   const { videoDirectory } = deps;
   if (videoDirectory) {

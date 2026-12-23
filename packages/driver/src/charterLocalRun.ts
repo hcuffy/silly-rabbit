@@ -1,5 +1,12 @@
-import { deriveScreenId, runEngineLoop, type AnthropicLike, type JudgeRunOptions } from "@silly-rabbit/engine";
-import type { AuthOutcome, Finding, RouteScope, RunMode } from "@silly-rabbit/shared";
+import { deriveScreenId, runEngineLoop, type AnthropicLike, type JudgeRunOptions, type JudgeVideoSource } from "@silly-rabbit/engine";
+import {
+  DEFAULT_JUDGE_VIDEO_MAX_BYTES,
+  type AuthOutcome,
+  type Finding,
+  type JudgeEvidence,
+  type RouteScope,
+  type RunMode,
+} from "@silly-rabbit/shared";
 import {
   assertAllowedUrl,
   assertNotDestructive,
@@ -10,6 +17,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { loadJudgeVideoAttachment } from "./confinedVideo.js";
 import { explore } from "./explore.js";
 import { launchChromium } from "./launchChromium.js";
 import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
@@ -46,6 +54,7 @@ export interface CharterLocalRunOptions {
   maxUsdPerRun?: number;
   maxSteps?: number;
   recordVideo?: boolean;
+  judgeVideoMaxBytes?: number;
 }
 
 export interface CharterLocalRunResult {
@@ -58,6 +67,7 @@ export interface CharterLocalRunResult {
   stepsUsed: number;
   authOutcome?: AuthOutcome;
   videoPath?: string;
+  judgeEvidence?: JudgeEvidence;
 }
 
 function buildSeed(): MockSeed {
@@ -140,6 +150,15 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       onBeforeAction: applyNavigationGuards ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS) : undefined,
     });
 
+    const judgeVideo: JudgeVideoSource = videoPath
+      ? () =>
+          loadJudgeVideoAttachment({
+            directory: join(outputDirectory, "videos"),
+            candidatePath: videoPath ?? destinationPath,
+            maxBytes: options.judgeVideoMaxBytes ?? DEFAULT_JUDGE_VIDEO_MAX_BYTES,
+          })
+      : { kind: "unavailable", reason: "no_video" };
+
     const output = await runEngineLoop({
       runId,
       charter,
@@ -147,7 +166,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       observations,
       existingBaselines: store.baselines,
       existingFindings: store.findings,
-      judge: { ...options.judgeOptions, clientFactory: judgeClientFactory },
+      judge: { ...options.judgeOptions, clientFactory: judgeClientFactory, video: judgeVideo },
       maxLlmCalls,
       maxUsdPerRun,
     });
@@ -179,6 +198,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       stepsUsed: observations.length,
       authOutcome,
       videoPath,
+      judgeEvidence: output.judgeEvidence,
     };
   } finally {
     await browser.close();

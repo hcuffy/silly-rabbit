@@ -4,12 +4,13 @@ import {
   type AnthropicLike,
   type BudgetCaps,
   type JudgeRunOptions,
+  type JudgeVideoSource,
   type LlmRuntime,
   type RoutedLlm,
 } from "@silly-rabbit/engine";
 import type { AgentExploration } from "@silly-rabbit/driver";
-import { runAgentLoop } from "@silly-rabbit/explorer";
-import type { AgentRunSummary, LlmUsageSummary, RoutingPreference } from "@silly-rabbit/shared";
+import { runAgentLoop, type SafetyCheckGate } from "@silly-rabbit/explorer";
+import type { AgentRunSummary, AllowedActions, LlmUsageSummary, RoutingPreference } from "@silly-rabbit/shared";
 
 export const DEFAULT_MAX_AGENT_TURNS = 15;
 
@@ -30,11 +31,12 @@ export async function resolveRoutedLlm(deps: RunLlmDeps, preference: RoutingPref
   return deps.llmRuntime ? deps.llmRuntime.createRouted(preference) : undefined;
 }
 
-export function buildJudgeOptions(deps: RunLlmDeps, routed: RoutedLlm | undefined): JudgeRunOptions {
+export function buildJudgeOptions(deps: RunLlmDeps, routed: RoutedLlm | undefined, video?: JudgeVideoSource): JudgeRunOptions {
   if (!routed) {
-    return { clientFactory: deps.judgeClientFactory };
+    return { clientFactory: deps.judgeClientFactory, video };
   }
   return {
+    video,
     clientFactory: routed.clientFactory,
     sonnetModel: routed.judgeModels.standard,
     opusModel: routed.judgeModels.escalation,
@@ -48,10 +50,12 @@ export interface AgentRunInput {
   caps: BudgetCaps;
   maxTurns: number;
   actionTimeoutMs?: number;
+  allowedActions?: AllowedActions;
+  onSafetyCheck?: SafetyCheckGate;
 }
 
 export function buildAgentRun(input: AgentRunInput): AgentRunHandle {
-  const { charter, routed, caps, maxTurns, actionTimeoutMs } = input;
+  const { charter, routed, caps, maxTurns, actionTimeoutMs, allowedActions, onSafetyCheck } = input;
   const budget = BudgetTracker.fromCaps(caps);
   const clientFactory = createBudgetedClientFactory(routed.clientFactory, budget, routed.pricing);
   let summary: AgentRunSummary | undefined;
@@ -60,8 +64,16 @@ export function buildAgentRun(input: AgentRunInput): AgentRunHandle {
     summary: () => summary,
     exploration: {
       actionTimeoutMs,
+      allowedActions,
       drive: async (session) => {
-        summary = await runAgentLoop(session, { charter, maxTurns, clientFactory, selectModel: (request) => routed.router.select(request) });
+        summary = await runAgentLoop(session, {
+          charter,
+          maxTurns,
+          clientFactory,
+          selectModel: (request) => routed.router.select(request),
+          allowedActions,
+          onSafetyCheck,
+        });
       },
     },
   };

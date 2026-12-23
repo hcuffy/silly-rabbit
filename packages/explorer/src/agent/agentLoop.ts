@@ -5,10 +5,12 @@ import {
   type AgentPageSession,
   type AnthropicVisionLike,
   type RoutingRequest,
+  type SafetyCheckAcknowledgement,
 } from "@silly-rabbit/engine";
-import type { AgentRunSummary, AgentStopReason, AgentTurn, ProviderSelection } from "@silly-rabbit/shared";
+import type { AgentRunSummary, AgentStopReason, AgentTurn, AllowedActions, ProviderSelection } from "@silly-rabbit/shared";
 import { buildAgentPrompt, summarizeBatch, type TurnRecord } from "./agentPrompt.js";
 import { AGENT_TURN_TOOL_NAME, buildAgentTurnTool, parseAgentTurn } from "./agentTurnTool.js";
+import { runWithSafetyGate, type SafetyCheckGate } from "./safetyCheckGate.js";
 
 export const STUCK_ABORT_THRESHOLD = 6;
 export const MAX_CONSECUTIVE_NO_ACTION_TURNS = 2;
@@ -20,9 +22,13 @@ export interface AgentLoopOptions {
   maxTurns: number;
   clientFactory: () => AnthropicVisionLike;
   selectModel: (request: RoutingRequest) => ProviderSelection | undefined;
+  onSafetyCheck?: SafetyCheckGate;
+  allowedActions?: AllowedActions;
 }
 
 interface LoopState {
+  actionsBlockedByScenario: number;
+  safetyChecksRaised: number;
   turnsUsed: number;
   actionsExecuted: number;
   consecutiveFailures: number;
@@ -75,10 +81,15 @@ async function chooseTurnContext(loop: LoopContext, state: LoopState, observatio
   return { selection, observation };
 }
 
-async function requestTurn(loop: LoopContext, state: LoopState, initialObservation: AgentObservation): Promise<AgentTurn | undefined> {
+async function requestTurn(
+  loop: LoopContext,
+  state: LoopState,
+  context: TurnContext & { acknowledged: readonly SafetyCheckAcknowledgement[] },
+): Promise<AgentTurn | undefined> {
   const { options } = loop;
-  const { selection, observation } = await chooseTurnContext(loop, state, initialObservation);
+  const { selection, observation, acknowledged } = context;
   const response = await options.clientFactory().messages.create({
+    ...(acknowledged.length > 0 ? { acknowledgedSafetyChecks: acknowledged } : {}),
     model: selection.model,
     max_tokens: TURN_MAX_TOKENS,
     tools: [buildAgentTurnTool()],
@@ -92,6 +103,7 @@ async function requestTurn(loop: LoopContext, state: LoopState, initialObservati
           maxTurns: options.maxTurns,
           history: state.history,
           observation,
+          allowedActions: options.allowedActions,
         }),
       },
     ],
@@ -104,6 +116,7 @@ async function runBatchTurn(session: AgentPageSession, turn: AgentTurn, state: L
   await session.recordObservation();
   state.recordedObservations += 1;
   state.actionsExecuted += batch.outcomes.filter((outcome) => outcome.status === "ok").length;
+  state.actionsBlockedByScenario += batch.outcomes.filter((outcome) => outcome.status === "blocked" && outcome.guard === "SCENARIO_ALLOWLIST").length;
   state.history.push(summarizeBatch(state.turnsUsed, batch));
   const hadProblem = batch.outcomes.some((outcome) => outcome.status === "failed" || outcome.status === "blocked");
   const madeNoProgress = !batch.transition.urlChanged && !batch.transition.ariaChanged;
@@ -124,7 +137,19 @@ async function playTurn(session: AgentPageSession, options: AgentLoopOptions, st
   state.wantsVision = false;
   let turn: AgentTurn | undefined;
   try {
-    turn = await requestTurn({ session, options }, state, observation);
+    const loop = { session, options };
+    const turnContext = await chooseTurnContext(loop, state, observation);
+    const counters = { raised: 0 };
+    const gated = await runWithSafetyGate(
+      (acknowledged) => requestTurn(loop, state, { ...turnContext, acknowledged }),
+      options.onSafetyCheck,
+      counters,
+    );
+    state.safetyChecksRaised += counters.raised;
+    if (gated.kind === "aborted") {
+      return { kind: "stop", stopReason: "safety_check_aborted", summary: { endStateVerified: false, verificationNotes: [gated.note] } };
+    }
+    turn = gated.value;
     state.consecutiveInfraFailures = 0;
   } catch (error) {
     if (error instanceof BudgetExhaustedError) {
@@ -168,6 +193,8 @@ function buildSummary(state: LoopState, outcome: Extract<TurnOutcome, { kind: "s
     goalClaimed,
     endStateVerified: outcome.summary?.endStateVerified ?? false,
     verificationNotes: outcome.summary?.verificationNotes ?? [`the agent stopped (${outcome.stopReason}) without reporting the goal`],
+    actionsBlockedByScenario: state.actionsBlockedByScenario,
+    safetyChecksRaised: state.safetyChecksRaised,
   };
 }
 
@@ -178,6 +205,8 @@ export async function runAgentLoop(session: AgentPageSession, options: AgentLoop
     consecutiveFailures: 0,
     consecutiveNoActionTurns: 0,
     consecutiveInfraFailures: 0,
+    actionsBlockedByScenario: 0,
+    safetyChecksRaised: 0,
     wantsVision: false,
     recordedObservations: 0,
     history: [],

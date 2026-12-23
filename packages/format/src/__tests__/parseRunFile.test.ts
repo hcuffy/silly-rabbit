@@ -163,6 +163,51 @@ describe("recordVideo", () => {
   });
 });
 
+describe("allowedActions", () => {
+  const AGENT_HEAD = [...VALID_HEAD, "mode: agent", "target: https://staging.example.com", "charters: [reach the settings page]"];
+
+  it("is parsed for an agent run file and carried through resolution to every request", () => {
+    const run = expectOk(
+      parseRabbitRun({
+        file: "agent.rabbit.yaml",
+        source: lines(
+          ...AGENT_HEAD,
+          "allowedActions:",
+          "  kinds: [click, fill]",
+          "  targets:",
+          '    - { role: button, name: "Save*" }',
+          "    - { name: Search }",
+        ),
+      }),
+    );
+
+    const allowed = { kinds: ["click", "fill"], targets: [{ role: "button", name: "Save*" }, { name: "Search" }] };
+    expect(run.allowedActions).toEqual(allowed);
+    expect(resolveRunFile(run).map((request) => request.allowedActions)).toEqual([allowed]);
+  });
+
+  it("is optional and resolves to undefined", () => {
+    const run = expectOk(parseRabbitRun({ file: "agent.rabbit.yaml", source: lines(...AGENT_HEAD) }));
+    expect(resolveRunFile(run)[0]?.allowedActions).toBeUndefined();
+  });
+
+  it.each(["smoke", "charter"])("is rejected for mode %s instead of being silently ignored, pointing at allowedActions", (mode) => {
+    const extra = mode === "charter" ? ["charters: [x]"] : [];
+    const [error] = errorsFor(...VALID_HEAD, `mode: ${mode}`, ...extra, "allowedActions:", "  kinds: [click]");
+    expect(error?.message).toMatch(/allowedActions only applies to mode agent/);
+  });
+
+  it.each([
+    ["an empty object", ["allowedActions: {}"]],
+    ["an unknown action kind", ["allowedActions:", "  kinds: [teleport]"]],
+    ["an empty target", ["allowedActions:", "  targets:", "    - {}"]],
+    ["an unknown key", ["allowedActions:", "  kinds: [click]", "  extra: true"]],
+    ["an empty kinds list", ["allowedActions:", "  kinds: []"]],
+  ])("rejects %s", (_label, allowedActionsLines) => {
+    expect(errorsFor(...AGENT_HEAD, ...allowedActionsLines)).not.toHaveLength(0);
+  });
+});
+
 describe("peekRabbitFileType", () => {
   it("reads the fileType of valid YAML and returns undefined for anything unreadable", () => {
     expect(peekRabbitFileType(SMOKE_FILE)).toBe("silly-rabbit/run/v1");

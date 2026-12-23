@@ -1,4 +1,4 @@
-import { describeSmokeCharter, type RouteScope, type RunBudget, type RunMode } from "@silly-rabbit/shared";
+import { describeSmokeCharter, type AllowedActions, type RouteScope, type RunBudget, type RunMode } from "@silly-rabbit/shared";
 import type { RabbitRun } from "./runFileSchema.js";
 
 export interface ResolvedRunRequest {
@@ -9,6 +9,7 @@ export interface ResolvedRunRequest {
   routes: RouteScope;
   budget: RunBudget;
   recordVideo?: boolean;
+  allowedActions?: AllowedActions;
 }
 
 export function resolveRunFile(run: RabbitRun): ResolvedRunRequest[] {
@@ -19,6 +20,7 @@ export function resolveRunFile(run: RabbitRun): ResolvedRunRequest[] {
     routes: { include: run.routes?.include ?? [], exclude: run.routes?.exclude ?? [] },
     budget: { ...run.budget },
     recordVideo: run.recordVideo,
+    allowedActions: run.allowedActions,
   };
   const charters = run.mode === "smoke" ? [describeSmokeCharter(run.name)] : (run.charters ?? []);
   return charters.map((charter) => ({ ...shared, charter }));

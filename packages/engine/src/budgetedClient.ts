@@ -1,11 +1,11 @@
 import type { BudgetTracker } from "./budget.js";
-import { computeCostUsd, resolveModelPricing, type AnthropicVisionLike, type ModelPricingTable } from "./judge.js";
+import { computeCostUsd, resolveModelPricing, type AnthropicMediaLike, type ModelPricingTable } from "./judge.js";
 
 export function createBudgetedClientFactory(
-  clientFactory: () => AnthropicVisionLike,
+  clientFactory: () => AnthropicMediaLike,
   budget: BudgetTracker,
   modelPricing?: ModelPricingTable,
-): () => AnthropicVisionLike {
+): () => AnthropicMediaLike {
   return () => {
     const client = clientFactory();
     return {

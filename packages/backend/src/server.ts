@@ -2,6 +2,7 @@ import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import { createDefaultLlmRuntime, resolveStorageStateDirectory, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
+import { parseJudgeVideoMaxBytes } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { buildApp } from "./app.js";
 import { closeAllLoginCaptures } from "./loginCaptureRegistry.js";
@@ -31,6 +32,7 @@ import {
   parseProductionUrlPatterns,
   warnIfAllowedDomainsEmpty,
 } from "./safety.js";
+import { parseSafetyConfirmTimeoutMs } from "./safetyConfirmation.js";
 import { resolveSessionSecret } from "./sessionSecret.js";
 
 const SHUTDOWN_RUN_DRAIN_TIMEOUT_MS = 10_000;
@@ -102,6 +104,8 @@ async function main(): Promise<void> {
   const maxSteps = Number(process.env.MAX_STEPS ?? 200);
   const maxAgentTurns = Number(process.env.MAX_AGENT_TURNS ?? 15);
   const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
+  const judgeVideoMaxBytes = parseJudgeVideoMaxBytes(process.env.JUDGE_VIDEO_MAX_BYTES);
+  const safetyConfirmTimeoutMs = parseSafetyConfirmTimeoutMs(process.env.SAFETY_CONFIRM_TIMEOUT_MS);
   const loginCreds = parseLoginCreds(process.env);
   const storageState = process.env.STORAGE_STATE_PATH || undefined;
   const storageStateDirectory = resolveStorageStateDirectory(process.env);
@@ -171,6 +175,8 @@ async function main(): Promise<void> {
     screenshotDirectory,
     screenshotStorageCapBytes,
     videoDirectory,
+    judgeVideoMaxBytes,
+    safetyConfirmTimeoutMs,
     judgeClientFactory,
     llmRuntime,
     maxAgentTurns,

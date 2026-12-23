@@ -80,16 +80,16 @@ export function blendedCostPerMTok(entry: CatalogEntry): number {
   return (entry.inputPerMTok * 3 + entry.outputPerMTok) / 4;
 }
 
-export function findCatalogEntry(model: string): CatalogEntry | undefined {
-  return MODEL_CATALOG.find((entry) => entry.model === model);
+export function findCatalogEntry(model: string, catalog: readonly CatalogEntry[] = MODEL_CATALOG): CatalogEntry | undefined {
+  return catalog.find((entry) => entry.model === model);
 }
 
-export function catalogPricingTable(): ModelPricingTable {
-  return Object.fromEntries(MODEL_CATALOG.map((entry) => [entry.model, { inputPerMTok: entry.inputPerMTok, outputPerMTok: entry.outputPerMTok }]));
+export function catalogPricingTable(catalog: readonly CatalogEntry[] = MODEL_CATALOG): ModelPricingTable {
+  return Object.fromEntries(catalog.map((entry) => [entry.model, { inputPerMTok: entry.inputPerMTok, outputPerMTok: entry.outputPerMTok }]));
 }
 
-export function catalogEntriesForProvider(providerId: ProviderId): CatalogEntry[] {
-  return MODEL_CATALOG.filter((entry) => entry.providerId === providerId).toSorted((left, right) => tierRank(left.tier) - tierRank(right.tier));
+export function catalogEntriesForProvider(providerId: ProviderId, catalog: readonly CatalogEntry[] = MODEL_CATALOG): CatalogEntry[] {
+  return catalog.filter((entry) => entry.providerId === providerId).toSorted((left, right) => tierRank(left.tier) - tierRank(right.tier));
 }
 
 export const ALL_MODEL_TIERS: readonly ModelTier[] = MODEL_TIERS;

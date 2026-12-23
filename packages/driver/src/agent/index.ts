@@ -3,7 +3,7 @@ export type { ActionContext } from "./actionExecutor.js";
 export { observePage } from "./ariaObservation.js";
 export type { ObserveOptions } from "./ariaObservation.js";
 export { createAgentSession, DEFAULT_ACTION_TIMEOUT_MS } from "./agentSession.js";
-export type { AgentSessionOptions, DriverAgentSession } from "./agentSession.js";
+export type { AgentSessionOptions, DriverAgentSession, ObservationContext } from "./agentSession.js";
 export { AgentActionError, resolveTarget, SUPPORTED_TARGET_ROLES } from "./semanticLocator.js";
 export { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
 export type { CapturedSignals, EndStateEvidence, PageState } from "./stateVerification.js";

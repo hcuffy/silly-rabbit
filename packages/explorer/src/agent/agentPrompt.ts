@@ -1,3 +1,4 @@
+import { describeAllowedActions, type AllowedActions } from "@silly-rabbit/shared";
 import { describeTransition, type ActionOutcome, type AgentObservation, type AnthropicContentBlock, type BatchResult } from "@silly-rabbit/engine";
 
 export const HISTORY_TURNS_IN_PROMPT = 6;
@@ -23,6 +24,7 @@ export interface AgentPromptInput {
   maxTurns: number;
   history: readonly TurnRecord[];
   observation: AgentObservation;
+  allowedActions?: AllowedActions;
 }
 
 export function buildAgentPrompt(input: AgentPromptInput): AnthropicContentBlock[] {
@@ -41,6 +43,7 @@ export function buildAgentPrompt(input: AgentPromptInput): AnthropicContentBlock
     "- Set goalReached only when the snapshot already shows the goal is satisfied, " +
       "and declare expectedEndState (urlContains and/or textVisible) so a script can verify the claim.",
     "- Set needsVision if the snapshot is not enough to decide; " + "click_at coordinates are only valid on a turn that includes a screenshot.",
+    ...describeAllowedActions(input.allowedActions).map((line) => `- ${line}`),
     `Turn ${turn} of ${maxTurns}.`,
     recent.length > 0 ? `Recent turns:\n${recent.join("\n")}` : "Recent turns: none yet.",
     `Current page: ${observation.url}${observation.title ? ` (title: ${observation.title})` : ""}`,

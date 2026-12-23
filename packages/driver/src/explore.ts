@@ -3,6 +3,7 @@ import { DEFAULT_RUN_MODE, type AuthOutcome, type RouteScope, type RunMode } fro
 import type { Browser, BrowserContext } from "playwright";
 import { assessPageAuthentication, loginWithCredentials, navigateForAuthentication, type StoredLoginApplied } from "./authentication.js";
 import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
+import type { ObservationContext } from "./agent/agentSession.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
@@ -36,7 +37,7 @@ export interface ExploreOptions {
   charterNav?: CharterNavConfig;
   recordVideo?: VideoRecordingRequest;
   agent?: AgentExploration;
-  onObservation?: (observation: CapturedObservation, index: number) => Promise<void> | void;
+  onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
 function buildNavigationCheck(
@@ -170,7 +171,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       }
       const observation = await captureObservation(page, handle);
       observations.push(observation);
-      await options.onObservation?.(observation, observations.length - 1);
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [] });
     }
 
     if (observations.length === 0 && steps.length > 0) {

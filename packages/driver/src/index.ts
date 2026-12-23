@@ -33,6 +33,8 @@ export type { CharterPlan, CharterStep } from "./types.js";
 export { closeContextAndFinalizeVideo, startVideoRecording, VIDEO_SIZE } from "./videoRecording.js";
 export type { VideoRecording, VideoRecordingRequest } from "./videoRecording.js";
 export * from "./agent/index.js";
+export { loadJudgeVideoAttachment, resolveConfinedVideoFile } from "./confinedVideo.js";
+export type { ConfinedVideoFile, JudgeVideoLoadRequest } from "./confinedVideo.js";
 export { createDefaultLlmRuntime } from "./llmRuntime.js";
 export { explore } from "./explore.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { z } from "zod";
-import type { AnthropicVisionLike, AnthropicMessageResponse } from "../judge.js";
+import type { AnthropicMediaLike, AnthropicMessageResponse } from "../judge.js";
 import { DEFAULT_REQUEST_TIMEOUT_MS } from "./openAiCompatibleClient.js";
 import { parseJsonSafely } from "./parseJsonSafely.js";
 import { ProviderRequestError } from "./providerErrors.js";
@@ -20,6 +20,11 @@ export const CLAUDE_CLI_ENVIRONMENT_ALLOWLIST: readonly string[] = [
   "CLAUDE_CONFIG_DIR",
   "TERM",
   "SHELL",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
 ];
 
 export interface ClaudeCliInvocation {
@@ -87,12 +92,15 @@ export function resolveCliModelAlias(model: string): string {
   return alias;
 }
 
-type CreateParameters = Parameters<AnthropicVisionLike["messages"]["create"]>[0];
+type CreateParameters = Parameters<AnthropicMediaLike["messages"]["create"]>[0];
 
 function flattenPrompt(parameters: CreateParameters): string {
   const parts = parameters.messages.map((message) => {
     if (typeof message.content === "string") {
       return message.content;
+    }
+    if (message.content.some((block) => block.type === "video")) {
+      throw new ProviderRequestError("claude-cli", "video input is not supported");
     }
     if (message.content.some((block) => block.type === "image")) {
       throw new ProviderRequestError("claude-cli", "image input is not supported");
@@ -131,7 +139,7 @@ function toResponse(result: z.infer<typeof CliResultSchema>, toolName: string | 
   return { content, usage: { input_tokens: inputTokens, output_tokens: usage.output_tokens ?? 0 } };
 }
 
-export function createClaudeCliClient(options: ClaudeCliClientOptions = {}): AnthropicVisionLike {
+export function createClaudeCliClient(options: ClaudeCliClientOptions = {}): AnthropicMediaLike {
   const executable = options.executable ?? "claude";
   const run = options.runner ?? runClaudeCliProcess;
 

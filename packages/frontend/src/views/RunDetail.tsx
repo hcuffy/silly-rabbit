@@ -1,13 +1,16 @@
 import { computeFindingStats, computeJudgeAccuracy, isExplorerRun } from "@silly-rabbit/shared";
 import { useEffect, useState } from "react";
 import { AgentSummaryPanel } from "../components/AgentSummaryPanel.js";
+import { AllowedActionsPanel } from "../components/AllowedActionsPanel.js";
 import { FindingCard } from "../components/FindingCard.js";
+import { JudgeEvidencePanel } from "../components/JudgeEvidencePanel.js";
 import { LlmUsagePanel } from "../components/LlmUsagePanel.js";
 import { RunBadges } from "../components/RunBadges.js";
 import { RunId } from "../components/RunId.js";
 import { RunLifecycleControls } from "../components/RunLifecycleControls.js";
 import { RunStepTimeline } from "../components/RunStepTimeline.js";
 import { RunVideoPlayer } from "../components/RunVideoPlayer.js";
+import { SafetyCheckBanner } from "../components/SafetyCheckBanner.js";
 import { StatusBadge } from "../components/StatusBadge.js";
 import { TestRunSection } from "../components/TestRunSection.js";
 import type { FeedbackVerdict } from "../lib/apiClient.js";
@@ -73,6 +76,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
       </p>
       <RunBadges mode={run.mode} authOutcome={run.authOutcome} />
       <RunLifecycleControls run={run} onDeleted={() => onDeleted?.()} />
+      <SafetyCheckBanner run={run} />
       <p>Target: {run.targetBaseUrl}</p>
       {targetStats && (
         <p className="finding-stats">
@@ -96,7 +100,9 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
         </p>
       )}
 
+      {run.allowedActions && <AllowedActionsPanel allowedActions={run.allowedActions} />}
       {run.agent && <AgentSummaryPanel summary={run.agent} />}
+      {run.judgeEvidence && <JudgeEvidencePanel evidence={run.judgeEvidence} />}
       {run.llmUsage && <LlmUsagePanel usage={run.llmUsage} />}
 
       {run.hasVideo && <RunVideoPlayer runId={run.id} />}

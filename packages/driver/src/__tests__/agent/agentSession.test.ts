@@ -1,4 +1,5 @@
 import type { CapturedObservation } from "@silly-rabbit/engine";
+import type { AllowedActions } from "@silly-rabbit/shared";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAgentSession, type DriverAgentSession } from "../../agent/agentSession.js";
@@ -120,5 +121,67 @@ describe("agent session (real chromium): script-verified end states", () => {
     ]);
     expect(result.outcomes[0]?.status).toBe("failed");
     expect(result.outcomes[0]?.detail).toMatch(/screenshot/);
+  });
+});
+
+describe("agent session (real chromium): scenario allowlist reporting", () => {
+  let browser: Browser;
+  let page: Page;
+  let recorded: Array<{ index: number; blocked: Array<{ kind: string; description: string; reason: string }> }>;
+
+  beforeAll(async () => {
+    browser = await chromium.launch();
+  });
+
+  afterAll(async () => {
+    await browser.close();
+  });
+
+  async function sessionWith(allowedActions: AllowedActions): Promise<DriverAgentSession> {
+    const context = await browser.newContext();
+    await installAgentFixture(context);
+    page = await context.newPage();
+    recorded = [];
+    const session = createAgentSession({
+      page,
+      capture: attachCapture(page),
+      baseUrl: FIXTURE_BASE_URL,
+      actionTimeoutMs: 2000,
+      allowedActions,
+      onObservation: (_observation, index, observationContext) => {
+        recorded.push({ index, blocked: observationContext.blockedActions });
+      },
+    });
+    await page.goto(`${FIXTURE_BASE_URL}/dashboard`);
+    return session;
+  }
+
+  it("attaches blocked actions to the next recorded observation and clears them afterwards", async () => {
+    const session = await sessionWith({ targets: [{ role: "button", name: "Load data" }] });
+    const batch = await session.executeBatch([{ kind: "click", target: { by: "role", role: "button", value: "Run widget" } }]);
+
+    expect(batch.outcomes[0]).toMatchObject({ status: "blocked", guard: "SCENARIO_ALLOWLIST" });
+    await session.recordObservation();
+    await session.recordObservation();
+
+    expect(recorded[0]?.blocked).toHaveLength(1);
+    expect(recorded[0]?.blocked[0]?.kind).toBe("click");
+    expect(recorded[0]?.blocked[0]?.description).toContain("Run widget");
+    expect(recorded[0]?.blocked[0]?.reason).toContain("outside this scenario's allowed targets");
+    expect(recorded[1]?.blocked).toEqual([]);
+  });
+
+  it("removes action kinds outside the allowlist from what the session lets through", async () => {
+    const session = await sessionWith({ kinds: ["click"] });
+    const batch = await session.executeBatch([{ kind: "navigate", path: "/list" }]);
+    expect(batch.outcomes[0]).toMatchObject({ status: "blocked", guard: "SCENARIO_ALLOWLIST" });
+    expect(page.url()).toBe(`${FIXTURE_BASE_URL}/dashboard`);
+  });
+
+  it("reports destructive-guard blocks in the same blocked list without tagging them as scenario blocks", async () => {
+    const session = await sessionWith({ kinds: ["click"] });
+    await session.executeBatch([{ kind: "click", target: { by: "role", role: "button", value: "Delete account" } }]);
+    await session.recordObservation();
+    expect(recorded[0]?.blocked).toHaveLength(0);
   });
 });

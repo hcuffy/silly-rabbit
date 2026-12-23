@@ -1,13 +1,14 @@
 import type { AgentPageSession, CapturedObservation } from "@silly-rabbit/engine";
-import type { ActionDescriptor, AgentActionKind, AuthOutcome } from "@silly-rabbit/shared";
+import type { ActionDescriptor, AgentActionKind, AllowedActions, AuthOutcome } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import { assessPageAuthentication, navigateForAuthentication, type StoredLoginApplied } from "../authentication.js";
 import type { CaptureHandle } from "../capture.js";
-import { createAgentSession } from "./agentSession.js";
+import { createAgentSession, type ObservationContext } from "./agentSession.js";
 
 export interface AgentExploration {
   drive: (session: AgentPageSession) => Promise<void>;
   allowedActionKinds?: readonly AgentActionKind[];
+  allowedActions?: AllowedActions;
   tokenBudget?: number;
   actionTimeoutMs?: number;
 }
@@ -23,7 +24,7 @@ export interface AgentExplorationInput {
   onAuthOutcome?: (outcome: AuthOutcome) => Promise<void> | void;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
-  onObservation?: (observation: CapturedObservation, index: number) => Promise<void> | void;
+  onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
 export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
@@ -47,6 +48,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
     capture: input.capture,
     baseUrl,
     allowedActionKinds: input.agent.allowedActionKinds,
+    allowedActions: input.agent.allowedActions,
     tokenBudget: input.agent.tokenBudget,
     actionTimeoutMs: input.agent.actionTimeoutMs,
     onBeforeNavigate: input.onBeforeNavigate,

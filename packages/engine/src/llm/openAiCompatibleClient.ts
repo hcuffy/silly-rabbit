@@ -1,8 +1,9 @@
 import type { ProviderId } from "@silly-rabbit/shared";
 import { z } from "zod";
-import type { AnthropicContentBlock, AnthropicVisionLike, AnthropicMessageResponse } from "../judge.js";
+import type { AnthropicMediaContentBlock, AnthropicMediaLike, AnthropicMessageResponse } from "../judge.js";
 import { parseJsonSafely } from "./parseJsonSafely.js";
-import { ProviderRequestError } from "./providerErrors.js";
+import { ProviderRequestError, ProviderSafetyCheckError } from "./providerErrors.js";
+import { extractPendingSafetyChecks } from "./providerSafetyChecks.js";
 import { redactSecrets } from "./secretRedaction.js";
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
@@ -16,7 +17,7 @@ export interface OpenAiCompatibleOptions {
   timeoutMs?: number;
 }
 
-type CreateParameters = Parameters<AnthropicVisionLike["messages"]["create"]>[0];
+type CreateParameters = Parameters<AnthropicMediaLike["messages"]["create"]>[0];
 
 const ChatCompletionResponseSchema = z.object({
   choices: z
@@ -34,15 +35,20 @@ const ChatCompletionResponseSchema = z.object({
 
 const ErrorBodySchema = z.object({ error: z.object({ message: z.string() }).optional() });
 
-function toContent(content: string | AnthropicContentBlock[]): string | Array<Record<string, unknown>> {
+function toContent(content: string | AnthropicMediaContentBlock[]): string | Array<Record<string, unknown>> {
   if (typeof content === "string") {
     return content;
   }
-  return content.map((block) =>
-    block.type === "text"
-      ? { type: "text", text: block.text }
-      : { type: "image_url", image_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } },
-  );
+  return content.map((block) => {
+    switch (block.type) {
+      case "text":
+        return { type: "text", text: block.text };
+      case "image":
+        return { type: "image_url", image_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } };
+      case "video":
+        return { type: "video_url", video_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } };
+    }
+  });
 }
 
 function buildRequestBody(parameters: CreateParameters): Record<string, unknown> {
@@ -59,6 +65,9 @@ function buildRequestBody(parameters: CreateParameters): Record<string, unknown>
   }
   if (parameters.tool_choice) {
     body.tool_choice = { type: "function", function: { name: parameters.tool_choice.name } };
+  }
+  if (parameters.acknowledgedSafetyChecks && parameters.acknowledgedSafetyChecks.length > 0) {
+    body.acknowledged_safety_checks = parameters.acknowledgedSafetyChecks.map((check) => ({ id: check.id }));
   }
   return body;
 }
@@ -81,7 +90,7 @@ async function describeFailure(response: Response, secrets: readonly string[]): 
   return redactSecrets(`request failed with HTTP ${response.status}${detail}`, secrets);
 }
 
-export function createOpenAiCompatibleClient(options: OpenAiCompatibleOptions): AnthropicVisionLike {
+export function createOpenAiCompatibleClient(options: OpenAiCompatibleOptions): AnthropicMediaLike {
   const { providerId, baseUrl, apiKey } = options;
   const send = options.fetchImplementation ?? fetch;
   const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -98,9 +107,14 @@ export function createOpenAiCompatibleClient(options: OpenAiCompatibleOptions): 
           throw new ProviderRequestError(providerId, redactSecrets(error instanceof Error ? error.message : String(error), [apiKey]));
         });
         if (!response.ok) {
-          throw new ProviderRequestError(providerId, await describeFailure(response, [apiKey]));
+          throw new ProviderRequestError(providerId, await describeFailure(response, [apiKey]), response.status);
         }
-        const parsed = ChatCompletionResponseSchema.safeParse(await response.json().catch(() => undefined));
+        const rawBody: unknown = await response.json().catch(() => undefined);
+        const safetyChecks = extractPendingSafetyChecks(rawBody);
+        if (safetyChecks.length > 0) {
+          throw new ProviderSafetyCheckError(providerId, parameters.model, safetyChecks);
+        }
+        const parsed = ChatCompletionResponseSchema.safeParse(rawBody);
         if (!parsed.success) {
           throw new ProviderRequestError(providerId, "response did not match the expected chat completion shape");
         }
