@@ -10,7 +10,12 @@ const SessionReplayRunPatchSchema = SessionReplayRunSchema.omit({
   sessionId: true,
   replayMode: true,
   startedAt: true,
-}).partial();
+})
+  .partial()
+  .extend({
+    llmCallsUsed: z.number().int().min(0).optional(),
+    costUsd: z.number().min(0).optional(),
+  });
 export type SessionReplayRunPatch = z.infer<typeof SessionReplayRunPatchSchema>;
 
 function toDocument(run: SessionReplayRun): SessionReplayRunDocument {

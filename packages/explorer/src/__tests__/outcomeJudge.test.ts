@@ -97,6 +97,19 @@ describe("judgeOutcome — payload bounding and budget exhaustion", () => {
     expect(prompt.length).toBeLessThan(2_000);
   });
 
+  it("passes a small list through unchanged — a 10-row list is never collapsed, so every row stays verifiable", async () => {
+    const { client, prompts } = promptCapturingClient();
+    const smallList = ["- list:", ...Array.from({ length: 10 }, (_, index) => `  - listitem "Customer ${index}"`)].join("\n");
+
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: smallList }, { clientFactory: () => client });
+
+    const prompt = prompts[0] ?? "";
+    expect(prompt).toContain(smallList);
+    expect(prompt).toContain('listitem "Customer 7"');
+    expect(prompt).not.toContain("more listitems");
+    expect(prompt).not.toContain("collapsed");
+  });
+
   it("enforces the hard payload ceiling with truncation metadata when rows are not collapsible", async () => {
     const { client, prompts } = promptCapturingClient();
     const distinctLines = Array.from({ length: 5_000 }, (_, index) => (index % 2 === 0 ? `- heading "h ${index}"` : `- paragraph: p ${index}`)).join(

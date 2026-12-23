@@ -1,12 +1,12 @@
 import { buildAriaDiff } from "./ariaDiff.js";
+import { boundDiffPayload } from "./diffCeiling.js";
 import type { JudgeInput } from "./judge.js";
-import { boundPayload } from "./payloadCeiling.js";
 
 export const DEFAULT_MAX_JUDGE_PAYLOAD_CHARACTERS = 24_000;
 
 export function buildJudgePrompt(input: JudgeInput, maxPayloadCharacters: number): string {
   const diff = buildAriaDiff(input.baselineAriaSnapshotMasked, input.currentAriaSnapshotMasked);
-  const boundedDiff = boundPayload(diff.text, maxPayloadCharacters);
+  const boundedDiff = boundDiffPayload(diff.text, maxPayloadCharacters);
   return [
     `Charter (what this run is testing): ${input.charter}`,
     `Screen: ${input.screenId}`,

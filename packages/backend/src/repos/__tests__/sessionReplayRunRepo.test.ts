@@ -64,6 +64,20 @@ describe("SessionReplayRunRepo (session-replay-spec §8.2) — mongodb-memory-se
     expect(fetched?.summary).toEqual({ stepsExecuted: 3, stepsDrifted: 1, stepsErrored: 0 });
   });
 
+  it("a status-only update preserves previously persisted llmCallsUsed/costUsd instead of resetting them to the schema default", async () => {
+    const repo = new SessionReplayRunRepo(connection.db);
+    const run = makeRun();
+    await repo.create(run);
+    await repo.update(run.id, { llmCallsUsed: 4, costUsd: 0.37 });
+
+    await repo.update(run.id, { status: "COMPLETED", completedAt: new Date() });
+
+    const fetched = await repo.get(run.id);
+    expect(fetched?.status).toBe("COMPLETED");
+    expect(fetched?.llmCallsUsed).toBe(4);
+    expect(fetched?.costUsd).toBe(0.37);
+  });
+
   it("update with an error message persists it (FAILED-status path)", async () => {
     const repo = new SessionReplayRunRepo(connection.db);
     const run = makeRun();

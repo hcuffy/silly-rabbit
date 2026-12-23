@@ -57,7 +57,10 @@ function describeCollapse(collapsedRowCount: number): string {
 }
 
 function buildPrompt(input: OutcomeJudgeInput, maxPayloadCharacters: number): string {
-  const collapsed = collapseSiblingRows(input.ariaSnapshotMasked);
+  const collapsed =
+    input.ariaSnapshotMasked.length > maxPayloadCharacters
+      ? collapseSiblingRows(input.ariaSnapshotMasked)
+      : { text: input.ariaSnapshotMasked, collapsedRowCount: 0 };
   const boundedSnapshot = boundPayload(collapsed.text, maxPayloadCharacters);
   const consoleErrorText = input.consoleErrors && input.consoleErrors.length > 0 ? input.consoleErrors.join("; ") : undefined;
   return [

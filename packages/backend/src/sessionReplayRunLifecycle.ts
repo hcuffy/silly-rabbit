@@ -171,8 +171,11 @@ async function executeSessionReplayRun(
       error: error instanceof Error ? error.message : String(error),
     });
   } finally {
-    await persistUsage(run.id, totals, deps);
-    await browser.close();
-    sessionReplayCancellationRegistry.delete(run.id);
+    try {
+      await browser.close();
+    } finally {
+      await persistUsage(run.id, totals, deps);
+      sessionReplayCancellationRegistry.delete(run.id);
+    }
   }
 }

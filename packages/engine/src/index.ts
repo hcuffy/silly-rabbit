@@ -3,6 +3,7 @@ export * from "./ariaTree.js";
 export * from "./budget.js";
 export * from "./budgetedClient.js";
 export * from "./dedup.js";
+export * from "./diffCeiling.js";
 export * from "./fingerprint.js";
 export * from "./judge.js";
 export * from "./judgePrompt.js";

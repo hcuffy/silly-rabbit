@@ -5,6 +5,11 @@ interface DiffEntry {
   text: string;
 }
 
+interface EditSearchResult {
+  snapshots: Int32Array[];
+  distance: number;
+}
+
 export interface AriaDiff {
   text: string;
   addedLines: number;
@@ -30,7 +35,7 @@ function replaceEntirely(baselineLines: string[], currentLines: string[]): DiffE
   return [...baselineLines.map((text): DiffEntry => ({ marker: "-", text })), ...currentLines.map((text): DiffEntry => ({ marker: "+", text }))];
 }
 
-function findShortestEditSnapshots(baselineLines: string[], currentLines: string[]): { snapshots: Int32Array[]; distance: number } | undefined {
+function findShortestEditSnapshots(baselineLines: string[], currentLines: string[]): EditSearchResult | undefined {
   const baselineLength = baselineLines.length;
   const currentLength = currentLines.length;
   const maxDistance = Math.min(baselineLength + currentLength, MAX_EDIT_DISTANCE);
@@ -57,7 +62,7 @@ function findShortestEditSnapshots(baselineLines: string[], currentLines: string
   return undefined;
 }
 
-function backtrackEditScript(baselineLines: string[], currentLines: string[], search: { snapshots: Int32Array[]; distance: number }): DiffEntry[] {
+function backtrackEditScript(baselineLines: string[], currentLines: string[], search: EditSearchResult): DiffEntry[] {
   const offset = Math.min(baselineLines.length + currentLines.length, MAX_EDIT_DISTANCE);
   const reversed: DiffEntry[] = [];
   let baselineIndex = baselineLines.length;

@@ -1,4 +1,4 @@
-import { DEFAULT_SONNET_MODEL, type AnthropicLike, type AnthropicMessageResponse } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, DEFAULT_SONNET_MODEL, type AnthropicLike, type AnthropicMessageResponse } from "@silly-rabbit/engine";
 import { FeatureHypothesisSchema, type FeatureHypothesis, type Learning, type ResearchInventory } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -126,6 +126,10 @@ export async function buildTestPlan(
       messages: [{ role: "user", content: buildPrompt(research, activeLearnings) }],
     });
   } catch (error) {
+    if (error instanceof BudgetExhaustedError) {
+      console.error(`test-plan: skipped, no test plan will be generated for this run (0 checks). ${error.message}`);
+      return [];
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `test-plan: ${model} unavailable — no test plan will be generated for this run (0 checks). Set ` +

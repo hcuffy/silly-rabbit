@@ -1,4 +1,4 @@
-import { DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
 
@@ -107,6 +107,10 @@ export async function matchSectionWithLlm(
     }
     return { matchedLabel, confidence };
   } catch (error) {
+    if (error instanceof BudgetExhaustedError) {
+      console.error(`sectionLocate LLM fallback: skipped, this fuzzy-match attempt returns no match. ${error.message}`);
+      return { confidence: 0 };
+    }
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `sectionLocate LLM fallback: ${model} unavailable — section-matching falls back to exact-match only, ` +

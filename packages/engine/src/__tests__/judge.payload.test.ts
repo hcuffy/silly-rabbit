@@ -61,7 +61,9 @@ describe("runJudge — payload bounding and budget exhaustion", () => {
     );
 
     const prompt = prompts[0] ?? "";
-    expect(prompt).toContain("[TRUNCATED: kept the first");
+    expect(prompt).toContain("[TRUNCATED: payload ceiling 5000 characters");
+    expect(prompt).toContain('-- row "old 0"');
+    expect(prompt).toContain('+- row "new 0"');
     expect(prompt.length).toBeLessThan(5_000 + 1_500);
   });
 

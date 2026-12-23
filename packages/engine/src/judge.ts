@@ -193,9 +193,15 @@ function describeJudgeFailure(result: CallResult): string {
     : "Judge returned no parseable verdict.";
 }
 
+interface BudgetExhaustedContext {
+  severity: JudgeVerdict["severity"];
+  usage: JudgeUsage;
+  escalatedToOpus: boolean;
+}
+
 function budgetExhaustedVerdict(
   error: BudgetExhaustedError,
-  partial: { severity: JudgeVerdict["severity"]; usage: JudgeUsage; escalatedToOpus: boolean },
+  partial: BudgetExhaustedContext,
 ): JudgeVerdict & JudgeUsage & { escalatedToOpus: boolean } {
   return {
     verdict: "NEEDS_HUMAN",
