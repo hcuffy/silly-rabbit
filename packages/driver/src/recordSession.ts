@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { launchChromium } from "./launchChromium.js";
 import { closeMongo, connectMongo } from "./runStore.js";
 import { attachSessionCapture, type RawNetworkCapture } from "./sessionCapture.js";
 import { enforceSessionCaptureStorageCap } from "./sessionCaptureRetention.js";
@@ -84,7 +84,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const sessionId = randomUUID();
   const recordedAt = new Date();
 
-  const browser = await chromium.launch({ headless: false });
+  const browser = await launchChromium({ headless: false });
   try {
     const page = await browser.newPage();
     const targetOrigin = new URL(target).origin;

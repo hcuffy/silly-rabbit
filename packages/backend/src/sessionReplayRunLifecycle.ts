@@ -1,8 +1,8 @@
-import { installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
+import { installNavigationGuard, launchChromium, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import type { SessionRecording, SessionReplayRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { chromium, type Browser, type BrowserContext } from "playwright";
+import type { Browser, BrowserContext } from "playwright";
 import { resolveSessionReplayRunCycleFields } from "./cycleAssignment.js";
 import { runSessionReplay, type SessionReplayMode } from "./sessionReplayOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
@@ -105,7 +105,7 @@ async function executeSessionReplayRun(
   const registryEntry: CancellationEntry = { cancelRequested: false };
   sessionReplayCancellationRegistry.set(run.id, registryEntry);
 
-  const browser = await chromium.launch();
+  const browser = await launchChromium();
   if (registryEntry.cancelRequested) {
     await browser.close();
     sessionReplayCancellationRegistry.delete(run.id);

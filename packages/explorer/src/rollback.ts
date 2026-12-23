@@ -4,9 +4,10 @@ import type { Page } from "playwright";
 import { collectByRole, detectCardGroup, detectTable } from "./researchTable.js";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 
-export type RollbackLocator =
-  | { kind: "marker"; marker: string }
-  | { kind: "fieldMatch"; inputValues: Record<string, string>; window: { from: Date; to: Date } };
+export interface RollbackLocator {
+  kind: "marker";
+  marker: string;
+}
 
 export type RollbackResult = { status: "OK" } | { status: "FAILED"; reason: string };
 
@@ -14,7 +15,8 @@ export interface RollbackOptions {
   onBeforeRollbackDelete?: (action: ActionDescriptor, verifiedMarkerMatch: boolean) => Promise<void> | void;
 }
 
-const DELETE_AFFORDANCE_PATTERN = /delete|remove|trash/i;
+const DELETE_AFFORDANCE_PATTERN = /delete|remove|trash|lösch|entfern/i;
+const CONFIRM_BUTTON_NAME_PATTERN = /^(confirm|yes|ok|ja|bestätigen)$/i;
 
 function isHeaderRow(row: AriaNode): boolean {
   return row.children.length > 0 && row.children.every((child) => child.role === "columnheader");
@@ -54,18 +56,8 @@ function matchesMarker(row: AriaNode, marker: string): boolean {
   return texts.some((text) => text.includes(marker));
 }
 
-function matchesFieldValues(row: AriaNode, inputValues: Record<string, string>): boolean {
-  const values = Object.values(inputValues);
-  if (values.length === 0) {
-    return false;
-  }
-  const texts: string[] = [];
-  collectLeafTexts(row, texts);
-  return values.every((value) => texts.includes(value));
-}
-
 function matchesLocator(row: AriaNode, locator: RollbackLocator): boolean {
-  return locator.kind === "marker" ? matchesMarker(row, locator.marker) : matchesFieldValues(row, locator.inputValues);
+  return locator.marker.length > 0 && matchesMarker(row, locator.marker);
 }
 
 function findDeleteButtonName(row: AriaNode): string | undefined {
@@ -84,6 +76,17 @@ async function locateCandidates(page: Page, locator: RollbackLocator): Promise<{
   return { role: found.role, nodes: found.nodes.filter((row) => matchesLocator(row, locator)) };
 }
 
+async function clickDialogConfirmation(page: Page, options: RollbackOptions): Promise<void> {
+  const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  const confirmButtons = dialog.getByRole("button", { name: CONFIRM_BUTTON_NAME_PATTERN });
+  if ((await confirmButtons.count()) !== 1 || !(await confirmButtons.isVisible())) {
+    return;
+  }
+  const accessibleName = (await confirmButtons.textContent())?.trim() ?? "";
+  await options.onBeforeRollbackDelete?.({ role: "button", accessibleName }, true);
+  await confirmButtons.click();
+}
+
 export async function rollback(page: Page, locator: RollbackLocator, options: RollbackOptions = {}): Promise<RollbackResult> {
   const candidates = await locateCandidates(page, locator);
   if (candidates.nodes.length === 0) {
@@ -99,20 +102,16 @@ export async function rollback(page: Page, locator: RollbackLocator, options: Ro
     return { status: "FAILED", reason: "row not found" };
   }
 
-  const identifyingTexts = locator.kind === "marker" ? [locator.marker] : Object.values(locator.inputValues);
-  let rowLocator = page.getByRole(candidates.role as PlaywrightRole);
-  for (const text of identifyingTexts) {
-    rowLocator = rowLocator.filter({ hasText: text });
+  const rowLocator = page.getByRole(candidates.role as PlaywrightRole).filter({ hasText: locator.marker });
+  if ((await rowLocator.count()) !== 1) {
+    return { status: "FAILED", reason: "marker not verified on a single live row" };
   }
 
   const action: ActionDescriptor = { role: "button", accessibleName: deleteButtonName };
   await options.onBeforeRollbackDelete?.(action, true);
   await rowLocator.getByRole("button", { name: deleteButtonName }).click();
 
-  const confirmButton = page.getByRole("button", { name: /confirm|yes|ok/i }).first();
-  if (await confirmButton.isVisible().catch(() => false)) {
-    await confirmButton.click();
-  }
+  await clickDialogConfirmation(page, options);
   await page.waitForLoadState("networkidle").catch(() => undefined);
 
   const verified = await locateCandidates(page, locator);

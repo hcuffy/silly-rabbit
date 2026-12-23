@@ -1,8 +1,8 @@
-import { installNavigationGuard, login, type LoginCreds } from "@silly-rabbit/driver";
+import { installNavigationGuard, launchChromium, login, type LoginCreds } from "@silly-rabbit/driver";
 import { crawlNavMap } from "@silly-rabbit/explorer";
 import { NavMapSchema, type NavMap } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { chromium, type BrowserContext } from "playwright";
+import type { BrowserContext } from "playwright";
 import { reserveRunSlot } from "./orchestrator.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import {
@@ -39,7 +39,7 @@ async function executeNavMapCrawl(input: BuildNavMapInput, deps: NavMapLifecycle
   }
 
   const startedAt = Date.now();
-  const browser = await chromium.launch();
+  const browser = await launchChromium();
   try {
     const context = await browser.newContext();
     if (deps.installRoutes) {

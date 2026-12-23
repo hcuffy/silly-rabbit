@@ -10,8 +10,8 @@ import {
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium } from "playwright";
 import { explore } from "./explore.js";
+import { launchChromium } from "./launchChromium.js";
 import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
 import type { LoginCreds } from "./login.js";
 import type { MockSeed, MockVariant } from "./mock/pages.js";
@@ -83,7 +83,7 @@ export async function runCharterAgainstLocalStore(
 
   const applyNavigationGuards = Boolean(loginCreds) || !usingMock;
   const seed = buildSeed();
-  const browser = await chromium.launch();
+  const browser = await launchChromium();
   try {
     const store = await loadLocalStore(statePath);
     const observations = await explore({

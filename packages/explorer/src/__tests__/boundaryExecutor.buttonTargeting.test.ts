@@ -53,7 +53,6 @@ function neverCalledJudgeClient(): AnthropicLike {
 
 const HYPOTHESIS_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const RUN_ID = "run-1";
-const RUN_STARTED_AT = new Date("2026-07-26T00:00:00.000Z");
 
 const CREATE_AND_LIST_PAGE = `
   <html><body>
@@ -98,7 +97,6 @@ describe("executeBoundaryCheck — button-targeting precedence and execution-tim
       hypothesisId: HYPOTHESIS_ID,
       check: check({ inputValues: { NonExistentField: "x" } }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => fakeJudgeClient(outcomeResponse({ passed: true, reasoning: "n/a", confidence: 0.9 })) },
     });
 
@@ -128,7 +126,6 @@ describe("executeBoundaryCheck — button-targeting precedence and execution-tim
         hypothesisId: HYPOTHESIS_ID,
         check: check({ targetElement: "Export" }),
         runId: RUN_ID,
-        runStartedAt: RUN_STARTED_AT,
         judge: { clientFactory: neverCalledJudgeClient },
       });
 
@@ -163,7 +160,6 @@ describe("executeBoundaryCheck — button-targeting precedence and execution-tim
         hypothesisId: HYPOTHESIS_ID,
         check: check({ targetElement: "Import" }),
         runId: RUN_ID,
-        runStartedAt: RUN_STARTED_AT,
         judge: { clientFactory: neverCalledJudgeClient },
       });
 
@@ -187,7 +183,6 @@ describe("executeBoundaryCheck — button-targeting precedence and execution-tim
       hypothesisId: HYPOTHESIS_ID,
       check: check({ description: "Filter by an invalid name", action: "filter" }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 

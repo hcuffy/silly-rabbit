@@ -43,7 +43,6 @@ function fakeJudgeClient(response: AnthropicMessageResponse): AnthropicLike {
 
 const HYPOTHESIS_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const RUN_ID = "run-1";
-const RUN_STARTED_AT = new Date("2026-07-26T00:00:00.000Z");
 
 const CREATE_AND_LIST_PAGE = `
   <html><body>
@@ -90,7 +89,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -110,7 +108,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -131,7 +128,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check({ description: "Submit with a bad value", category: "long_string" }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -142,7 +138,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check({ description: "Submit with a bad value", category: "empty_required" }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -154,8 +149,8 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
   });
 
   it(
-    "fallback fieldMatch locator is used and finds+deletes the row when no field is free-text-capable per §8.5's " +
-      "exclusion rules — here an Email field is 'input' kind but excluded (§8.6/§11.1)",
+    "no marker-capable field (Email is 'input' kind but excluded per §8.5): never deletes by field values — " +
+      "reports cleanup-not-possible as a finding and leaves every row in place",
     async () => {
       await page.setContent(`
       <html><body>
@@ -192,13 +187,16 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
         hypothesisId: HYPOTHESIS_ID,
         check: check({ inputValues: { Email: "new@example.com" }, targetElement: "Save" }),
         runId: RUN_ID,
-        runStartedAt: RUN_STARTED_AT,
         judge: { clientFactory: () => client },
       });
 
-      expect(result.rollback).toEqual({ status: "OK" });
-      expect(result.findings).toHaveLength(0);
-      expect(await page.getByText("new@example.com", { exact: true }).count()).toBe(0);
+      expect(result.rollback).toEqual({ status: "FAILED", reason: "cleanup not possible: no free-text field to carry a unique test marker" });
+      expect(result.findings).toHaveLength(1);
+      expect(result.findings[0]).toMatchObject({ type: "OTHER", severity: "WARNING", verdict: "NEEDS_HUMAN" });
+      expect(result.findings[0]?.reasoning).toContain("cleanup not possible");
+      expect(result.findings[0]?.reasoning).toContain("new@example.com");
+      expect(await page.getByText("new@example.com", { exact: true }).count()).toBe(1);
+      expect(await page.getByText("existing@example.com", { exact: true }).count()).toBe(1);
     },
   );
 
@@ -230,7 +228,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 

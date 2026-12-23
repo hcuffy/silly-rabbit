@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { CHROMIUM_SANDBOX_DISABLED_ENVIRONMENT_VARIABLE, isChromiumSandboxDisabled } from "@silly-rabbit/shared";
 import { chromium } from "playwright";
 import { deriveFingerprint, deriveScreenId, runJudge, type JudgeInput } from "../src/index.js";
 
@@ -23,7 +24,7 @@ interface EvalCase {
 }
 
 async function captureRealDivergence(): Promise<EvalCase> {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ chromiumSandbox: !isChromiumSandboxDisabled(process.env[CHROMIUM_SANDBOX_DISABLED_ENVIRONMENT_VARIABLE]) });
   try {
     const page = await browser.newPage();
 

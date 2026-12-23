@@ -65,17 +65,6 @@ describe("rollback (explorer-spec §8.6/§8.7, real chromium)", () => {
     expect(await page.getByText("Existing Warehouse").count()).toBe(1);
   });
 
-  it("exactly one candidate via fieldMatch fallback locator (no marker field available)", async () => {
-    await page.setContent(TABLE_PAGE);
-    const result = await rollback(page, {
-      kind: "fieldMatch",
-      inputValues: { Region: "East" },
-      window: { from: new Date(0), to: new Date() },
-    });
-    expect(result).toEqual({ status: "OK" });
-    expect(await page.getByText("Existing Warehouse").count()).toBe(0);
-  });
-
   it("delete click fires but row survives verification → FAILED 'delete did not take effect'", async () => {
     await page.setContent(`
       <html><body>
@@ -90,7 +79,7 @@ describe("rollback (explorer-spec §8.6/§8.7, real chromium)", () => {
     expect(result).toEqual({ status: "FAILED", reason: "delete did not take effect" });
   });
 
-  it("clicks a confirm dialog if one appears before verifying", async () => {
+  it("clicks a confirm button inside a dialog before verifying", async () => {
     await page.setContent(`
       <html><body>
         <h1>Locations</h1>
@@ -98,12 +87,12 @@ describe("rollback (explorer-spec §8.6/§8.7, real chromium)", () => {
           <tr><th>Name</th><th>Actions</th></tr>
           <tr>
             <td>silly-rabbit-test-confirmrow Item</td>
-            <td>
-              <button type="button" onclick="document.getElementById('confirm').style.display = 'inline'">Delete</button>
-              <button id="confirm" type="button" style="display:none" onclick="document.querySelector('tr:nth-child(2)').remove()">Confirm</button>
-            </td>
+            <td><button type="button" onclick="document.getElementById('dialog').style.display = 'block'">Delete</button></td>
           </tr>
         </table>
+        <div id="dialog" role="dialog" aria-label="Confirm deletion" style="display:none">
+          <button type="button" onclick="document.querySelector('tr:nth-child(2)').remove()">Confirm</button>
+        </div>
       </body></html>
     `);
     const result = await rollback(page, { kind: "marker", marker: "silly-rabbit-test-confirmrow" });
