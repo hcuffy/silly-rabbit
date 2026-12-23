@@ -2,7 +2,13 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createClaudeCliClient, resolveCliModelAlias, runClaudeCliProcess, type ClaudeCliRunner } from "../claudeCliClient.js";
+import {
+  buildClaudeCliEnvironment,
+  createClaudeCliClient,
+  resolveCliModelAlias,
+  runClaudeCliProcess,
+  type ClaudeCliRunner,
+} from "../claudeCliClient.js";
 import { ProviderRequestError } from "../providerErrors.js";
 
 const TOOL = { name: "submit_verdict", description: "d", input_schema: { type: "object" as const, properties: { verdict: { type: "string" } } } };
@@ -115,14 +121,20 @@ process.stdin.on("end", () => {
     JSON.stringify({
       input,
       argv: process.argv.slice(2),
-      anthropic: process.env.ANTHROPIC_API_KEY ?? null,
-      openai: process.env.OPENAI_API_KEY ?? null,
+      environmentKeys: Object.keys(process.env),
     }),
   );
 });`,
     );
-    process.env.ANTHROPIC_API_KEY = "sk-ant-should-not-reach-child";
-    process.env.OPENAI_API_KEY = "sk-openai-should-not-reach-child";
+    const sensitive = {
+      ANTHROPIC_API_KEY: "sk-ant-should-not-reach-child",
+      OPENAI_API_KEY: "sk-openai-should-not-reach-child",
+      ANTHROPIC_AUTH_TOKEN: "token-should-not-reach-child",
+      SESSION_SECRET: "session-should-not-reach-child",
+      MONGO_URI: "mongodb://should-not-reach-child",
+      DASHBOARD_PASSWORD: "password-should-not-reach-child",
+    };
+    Object.assign(process.env, sensitive);
     try {
       const stdout = await runClaudeCliProcess({
         executable,
@@ -130,16 +142,33 @@ process.stdin.on("end", () => {
         input: "prompt; echo injected",
         timeoutMs: 10_000,
       });
-      const observed = JSON.parse(stdout) as { input: string; argv: string[]; anthropic: string | null; openai: string | null };
+      const observed = JSON.parse(stdout) as { input: string; argv: string[]; environmentKeys: string[] };
       expect(observed.input).toBe("prompt; echo injected");
       expect(observed.argv).toEqual(["-p", "$(touch pwned)", "a b"]);
-      expect(observed.anthropic).toBeNull();
-      expect(observed.openai).toBeNull();
+      for (const key of Object.keys(sensitive)) {
+        expect(observed.environmentKeys).not.toContain(key);
+      }
+      expect(observed.environmentKeys).toContain("PATH");
       await expect(readFile(join(process.cwd(), "pwned"))).rejects.toThrow();
     } finally {
-      delete process.env.ANTHROPIC_API_KEY;
-      delete process.env.OPENAI_API_KEY;
+      for (const key of Object.keys(sensitive)) {
+        delete process.env[key];
+      }
     }
+  });
+
+  it("builds the child environment from an explicit allowlist only", () => {
+    const environment = buildClaudeCliEnvironment({
+      PATH: "/usr/bin",
+      HOME: "/home/user",
+      CLAUDE_CONFIG_DIR: "/home/user/.claude",
+      SESSION_SECRET: "s",
+      MONGO_URI: "m",
+      ANTHROPIC_AUTH_TOKEN: "t",
+      CREDENTIAL_ENCRYPTION_KEY: "k",
+      XAI_API_KEY: "x",
+    });
+    expect(environment).toEqual({ PATH: "/usr/bin", HOME: "/home/user", CLAUDE_CONFIG_DIR: "/home/user/.claude" });
   });
 
   it("enforces the timeout", async () => {

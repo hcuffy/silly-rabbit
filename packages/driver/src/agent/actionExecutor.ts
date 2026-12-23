@@ -1,10 +1,10 @@
 import { describeAction, type ActionOutcome } from "@silly-rabbit/engine";
 import { SafetyViolation, type ActionDescriptor, type AgentAction, type AgentActionKind } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
+import { readFocusedGuardLabels, readLocatorGuardLabel, readPointGuardLabels } from "./guardLabels.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
 
 const PERMITTED_KEY_PATTERN = /^(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
-const MAX_GUARDED_LABEL_CHARACTERS = 200;
 const GUARDED_CONTROL_ROLE = "button";
 const POST_ACTION_SETTLE_TIMEOUT_MS = 3000;
 
@@ -18,32 +18,17 @@ export interface ActionContext {
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
 
-async function readElementLabel(locator: Locator): Promise<string> {
-  const label = await locator.evaluate((element) => {
-    const explicit = element.getAttribute("aria-label");
-    if (explicit) {
-      return explicit;
-    }
-    return element instanceof HTMLInputElement ? element.value : (element.textContent ?? "");
-  });
-  return label.trim().slice(0, MAX_GUARDED_LABEL_CHARACTERS);
-}
-
 async function guardLocator(context: ActionContext, descriptor: ActionDescriptor, locator: Locator): Promise<void> {
   await context.onBeforeAction?.(descriptor);
-  const label = await readElementLabel(locator);
+  const label = await readLocatorGuardLabel(locator, "own");
   if (label.length > 0 && label !== descriptor.accessibleName) {
     await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
   }
 }
 
-async function guardFocusedElement(context: ActionContext): Promise<void> {
-  const label = await context.page.evaluate(() => {
-    const focused = document.activeElement;
-    return focused ? (focused.getAttribute("aria-label") ?? focused.textContent ?? "") : "";
-  });
-  if (label.trim().length > 0) {
-    await context.onBeforeAction?.({ role: GUARDED_CONTROL_ROLE, accessibleName: label.trim().slice(0, MAX_GUARDED_LABEL_CHARACTERS) });
+async function guardLabels(context: ActionContext, labels: readonly string[]): Promise<void> {
+  for (const label of labels) {
+    await context.onBeforeAction?.({ role: GUARDED_CONTROL_ROLE, accessibleName: label });
   }
 }
 
@@ -55,14 +40,7 @@ async function clickAtCoordinates(context: ActionContext, x: number, y: number):
   if (viewport && (x >= viewport.width || y >= viewport.height)) {
     throw new AgentActionError(`(${x}, ${y}) is outside the ${viewport.width}x${viewport.height} viewport`);
   }
-  const label = await context.page.evaluate(
-    ([pointX, pointY]) => {
-      const element = document.elementFromPoint(pointX ?? 0, pointY ?? 0);
-      return element ? (element.getAttribute("aria-label") ?? element.textContent ?? "") : "";
-    },
-    [x, y],
-  );
-  await context.onBeforeAction?.({ role: GUARDED_CONTROL_ROLE, accessibleName: label.trim().slice(0, MAX_GUARDED_LABEL_CHARACTERS) });
+  await guardLabels(context, await readPointGuardLabels(context.page, x, y));
   await context.page.mouse.click(x, y);
 }
 
@@ -101,7 +79,7 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
         throw new AgentActionError(`key "${action.key}" is not permitted; use a single key without modifiers`);
       }
       if (action.key === "Enter" || action.key === "Space") {
-        await guardFocusedElement(context);
+        await guardLabels(context, await readFocusedGuardLabels(page, action.key === "Enter" ? "focusedEnter" : "focusedSpace"));
       }
       await page.keyboard.press(action.key);
       return;

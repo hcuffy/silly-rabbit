@@ -10,7 +10,17 @@ import { redactSecrets } from "./secretRedaction.js";
 export const CLAUDE_CLI_MODEL_PREFIX = "claude-cli:";
 const ALLOWED_MODEL_ALIASES = new Set(["haiku", "sonnet", "opus"]);
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-const SCRUBBED_ENVIRONMENT_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"];
+export const CLAUDE_CLI_ENVIRONMENT_ALLOWLIST: readonly string[] = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LANG",
+  "LC_ALL",
+  "TMPDIR",
+  "CLAUDE_CONFIG_DIR",
+  "TERM",
+  "SHELL",
+];
 
 export interface ClaudeCliInvocation {
   executable: string;
@@ -40,10 +50,13 @@ const CliResultSchema = z.object({
     .optional(),
 });
 
-function scrubbedEnvironment(): NodeJS.ProcessEnv {
-  const environment = { ...process.env };
-  for (const key of SCRUBBED_ENVIRONMENT_KEYS) {
-    delete environment[key];
+export function buildClaudeCliEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const key of CLAUDE_CLI_ENVIRONMENT_ALLOWLIST) {
+    const value = source[key];
+    if (value !== undefined) {
+      environment[key] = value;
+    }
   }
   return environment;
 }
@@ -53,7 +66,7 @@ export const runClaudeCliProcess: ClaudeCliRunner = (invocation) =>
     const child = execFile(
       invocation.executable,
       [...invocation.arguments],
-      { timeout: invocation.timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, cwd: tmpdir(), env: scrubbedEnvironment() },
+      { timeout: invocation.timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, cwd: tmpdir(), env: buildClaudeCliEnvironment() },
       (error, stdout) => {
         if (error) {
           reject(new Error(error.message));

@@ -52,9 +52,11 @@ export function createModelRouter(configuredProviderIds: readonly ProviderId[], 
   const eligibleProviderIds = preference === "auto" ? configuredProviderIds : configuredProviderIds.filter((providerId) => providerId === preference);
 
   function selectForTier(tier: ModelTier, requiresVision = false): ProviderSelection | undefined {
-    const candidates = eligibleProviderIds
+    const available = eligibleProviderIds
       .map((providerId) => bestEntryForTier(providerId, tier, requiresVision))
       .filter((entry): entry is CatalogEntry => entry !== undefined);
+    const genuine = available.filter((entry) => tierRank(entry.tier) >= tierRank(tier));
+    const candidates = genuine.length > 0 ? genuine : available;
     const cheapest = candidates.toSorted(compareCandidates)[0];
     return cheapest ? toSelection(cheapest) : undefined;
   }

@@ -44,15 +44,40 @@ async function observeForTurn(session: AgentPageSession, wantsVision: boolean): 
   return observation;
 }
 
-async function requestTurn(options: AgentLoopOptions, state: LoopState, observation: AgentObservation): Promise<AgentTurn | undefined> {
-  const selection = options.selectModel({
-    purpose: "navigation",
-    consecutiveFailures: state.consecutiveFailures,
-    requiresVision: observation.screenshotBase64 !== undefined,
-  });
+interface TurnContext {
+  selection: ProviderSelection;
+  observation: AgentObservation;
+}
+
+interface LoopContext {
+  session: AgentPageSession;
+  options: AgentLoopOptions;
+}
+
+async function chooseTurnContext(loop: LoopContext, state: LoopState, observation: AgentObservation): Promise<TurnContext> {
+  const { session, options } = loop;
+  const request = { purpose: "navigation", consecutiveFailures: state.consecutiveFailures } as const;
+  if (observation.screenshotBase64 !== undefined) {
+    const visionSelection = options.selectModel({ ...request, requiresVision: true });
+    if (visionSelection) {
+      return { selection: visionSelection, observation };
+    }
+    const textSelection = options.selectModel({ ...request, requiresVision: false });
+    if (textSelection) {
+      return { selection: textSelection, observation: await session.observe({ includeScreenshot: false }) };
+    }
+    throw new NoProviderConfiguredError("agent navigation");
+  }
+  const selection = options.selectModel({ ...request, requiresVision: false });
   if (!selection) {
     throw new NoProviderConfiguredError("agent navigation");
   }
+  return { selection, observation };
+}
+
+async function requestTurn(loop: LoopContext, state: LoopState, initialObservation: AgentObservation): Promise<AgentTurn | undefined> {
+  const { options } = loop;
+  const { selection, observation } = await chooseTurnContext(loop, state, initialObservation);
   const response = await options.clientFactory().messages.create({
     model: selection.model,
     max_tokens: TURN_MAX_TOKENS,
@@ -99,7 +124,7 @@ async function playTurn(session: AgentPageSession, options: AgentLoopOptions, st
   state.wantsVision = false;
   let turn: AgentTurn | undefined;
   try {
-    turn = await requestTurn(options, state, observation);
+    turn = await requestTurn({ session, options }, state, observation);
     state.consecutiveInfraFailures = 0;
   } catch (error) {
     if (error instanceof BudgetExhaustedError) {

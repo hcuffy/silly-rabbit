@@ -56,6 +56,17 @@ describe("createModelRouter (cheapest-first)", () => {
     expect(router.select({ purpose: "navigation", consecutiveFailures: 4 })?.model).toBe("claude-opus-4-8");
   });
 
+  it("resolves the judge tier to a genuine judge-tier model before a cheaper lower-tier fallback", () => {
+    const router = createModelRouter(["anthropic", "xai"]);
+    expect(router.selectForTier("judge")).toEqual({ providerId: "anthropic", model: "claude-opus-4-8", tier: "judge" });
+    expect(router.select({ purpose: "navigation", consecutiveFailures: 4 })?.model).toBe("claude-opus-4-8");
+  });
+
+  it("falls back to a lower tier only when no configured provider has a genuine match", () => {
+    const router = createModelRouter(["xai"]);
+    expect(router.selectForTier("judge")).toEqual({ providerId: "xai", model: "grok-4", tier: "standard" });
+  });
+
   it("restricts selection to the preferred provider", () => {
     const router = createModelRouter(["anthropic", "openai"], "openai");
     expect(router.select({ purpose: "navigation" })?.providerId).toBe("openai");

@@ -79,24 +79,42 @@ describe("MCP trigger_charter_run — agent mode and routing", () => {
     expect(JSON.stringify(result.content)).toContain("charter is required when mode is agent");
   });
 
-  it("starts an agent run that fails clearly when no provider is configured, and accepts the routing argument", async () => {
+  it("rejects an agent run up front when no provider is configured, without creating a run", async () => {
+    const runsBefore = (await runRepo.list({ limit: 100, offset: 0 })).total;
     const result = await client.callTool({
       name: "trigger_charter_run",
       arguments: { mode: "agent", charter: "open the list", targetBaseUrl: MOCK_BASE_URL, routing: "auto" },
     });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("agent mode needs at least one configured LLM provider");
+    expect((await runRepo.list({ limit: 100, offset: 0 })).total).toBe(runsBefore);
+  });
+
+  it("rejects an unconfigured provider up front like POST /runs, in any mode", async () => {
+    const runsBefore = (await runRepo.list({ limit: 100, offset: 0 })).total;
+    const result = await client.callTool({
+      name: "trigger_charter_run",
+      arguments: { mode: "smoke", targetBaseUrl: MOCK_BASE_URL, routing: "openai" },
+    });
+    expect(result.isError).toBe(true);
+    const body = JSON.parse((result.content as Array<{ text: string }>)[0]?.text ?? "{}") as { error: string };
+    expect(body.error).toBe('provider "openai" is not configured on this server');
+    expect((await runRepo.list({ limit: 100, offset: 0 })).total).toBe(runsBefore);
+  });
+
+  it("still accepts routing auto for a non-agent run when no provider is configured", async () => {
+    const result = await client.callTool({
+      name: "trigger_charter_run",
+      arguments: { mode: "smoke", targetBaseUrl: MOCK_BASE_URL, routing: "auto" },
+    });
     expect(result.isError).toBeFalsy();
     const { runId } = JSON.parse((result.content as Array<{ text: string }>)[0]?.text ?? "{}") as { runId: string };
-
     let status = "";
-    let error: string | undefined;
     for (let attempt = 0; attempt < 200 && status !== "FAILED" && status !== "COMPLETED"; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
-      const run = await runRepo.get(runId);
-      status = run?.status ?? "";
-      error = run?.error;
+      status = (await runRepo.get(runId))?.status ?? "";
     }
-    expect(status).toBe("FAILED");
-    expect(error).toContain("No LLM provider is configured");
+    expect(status).toBe("COMPLETED");
   });
 
   it("rejects an unknown routing preference", async () => {

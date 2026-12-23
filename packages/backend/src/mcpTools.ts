@@ -3,6 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { describeSmokeCharter, RouteScopeSchema, RoutingPreferenceSchema, RunBudgetSchema, RunModeSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { RunCapacityError, startRun } from "./orchestrator.js";
+import { describeRoutingProblem } from "./routingValidation.js";
 import { startExplorerRun } from "./explorerRunLifecycle.js";
 import { registerSessionReplayAndFindingTools } from "./mcpSessionReplayTools.js";
 import { errorResult, resolveExplicitProfileOverrides, type McpToolDeps } from "./mcpProfileResolution.js";
@@ -49,6 +50,10 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
       const mode = arguments_.mode ?? "charter";
       if (mode !== "smoke" && arguments_.charter === undefined) {
         return errorResult(`charter is required when mode is ${mode}`);
+      }
+      const routingProblem = await describeRoutingProblem(deps, { mode, routing: arguments_.routing });
+      if (routingProblem) {
+        return errorResult(routingProblem);
       }
 
       const resolution = await resolveExplicitProfileOverrides(deps, arguments_.profileId);

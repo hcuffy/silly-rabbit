@@ -109,4 +109,16 @@ describe("agent session (real chromium): script-verified end states", () => {
     ]);
     expect(result.outcomes[0]?.status).toBe("ok");
   });
+
+  it("refuses coordinate clicks again once a later observation drops the screenshot", async () => {
+    await page.goto(`${FIXTURE_BASE_URL}/dashboard`);
+    await session.observe({ includeScreenshot: true });
+    await session.observe({ includeScreenshot: false });
+    const box = await page.getByRole("button", { name: "Run widget" }).boundingBox();
+    const result = await session.executeBatch([
+      { kind: "click_at", x: Math.round((box?.x ?? 0) + (box?.width ?? 0) / 2), y: Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2) },
+    ]);
+    expect(result.outcomes[0]?.status).toBe("failed");
+    expect(result.outcomes[0]?.detail).toMatch(/screenshot/);
+  });
 });

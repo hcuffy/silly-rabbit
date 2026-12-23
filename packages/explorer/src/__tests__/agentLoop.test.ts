@@ -228,6 +228,19 @@ describe("runAgentLoop (mocked LLM, scripted session)", () => {
     expect(calls[0]?.model).toBe("claude-haiku-4-5");
   });
 
+  it("completes text-only when only a non-vision provider is configured and the snapshot is ambiguous", async () => {
+    const ambiguous: AgentObservation = { url: "http://t/a", aria: { text: "", truncated: false, estimatedTokens: 0, ambiguous: true } };
+    const { client, calls } = fakeClient([GOAL_TURN]);
+    const session = fakeSession({ observations: [ambiguous] });
+    const summary = await runAgentLoop(session, loopOptions(client, { providers: ["claude-cli"] }));
+
+    expect(summary).toMatchObject({ stopReason: "goal_reported", goalClaimed: true });
+    expect(session.observeCalls).toEqual([false, true, false]);
+    expect(calls[0]?.model).toBe("claude-cli:haiku");
+    const content = calls[0]?.messages[0]?.content;
+    expect(Array.isArray(content) && content.some((block) => block.type === "image")).toBe(false);
+  });
+
   it("honours needsVision from the model on the next turn", async () => {
     const { client } = fakeClient([{ ...CLICK_TURN, needsVision: true }, GOAL_TURN]);
     const session = fakeSession();
