@@ -95,6 +95,7 @@ async function main(): Promise<void> {
   const port = Number(process.env.PORT ?? 8000);
   const reproSpecDirectory = process.env.REPRO_SPEC_DIR ?? "./repro-specs";
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
+  const videoDirectory = process.env.RUN_VIDEO_DIR ?? "./run-videos";
   const screenshotStorageCapBytes = Number(process.env.SCREENSHOT_STORAGE_CAP_MB ?? DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
   const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
   const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
@@ -167,6 +168,7 @@ async function main(): Promise<void> {
     reproSpecDirectory,
     screenshotDirectory,
     screenshotStorageCapBytes,
+    videoDirectory,
     judgeClientFactory,
     maxLlmCalls,
     maxUsdPerRun,

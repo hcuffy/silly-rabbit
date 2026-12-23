@@ -19,6 +19,7 @@ import type { MockSeed, MockVariant } from "./mock/pages.js";
 import { MOCK_BASE_URL } from "./mock/constants.js";
 import { installMockTarget } from "./mock/routes.js";
 import { generateReproSpec } from "./reproSpec.js";
+import { toVideoFileName } from "./videoFileName.js";
 
 export { MOCK_BASE_URL };
 export const DEFAULT_LOCAL_STORE_PATH = ".silly-rabbit/driver-state.json";
@@ -43,6 +44,7 @@ export interface CharterLocalRunOptions {
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
   maxSteps?: number;
+  recordVideo?: boolean;
 }
 
 export interface CharterLocalRunResult {
@@ -54,6 +56,7 @@ export interface CharterLocalRunResult {
   costUsd: number;
   stepsUsed: number;
   authOutcome?: AuthOutcome;
+  videoPath?: string;
 }
 
 function buildSeed(): MockSeed {
@@ -77,6 +80,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
     maxLlmCalls,
     maxUsdPerRun,
     maxSteps,
+    recordVideo,
   } = options;
   const usingMock = options.baseUrl === undefined && loginCreds === undefined && storageState === undefined;
   const baseUrl = options.baseUrl ?? MOCK_BASE_URL;
@@ -100,6 +104,8 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
   try {
     const store = await loadLocalStore(statePath);
     let authOutcome: AuthOutcome | undefined;
+    let videoPath: string | undefined;
+    const destinationPath = join(outputDirectory, "videos", toVideoFileName(runId));
     const observations = await explore({
       charter,
       mode,
@@ -116,6 +122,14 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       },
       installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
       charterNav: { locationsPath },
+      recordVideo: recordVideo
+        ? {
+            destinationPath,
+            onSaved: () => {
+              videoPath = destinationPath;
+            },
+          }
+        : undefined,
       onBeforeNavigate: applyNavigationGuards
         ? (url) => {
             assertAllowedUrl(url, allowedDomains);
@@ -163,6 +177,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       costUsd: output.costUsd,
       stepsUsed: observations.length,
       authOutcome,
+      videoPath,
     };
   } finally {
     await browser.close();

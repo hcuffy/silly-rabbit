@@ -1,4 +1,4 @@
-import { TargetProfileSchema } from "@silly-rabbit/shared";
+import { StorageStateMetadataSchema, TargetProfileSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { request, reviveDates } from "./apiClient.js";
 
@@ -64,4 +64,45 @@ export async function activateTargetProfile(id: string): Promise<void> {
 
 export async function deactivateTargetProfile(): Promise<void> {
   await request("/target-profiles/active", { method: "DELETE" });
+}
+
+const LoginStateResponseSchema = z.object({
+  configured: z.boolean(),
+  metadata: StorageStateMetadataSchema.nullable(),
+});
+export type LoginState = z.infer<typeof LoginStateResponseSchema>;
+
+const LoginCaptureStatusSchema = z.enum(["AWAITING_LOGIN", "SAVING", "SAVED", "CANCELLED", "CLOSED", "TIMED_OUT", "FAILED"]);
+export type LoginCaptureStatus = z.infer<typeof LoginCaptureStatusSchema>;
+
+const LoginCaptureSchema = z.object({
+  captureId: z.string(),
+  profileId: z.string(),
+  status: LoginCaptureStatusSchema,
+  loginUrl: z.string(),
+});
+export type LoginCapture = z.infer<typeof LoginCaptureSchema>;
+
+export async function getLoginState(profileId: string): Promise<LoginState> {
+  const response = await request(`/target-profiles/${profileId}/login-state`);
+  return LoginStateResponseSchema.parse(await response.json());
+}
+
+export async function startLoginCapture(profileId: string): Promise<LoginCapture> {
+  const response = await request(`/target-profiles/${profileId}/login-state/capture`, { method: "POST" });
+  return LoginCaptureSchema.parse(await response.json());
+}
+
+export async function getLoginCapture(profileId: string, captureId: string): Promise<LoginCapture> {
+  const response = await request(`/target-profiles/${profileId}/login-state/capture/${captureId}`);
+  return LoginCaptureSchema.parse(await response.json());
+}
+
+export async function confirmLoginCapture(profileId: string, captureId: string): Promise<LoginCapture> {
+  const response = await request(`/target-profiles/${profileId}/login-state/capture/${captureId}/confirm`, { method: "POST" });
+  return LoginCaptureSchema.parse(await response.json());
+}
+
+export async function cancelLoginCapture(profileId: string, captureId: string): Promise<void> {
+  await request(`/target-profiles/${profileId}/login-state/capture/${captureId}`, { method: "DELETE" });
 }

@@ -17,6 +17,7 @@ export const RunFileSchema = z
     charters: z.array(NonEmptyText).min(1).max(MAX_CHARTERS_PER_RUN_FILE).optional(),
     routes: RouteScopeSchema.optional(),
     budget: RunBudgetSchema.optional(),
+    recordVideo: z.boolean().optional(),
   })
   .superRefine((run, context) => {
     if (run.mode === "charter" && run.charters === undefined) {

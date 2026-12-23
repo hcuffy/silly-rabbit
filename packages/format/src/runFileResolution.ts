@@ -8,6 +8,7 @@ export interface ResolvedRunRequest {
   profile?: string;
   routes: RouteScope;
   budget: RunBudget;
+  recordVideo?: boolean;
 }
 
 export function resolveRunFile(run: RabbitRun): ResolvedRunRequest[] {
@@ -17,6 +18,7 @@ export function resolveRunFile(run: RabbitRun): ResolvedRunRequest[] {
     profile: run.profile,
     routes: { include: run.routes?.include ?? [], exclude: run.routes?.exclude ?? [] },
     budget: { ...run.budget },
+    recordVideo: run.recordVideo,
   };
   const charters = run.mode === "smoke" ? [describeSmokeCharter(run.name)] : (run.charters ?? []);
   return charters.map((charter) => ({ ...shared, charter }));
