@@ -63,6 +63,10 @@ export class RunRepo {
     await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(parsed) });
   }
 
+  async markRunning(id: string): Promise<void> {
+    await this.collection.updateOne({ _id: id, status: "PENDING" }, { $set: { status: "RUNNING" } });
+  }
+
   async appendStep(id: string, step: RunStep): Promise<void> {
     await this.collection.updateOne({ _id: id, status: "RUNNING" }, { $push: { steps: step }, $set: { stepsUsed: step.index + 1 } });
   }

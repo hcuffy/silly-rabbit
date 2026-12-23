@@ -37,7 +37,13 @@ export function useLoginCapture(profileId: string, captureId: string | undefined
       return capture;
     },
     enabled: captureId !== undefined,
-    refetchInterval: (query) => (query.state.data && !CAPTURE_POLL_STATUSES.includes(query.state.data.status) ? false : CAPTURE_POLL_INTERVAL_MS),
+    refetchInterval: (query) => {
+      if (query.state.status === "error") {
+        return false;
+      }
+      return query.state.data && !CAPTURE_POLL_STATUSES.includes(query.state.data.status) ? false : CAPTURE_POLL_INTERVAL_MS;
+    },
+    retry: false,
   });
 }
 

@@ -107,7 +107,8 @@ export function useDeleteRun() {
   const queryClient = useQueryClient();
   return useMutation<void, Error, Pick<Run, "id" | "charter">>({
     mutationFn: deleteRunRequest,
-    onSuccess: () => {
+    onSuccess: (_result, run) => {
+      queryClient.removeQueries({ queryKey: ["runDetail", run.id] });
       void queryClient.invalidateQueries({ queryKey: ["runs"] });
     },
   });

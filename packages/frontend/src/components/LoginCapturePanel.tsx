@@ -20,8 +20,9 @@ export function LoginCapturePanel({ profileId }: { profileId: string }) {
   const cancelMutation = useCancelLoginCapture(profileId, captureId);
 
   const status = captureQuery.data?.status;
-  const isCapturing = captureId !== undefined && (status === undefined || status === "AWAITING_LOGIN" || status === "SAVING");
-  const errorMessage = startMutation.error?.message ?? confirmMutation.error?.message ?? cancelMutation.error?.message;
+  const isCaptureLost = captureQuery.isError;
+  const isCapturing = captureId !== undefined && !isCaptureLost && (status === undefined || status === "AWAITING_LOGIN" || status === "SAVING");
+  const errorMessage = startMutation.error?.message ?? confirmMutation.error?.message ?? cancelMutation.error?.message ?? captureQuery.error?.message;
   const capturedAt = loginState.data?.metadata ? new Date(loginState.data.metadata.capturedAt) : undefined;
 
   function handleStart(): void {

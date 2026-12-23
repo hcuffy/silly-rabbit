@@ -71,4 +71,18 @@ describe("RunRepo.appendStep", () => {
     expect(runs.find((candidate) => candidate.id === run.id)?.steps).toBeUndefined();
     expect((await runRepo.get(run.id))?.steps).toHaveLength(1);
   });
+
+  it("markRunning moves PENDING to RUNNING but never overwrites a CANCELLED run", async () => {
+    const pending = makeRun("PENDING");
+    const cancelledBeforeStart = makeRun("PENDING");
+    await runRepo.create(pending);
+    await runRepo.create(cancelledBeforeStart);
+    await runRepo.cancel(cancelledBeforeStart.id);
+
+    await runRepo.markRunning(pending.id);
+    await runRepo.markRunning(cancelledBeforeStart.id);
+
+    expect((await runRepo.get(pending.id))?.status).toBe("RUNNING");
+    expect((await runRepo.get(cancelledBeforeStart.id))?.status).toBe("CANCELLED");
+  });
 });
