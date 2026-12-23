@@ -1,4 +1,12 @@
-import { getTriggeredBy, installNavigationGuard, launchChromium, login, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
+import {
+  establishAuthenticatedSession,
+  extractAuthOutcome,
+  getTriggeredBy,
+  installNavigationGuard,
+  launchChromium,
+  type ActionDescriptor,
+  type LoginCreds,
+} from "@silly-rabbit/driver";
 import { locateSection, sweepNavMapEntries, trackClientUsage } from "@silly-rabbit/explorer";
 import type { NavMap, NavMapEntry, Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
@@ -6,14 +14,16 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { runExplorerTestRun, type ExplorerOrchestratorDeps } from "./explorerOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
+import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
 import { assertAllowedUrl, assertNotProductionUrl, buildNavigationAllowedCheck } from "./safety.js";
 
-export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps {
+export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps, ProfileAuthenticationDeps {
   runRepo: RunRepo;
   loginCreds?: LoginCreds;
+  storageState?: string;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   maxConcurrentRuns?: number;
   maxLlmCalls?: number;
@@ -125,6 +135,7 @@ async function runFailed(run: Run, deps: ExplorerRunLifecycleDeps, error: unknow
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
+      authOutcome: extractAuthOutcome(error),
     });
   } catch (updateError) {
     console.error("explorerRunLifecycle: failed to persist FAILED status for run", run.id, updateError);
@@ -155,7 +166,8 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
     }
     registryEntry.browser = browser;
     try {
-      const context = await browser.newContext();
+      const loginState = await resolveLoginState(deps);
+      const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
       if (deps.installRoutes) {
         await deps.installRoutes(context);
       }
@@ -170,12 +182,15 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         assertNotProductionUrl(url, deps.productionUrlPatterns);
       };
 
-      if (deps.loginCreds) {
-        await login(page, deps.loginCreds, onBeforeNavigate);
-      } else {
-        onBeforeNavigate(run.targetBaseUrl);
-        await page.goto(run.targetBaseUrl);
-      }
+      const authOutcome = await establishAuthenticatedSession({
+        page,
+        targetUrl: run.targetBaseUrl,
+        loginCreds: deps.loginCreds,
+        loginUrl: deps.loginUrl,
+        storedLogin: loginState,
+        onBeforeNavigate,
+      });
+      await deps.runRepo.updateStatus(run.id, { authOutcome });
 
       const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
         maxLlmCalls: deps.maxLlmCalls,

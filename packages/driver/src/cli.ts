@@ -15,6 +15,8 @@ import type { LoginCreds } from "./login.js";
 import type { MockVariant } from "./mock/pages.js";
 import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
 import { closeMongo, connectMongo, RunStore } from "./runStore.js";
+import { extractAuthOutcome } from "./authentication.js";
+import { loadLoginState, resolveStorageStateDirectory, type StoredLoginState } from "./storageStateStore.js";
 import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
 import { getTriggeredBy } from "./triggeredBy.js";
 
@@ -130,6 +132,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     let baseUrl = process.env.TARGET_BASE_URL ?? MOCK_BASE_URL;
     let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
     let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
+    let loginUrl: string | undefined;
+    let storedLogin: StoredLoginState | undefined;
     const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
 
     if (values.profile) {
@@ -145,6 +149,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       baseUrl = overrides.baseUrl;
       allowedDomains = overrides.allowedDomains;
       locationsPath = overrides.charterNav.locationsPath;
+      loginUrl = overrides.loginUrl;
+      storedLogin = loginCreds ? undefined : await loadLoginState(resolveStorageStateDirectory(process.env), overrides.profileId);
     }
 
     if (loginCreds) {
@@ -186,9 +192,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         statePath,
         outputDirectory,
         judgeClientFactory,
-        baseUrl: loginCreds ? baseUrl : undefined,
+        baseUrl: loginCreds || storedLogin ? baseUrl : undefined,
         variant,
         loginCreds,
+        storageState: storedLogin?.storageState,
+        storageStateCapturedAt: storedLogin?.capturedAt,
+        loginUrl,
         allowedDomains,
         productionUrlPatterns,
         locationsPath,
@@ -202,6 +211,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         stepsUsed: result.stepsUsed,
         llmCallsUsed: result.llmCallsUsed,
         costUsd: result.costUsd,
+        authOutcome: result.authOutcome,
       });
 
       console.log(
@@ -222,6 +232,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         status: "FAILED",
         finishedAt: new Date(),
         error: error instanceof Error ? error.message : String(error),
+        authOutcome: extractAuthOutcome(error),
       });
       throw error;
     }

@@ -13,7 +13,9 @@ export interface TargetProfileLoginCreds {
 }
 
 export interface TargetProfileOverrides {
+  profileId: string;
   baseUrl: string;
+  loginUrl?: string;
   loginCreds?: TargetProfileLoginCreds;
   allowedDomains: string[];
   charterNav: { locationsPath?: string };
@@ -40,7 +42,9 @@ function buildLoginCreds(profile: TargetProfile): TargetProfileLoginCreds | unde
 
 export function buildTargetProfileOverrides(profile: TargetProfile): TargetProfileOverrides {
   return {
+    profileId: profile.id,
     baseUrl: profile.baseUrl,
+    loginUrl: profile.loginUrl,
     loginCreds: buildLoginCreds(profile),
     allowedDomains: profile.allowedDomains,
     charterNav: { locationsPath: profile.locationsPath },

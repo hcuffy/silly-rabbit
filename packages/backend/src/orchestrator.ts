@@ -1,10 +1,18 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike, type CapturedObservation } from "@silly-rabbit/engine";
-import { explore, getTriggeredBy, launchChromium, type ActionDescriptor, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
+import {
+  explore,
+  extractAuthOutcome,
+  getTriggeredBy,
+  launchChromium,
+  type ActionDescriptor,
+  type CharterNavConfig,
+  type LoginCreds,
+} from "@silly-rabbit/driver";
 import type { AppMap, AppMapScreen, Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
+import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
@@ -22,7 +30,7 @@ import {
 
 export { RunCapacityError, waitForInFlightRuns, trackInFlightRun, reserveRunSlot } from "./runConcurrency.js";
 
-export interface OrchestratorDeps {
+export interface OrchestratorDeps extends ProfileAuthenticationDeps {
   runRepo: RunRepo;
   findingRepo: FindingRepo;
   baselineRepo: BaselineRepo;
@@ -156,6 +164,7 @@ async function runFailed(run: Run, deps: OrchestratorDeps, error: unknown): Prom
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
+      authOutcome: extractAuthOutcome(error),
     });
   } catch (updateError) {
     console.error("orchestrator: failed to persist FAILED status for run", run.id, updateError);
@@ -177,10 +186,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
 
     const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
 
-    let storageState: string | undefined;
-    if (!deps.loginCreds && deps.storageState && existsSync(deps.storageState)) {
-      storageState = deps.storageState;
-    }
+    const loginState = await resolveLoginState(deps);
 
     if (registryEntry.cancelRequested) {
       return;
@@ -200,7 +206,10 @@ async function executeRun(run: Run, deps: OrchestratorDeps): Promise<void> {
         baseUrl: run.targetBaseUrl,
         browser,
         loginCreds: deps.loginCreds,
-        storageState,
+        storageState: loginState?.storageState,
+        storageStateCapturedAt: loginState?.capturedAt,
+        loginUrl: deps.loginUrl,
+        onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
         installRoutes: deps.installRoutes,
         maxSteps: deps.maxSteps,
         charterNav: deps.charterNav,

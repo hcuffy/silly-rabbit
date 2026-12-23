@@ -1,5 +1,5 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike } from "@silly-rabbit/engine";
-import type { Finding } from "@silly-rabbit/shared";
+import type { AuthOutcome, Finding } from "@silly-rabbit/shared";
 import {
   assertAllowedUrl,
   assertNotDestructive,
@@ -14,6 +14,7 @@ import { explore } from "./explore.js";
 import { launchChromium } from "./launchChromium.js";
 import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
 import type { LoginCreds } from "./login.js";
+import type { BrowserStorageState } from "./storageStateStore.js";
 import type { MockSeed, MockVariant } from "./mock/pages.js";
 import { installMockTarget } from "./mock/routes.js";
 import { generateReproSpec } from "./reproSpec.js";
@@ -30,6 +31,9 @@ export interface CharterLocalRunOptions {
   baseUrl?: string;
   variant?: MockVariant;
   loginCreds?: LoginCreds;
+  storageState?: BrowserStorageState;
+  storageStateCapturedAt?: Date;
+  loginUrl?: string;
   allowedDomains?: readonly string[];
   productionUrlPatterns?: readonly RegExp[];
   locationsPath?: string;
@@ -45,6 +49,7 @@ export interface CharterLocalRunResult {
   llmCallsUsed: number;
   costUsd: number;
   stepsUsed: number;
+  authOutcome?: AuthOutcome;
 }
 
 function buildSeed(): MockSeed {
@@ -61,11 +66,14 @@ export async function runCharterAgainstLocalStore(
     outputDirectory,
     judgeClientFactory,
     loginCreds,
+    storageState,
+    storageStateCapturedAt,
+    loginUrl,
     locationsPath,
     maxLlmCalls,
     maxUsdPerRun,
   } = options;
-  const usingMock = options.baseUrl === undefined && loginCreds === undefined;
+  const usingMock = options.baseUrl === undefined && loginCreds === undefined && storageState === undefined;
   const baseUrl = options.baseUrl ?? MOCK_BASE_URL;
   const variant = options.variant ?? "baseline";
   const allowedDomains = options.allowedDomains ?? [];
@@ -86,11 +94,18 @@ export async function runCharterAgainstLocalStore(
   const browser = await launchChromium();
   try {
     const store = await loadLocalStore(statePath);
+    let authOutcome: AuthOutcome | undefined;
     const observations = await explore({
       charter,
       baseUrl,
       browser,
       loginCreds,
+      storageState,
+      storageStateCapturedAt,
+      loginUrl,
+      onAuthOutcome: (outcome) => {
+        authOutcome = outcome;
+      },
       installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
       charterNav: { locationsPath },
       onBeforeNavigate: applyNavigationGuards
@@ -142,6 +157,7 @@ export async function runCharterAgainstLocalStore(
       llmCallsUsed: output.llmCallsUsed,
       costUsd: output.costUsd,
       stepsUsed: observations.length,
+      authOutcome,
     };
   } finally {
     await browser.close();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AuthOutcomeSchema } from "./authOutcome.js";
 
 export const SessionReplayRunSummarySchema = z.object({
   stepsExecuted: z.number().int().min(0),
@@ -19,6 +20,7 @@ export const SessionReplayRunSchema = z.object({
   error: z.string().optional(),
   cycleId: z.string().uuid().optional(),
   replayRunNumber: z.number().int().min(1).optional(),
+  authOutcome: AuthOutcomeSchema.optional(),
 });
 
 export type SessionReplayRunSummary = z.infer<typeof SessionReplayRunSummarySchema>;

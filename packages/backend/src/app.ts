@@ -9,6 +9,7 @@ import { registerCycleRoutes } from "./cycleRoutes.js";
 import { startExplorerRun, type ExplorerRunLifecycleDeps } from "./explorerRunLifecycle.js";
 import { registerFeatureDocumentRoutes } from "./featureDocumentRoutes.js";
 import { registerFindingRoutes } from "./findingRoutes.js";
+import { registerLoginStateRoutes } from "./loginStateRoutes.js";
 import { registerNavMapRoutes } from "./navMapRoutes.js";
 import { RunCapacityError, startRun, type OrchestratorDeps } from "./orchestrator.js";
 import type { ActiveCycleRepo } from "./repos/activeCycleRepo.js";
@@ -29,6 +30,7 @@ export type AppDeps = OrchestratorDeps &
     activeTargetProfileRepo?: ActiveTargetProfileRepo;
     navMapRepo?: NavMapRepo;
     activeCycleRepo?: ActiveCycleRepo;
+    loginCaptureHeadless?: boolean;
     corsOrigins: string[];
     dashboardPassword: string;
     sessionSecret: string;
@@ -224,6 +226,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerCancelDeleteRoutes(app, deps);
   if (deps.targetProfileRepo && deps.activeTargetProfileRepo) {
     registerTargetProfileRoutes(app, deps);
+    if (deps.storageStateDirectory) {
+      registerLoginStateRoutes(app, { ...deps, targetProfileRepo: deps.targetProfileRepo, storageStateDirectory: deps.storageStateDirectory });
+    }
   }
   if (deps.cycleRepo && deps.activeCycleRepo) {
     registerCycleRoutes(app, deps);

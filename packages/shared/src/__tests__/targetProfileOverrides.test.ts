@@ -26,6 +26,16 @@ describe("buildTargetProfileOverrides (shared, pure — reused by dashboard/CLI/
     expect(overrides.charterNav).toEqual({ locationsPath: "/fleet/auth/platform/locations" });
   });
 
+  it("carries profileId and loginUrl even without credentials, so a stored login can be located and a login wall recognised", () => {
+    const profile = makeProfile({ loginUrl: "https://release.example.com/login" });
+
+    const overrides = buildTargetProfileOverrides(profile);
+
+    expect(overrides.profileId).toBe(profile.id);
+    expect(overrides.loginUrl).toBe("https://release.example.com/login");
+    expect(overrides.loginCreds).toBeUndefined();
+  });
+
   it("builds loginCreds when every required login field is present", () => {
     const profile = makeProfile({
       loginUrl: "https://release.example.com/login",

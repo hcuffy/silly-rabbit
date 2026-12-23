@@ -100,7 +100,7 @@ Required, no default — the backend refuses to start without it. `SESSION_SECRE
 
 ### Target login (the app under test)
 
-How the agent authenticates _into the app it's testing_. Applies to both exploration modes. Two options — auto-login is preferred (session never stale); storageState is the fallback. Also set `ALLOWED_DOMAINS` (comma-separated hostnames) to your target's host — leaving it empty starts the backend fine but fails every real-target run's first safety check; the backend logs a warning at startup naming this exact consequence if you forget.
+How the agent authenticates _into the app it's testing_. Applies to both exploration modes. Three options — auto-login is preferred for simple form logins (session never stale); bring-your-own-login (Option C) covers SSO / OAuth / MFA / captcha apps; a single global storageState file (Option B) is the legacy fallback. Also set `ALLOWED_DOMAINS` (comma-separated hostnames) to your target's host — leaving it empty starts the backend fine but fails every real-target run's first safety check; the backend logs a warning at startup naming this exact consequence if you forget.
 
 #### Option A — Auto-login (preferred)
 
@@ -140,6 +140,31 @@ STORAGE_STATE_PATH=/absolute/path/to/.silly-rabbit/auth.json
 ```
 
 **3. Restart the backend.** If the file is absent or the var is unset, runs proceed unauthenticated. Auto-login takes precedence when all six `TARGET_*` vars are set.
+
+#### Option C — Bring your own login (per target profile)
+
+For apps behind SSO, OAuth, MFA or captcha: sign in once, by hand, in a real browser window, and Silly Rabbit keeps the resulting cookies and `localStorage` for that target profile. No password is stored for this path.
+
+**1. Capture** — from the dashboard (`POST /target-profiles/:id/login-state/capture`, then `.../capture/:captureId/confirm` once you are signed in) or from the CLI:
+
+```bash
+pnpm --filter driver capture-login --profile "<profile name or id>"
+```
+
+A headed Chromium window opens on the profile's login URL (or base URL). Sign in however the app requires, then press Enter in the terminal. The window must target a host on the profile's `allowedDomains`.
+
+**2. Storage** — one `0600` file per profile in `~/.silly-rabbit/storage-states/<profileId>.json` (directory `0700`; override with `STORAGE_STATE_DIR`). It lives outside the repo, is never returned by any API response, and is deleted with the profile. Treat it like a password: anyone who can read the file is signed in as you.
+
+**3. Every run attaches it automatically** — charter runs, explorer runs, session replays and nav-map crawls of the active profile. Before testing, the run checks that the stored login still works and records an `authOutcome` on the run record:
+
+| `loginStatus`     | Meaning                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `authenticated`   | Credentials logged in, or the stored login reached the app without hitting a login wall.                            |
+| `expired`         | A stored login was applied but the app sent it to a login wall. The run **fails fast** — re-capture the login.      |
+| `unauthenticated` | Nothing was configured and the target showed a login wall. The run continues, but its record says it is logged out. |
+| `not_configured`  | No credentials or stored login for this run, and no login wall was seen.                                            |
+
+`POST /target-profiles/:id/login-state/verify` re-checks a stored login on demand; `GET .../login-state` returns capture time and origins (never values); `DELETE .../login-state` forgets it. Auto-login credentials (Option A) take precedence over a stored login. `sessionStorage` is not captured by Playwright.
 
 ## License
 

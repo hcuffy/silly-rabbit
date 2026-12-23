@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AuthOutcomeSchema } from "./authOutcome.js";
 
 export const RunSchema = z.object({
   id: z.string().uuid(),
@@ -14,6 +15,7 @@ export const RunSchema = z.object({
   triggeredBy: z.string().optional(),
   cycleId: z.string().uuid().optional(),
   cycleRunNumber: z.number().int().min(1).optional(),
+  authOutcome: AuthOutcomeSchema.optional(),
 });
 
 export type Run = z.infer<typeof RunSchema>;

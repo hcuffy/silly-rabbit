@@ -1,9 +1,10 @@
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
-import type { ActionDescriptor, LoginCreds } from "@silly-rabbit/driver";
+import { resolveStorageStateDirectory, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { buildApp } from "./app.js";
+import { closeAllLoginCaptures } from "./loginCaptureRegistry.js";
 import { closeMongo, connectMongo } from "./db/connection.js";
 import { ActiveCycleRepo } from "./repos/activeCycleRepo.js";
 import { ActiveTargetProfileRepo } from "./repos/activeTargetProfileRepo.js";
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
   const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
   const loginCreds = parseLoginCreds(process.env);
   const storageState = process.env.STORAGE_STATE_PATH || undefined;
+  const storageStateDirectory = resolveStorageStateDirectory(process.env);
   const allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
   warnIfAllowedDomainsEmpty(allowedDomains);
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
@@ -171,6 +173,7 @@ async function main(): Promise<void> {
     maxConcurrentRuns,
     loginCreds,
     storageState,
+    storageStateDirectory,
     allowedDomains,
     productionUrlPatterns,
     charterNav,
@@ -190,6 +193,7 @@ async function main(): Promise<void> {
 
   const shutdown = async (): Promise<void> => {
     await app.close();
+    await closeAllLoginCaptures();
     await waitForInFlightRuns(SHUTDOWN_RUN_DRAIN_TIMEOUT_MS);
     await closeMongo(connection);
     process.exit(0);

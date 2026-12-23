@@ -1,3 +1,4 @@
+import { deleteLoginState } from "@silly-rabbit/driver";
 import type { TargetProfile } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
@@ -139,6 +140,9 @@ export function registerTargetProfileRoutes(app: FastifyInstance, deps: AppDeps)
     }
 
     await targetProfileRepo.delete(request.params.id);
+    if (deps.storageStateDirectory) {
+      await deleteLoginState(deps.storageStateDirectory, request.params.id);
+    }
     return reply.status(204).send();
   });
 
