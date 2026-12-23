@@ -43,7 +43,6 @@ function fakeJudgeClient(response: AnthropicMessageResponse): AnthropicLike {
 
 const HYPOTHESIS_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const RUN_ID = "run-1";
-const RUN_STARTED_AT = new Date("2026-07-26T00:00:00.000Z");
 
 const CREATE_AND_LIST_PAGE = `
   <html><body>
@@ -90,7 +89,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -110,7 +108,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -131,7 +128,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check({ description: "Submit with a bad value", category: "long_string" }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -142,7 +138,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check({ description: "Submit with a bad value", category: "empty_required" }),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 
@@ -192,7 +187,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
         hypothesisId: HYPOTHESIS_ID,
         check: check({ inputValues: { Email: "new@example.com" }, targetElement: "Save" }),
         runId: RUN_ID,
-        runStartedAt: RUN_STARTED_AT,
         judge: { clientFactory: () => client },
       });
 
@@ -234,7 +228,6 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       hypothesisId: HYPOTHESIS_ID,
       check: check(),
       runId: RUN_ID,
-      runStartedAt: RUN_STARTED_AT,
       judge: { clientFactory: () => client },
     });
 

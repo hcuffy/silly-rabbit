@@ -21,7 +21,6 @@ export interface BoundaryCheckInput {
   hypothesisId: string;
   check: BoundaryCheck;
   runId: string;
-  runStartedAt: Date;
   judge: OutcomeJudgeOptions;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;

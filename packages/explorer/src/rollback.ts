@@ -103,13 +103,12 @@ export async function rollback(page: Page, locator: RollbackLocator, options: Ro
   }
 
   const rowLocator = page.getByRole(candidates.role as PlaywrightRole).filter({ hasText: locator.marker });
-  const verifiedMarkerMatch = matchesLocator(row, locator) && (await rowLocator.count()) === 1;
-
-  const action: ActionDescriptor = { role: "button", accessibleName: deleteButtonName };
-  await options.onBeforeRollbackDelete?.(action, verifiedMarkerMatch);
-  if (!verifiedMarkerMatch) {
+  if ((await rowLocator.count()) !== 1) {
     return { status: "FAILED", reason: "marker not verified on a single live row" };
   }
+
+  const action: ActionDescriptor = { role: "button", accessibleName: deleteButtonName };
+  await options.onBeforeRollbackDelete?.(action, true);
   await rowLocator.getByRole("button", { name: deleteButtonName }).click();
 
   await clickDialogConfirmation(page, options);

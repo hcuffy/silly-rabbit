@@ -149,7 +149,6 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
         hypothesisId: hypothesis.id,
         check: hypothesis.boundaryCheck,
         runId,
-        runStartedAt: input.runStartedAt,
         judge: { clientFactory: deps.judgeClientFactory, model: deps.outcomeJudgeModel },
         onBeforeNavigate: deps.onBeforeNavigate,
         onBeforeAction: deps.onBeforeAction,

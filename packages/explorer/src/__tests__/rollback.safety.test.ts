@@ -86,7 +86,7 @@ describe("rollback safety (marker-only cleanup, verified flag, dialog-scoped con
     expect(flags).toEqual([true]);
   });
 
-  it("passes verified=false and refuses to click when the marker is only in the accessibility tree, not live text", async () => {
+  it("returns FAILED without calling the hook or clicking when the marker is only in the accessibility tree, not live text", async () => {
     await page.setContent(`
       <html><body>
         <table>
@@ -108,7 +108,7 @@ describe("rollback safety (marker-only cleanup, verified flag, dialog-scoped con
         },
       },
     );
-    expect(flags).toEqual([false]);
+    expect(flags).toEqual([]);
     expect(result).toEqual({ status: "FAILED", reason: "marker not verified on a single live row" });
     expect(await page.getByRole("row").count()).toBe(2);
   });
