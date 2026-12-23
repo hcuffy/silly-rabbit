@@ -29,6 +29,23 @@ export interface ExploreOptions {
   charterNav?: CharterNavConfig;
 }
 
+function buildNavigationCheck(
+  options: ExploreOptions,
+  onExcludedRouteBlocked: () => void,
+): NavigationGuardOptions["isNavigationAllowed"] | undefined {
+  const excludePatterns = options.routes?.exclude;
+  if (!options.isNavigationAllowed && (!excludePatterns || excludePatterns.length === 0)) {
+    return undefined;
+  }
+  return (url) => {
+    if (isRouteExcluded(url, excludePatterns)) {
+      onExcludedRouteBlocked();
+      return { allowed: false, reason: `route excluded by routes.exclude: ${url}` };
+    }
+    return options.isNavigationAllowed?.(url) ?? { allowed: true };
+  };
+}
+
 export async function explore(options: ExploreOptions): Promise<CapturedObservation[]> {
   const plan = resolveExplorationPlan({
     mode: options.mode ?? DEFAULT_RUN_MODE,
@@ -46,8 +63,12 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
 
     const page = await context.newPage();
-    if (options.isNavigationAllowed) {
-      await installNavigationGuard(page, { isNavigationAllowed: options.isNavigationAllowed });
+    let excludedRouteBlocked = false;
+    const isNavigationAllowed = buildNavigationCheck(options, () => {
+      excludedRouteBlocked = true;
+    });
+    if (isNavigationAllowed) {
+      await installNavigationGuard(page, { isNavigationAllowed });
     }
     const handle = attachCapture(page);
 
@@ -59,14 +80,25 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
 
     for (const step of steps) {
       handle.reset();
+      excludedRouteBlocked = false;
       if (step.kind === "navigate") {
         const url = `${options.baseUrl}${step.path}`;
         if (isRouteExcluded(url, options.routes?.exclude)) {
           continue;
         }
         await options.onBeforeNavigate?.(url);
-        await page.goto(url);
+        try {
+          await page.goto(url);
+        } catch (error) {
+          if (excludedRouteBlocked) {
+            continue;
+          }
+          throw error;
+        }
       } else {
+        if (isRouteExcluded(page.url(), options.routes?.exclude)) {
+          continue;
+        }
         const snapshot = await page.ariaSnapshot();
         const tree = parseAriaSnapshot(snapshot);
         const firstLink = findFirstNode(tree, (node) => node.role === "link");
@@ -85,6 +117,9 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         await link.click();
       }
       await page.waitForLoadState("networkidle");
+      if (excludedRouteBlocked || isRouteExcluded(page.url(), options.routes?.exclude)) {
+        continue;
+      }
       observations.push(await captureObservation(page, handle));
     }
 

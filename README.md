@@ -112,7 +112,8 @@ budget: { maxLlmCalls: 10, maxUsdPerRun: 0.25, maxSteps: 20 }
 ```
 
 - CLI: `pnpm --filter driver explore --config nightly` reads `./nightly.rabbit.yaml` from the current directory (anything containing `/` or ending in `.yaml` is read as a path). One run is started per charter, with `--run` as the id prefix. `--config` cannot be combined with `--charter`, `--mode` or `--profile`.
-- Backend: set `RUN_CONFIG_DIR` to a directory of run files, then `POST /runs/from-config` with `{ "config": "nightly" }`. The name is a bare file name inside that directory; the endpoint is disabled while the variable is unset.
+- Backend: set `RUN_CONFIG_DIR` to a directory of run files, then `POST /runs/from-config` with `{ "config": "nightly" }`. The name is a bare file name inside that directory; a symlink that resolves outside that directory is refused, and the endpoint is disabled while the variable is unset.
+- `routes.exclude` aborts direct navigations into an excluded route and drops any observation whose final URL is excluded (redirects, `pushState`, hash changes). Chromium still fetches a server-redirect hop before the landing page is discarded, because Playwright does not route redirect hops.
 - A run file can only tighten things: budgets can lower `MAX_LLM_CALLS`, `MAX_USD_PER_RUN` and `MAX_STEPS` but never raise them, and the file has no way to widen `ALLOWED_DOMAINS` or switch off a safety guard. Unknown keys, a missing `mode`, a wrong-shaped route or an API-key-looking value are rejected with `file:line:column`.
 
 ## Configure your real target

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -46,8 +46,39 @@ describe("run files on disk", () => {
     expect((await loadRunFileByReference(join(directory, "smoke.rabbit.yaml"), "/elsewhere")).requests[0]?.mode).toBe("smoke");
   });
 
-  it.each(["../escape", "a/b", "..", ".hidden", "name with space", "smoke.rabbit.yaml/../x", ""])("rejects the unsafe name %j", async (name) => {
-    await expect(loadRunFileByName(name, directory)).rejects.toThrow(RunFileError);
+  it.each(["../escape", "../smoke", "a/b", "/etc/passwd", "..", ".hidden", "name with space", "smoke.rabbit.yaml/../x", "a\\b", ""])(
+    "rejects the unsafe name %j as an invalid run file name",
+    async (name) => {
+      const error = await loadRunFileByName(name, directory).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(RunFileError);
+      expect((error as RunFileError).message).toContain("invalid run file name");
+    },
+  );
+
+  it("rejects a symlink that points outside the run file directory, but accepts one that stays inside", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "silly-rabbit-run-files-outside-"));
+    await writeFile(join(outside, "secret.rabbit.yaml"), SMOKE_SOURCE);
+    await symlink(join(outside, "secret.rabbit.yaml"), join(directory, "escape.rabbit.yaml"));
+    await symlink(join(directory, "smoke.rabbit.yaml"), join(directory, "alias.rabbit.yaml"));
+
+    await expect(loadRunFileByName("escape", directory)).rejects.toThrow(/resolves outside the run file directory/);
+    expect((await loadRunFileByName("alias", directory)).requests[0]?.mode).toBe("smoke");
+  });
+
+  it("accepts a run file directory that is itself a symlink", async () => {
+    const linkParent = await mkdtemp(join(tmpdir(), "silly-rabbit-run-files-link-"));
+    await symlink(directory, join(linkParent, "configs"));
+
+    expect((await loadRunFileByName("smoke", join(linkParent, "configs"))).requests[0]?.mode).toBe("smoke");
+  });
+
+  it("does not list symlinked run files during discovery", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "silly-rabbit-run-files-outside-"));
+    await writeFile(join(outside, "secret.rabbit.yaml"), SMOKE_SOURCE);
+    await symlink(join(outside, "secret.rabbit.yaml"), join(directory, "escape.rabbit.yaml"));
+
+    expect((await discoverRunFiles(directory)).map((entry) => entry.name)).not.toContain("escape");
   });
 
   it("reports a missing file by path", async () => {

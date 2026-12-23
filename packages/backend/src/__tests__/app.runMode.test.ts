@@ -2,7 +2,7 @@ import type { AnthropicLike } from "@silly-rabbit/engine";
 import { installMockTarget, type MockSeed } from "@silly-rabbit/driver";
 import type { Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
@@ -188,14 +188,45 @@ describe("Fastify app — run mode on POST /runs and *.rabbit.yaml run files on 
     expect(response.json<{ error: string }>().error).toMatch(/no target/);
   });
 
-  it.each(["../quick", "missing", "quick.rabbit.yaml", "a/b"])(
-    "POST /runs/from-config rejects the name %j without leaving the directory",
+  it.each(["../quick", "a/b", "/etc/passwd", "..", ".hidden"])(
+    "POST /runs/from-config rejects the name %j as an invalid run file name without leaving the directory",
     async (config) => {
+      const before = await connection.db.collection("runs").countDocuments();
+
       const response = await injectAuthed({ method: "POST", url: "/runs/from-config", payload: { config } });
 
       expect(response.statusCode).toBe(400);
+      expect(response.json<{ error: string }>().error).toContain("invalid run file name");
+      expect(await connection.db.collection("runs").countDocuments()).toBe(before);
     },
   );
+
+  it("POST /runs/from-config reports an unknown run file as not found", async () => {
+    const response = await injectAuthed({ method: "POST", url: "/runs/from-config", payload: { config: "missing" } });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ error: string }>().error).toBe("run file not found: missing.rabbit.yaml");
+  });
+
+  it("POST /runs/from-config never echoes the server's directory path in its errors", async () => {
+    const missing = await injectAuthed({ method: "POST", url: "/runs/from-config", payload: { config: "missing" } });
+    const broken = await injectAuthed({ method: "POST", url: "/runs/from-config", payload: { config: "broken" } });
+
+    expect(JSON.stringify([missing.json(), broken.json()])).not.toContain(runConfigDirectory);
+  });
+
+  it("POST /runs/from-config refuses a symlink inside the directory that points outside it", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "silly-rabbit-run-config-outside-"));
+    await writeFile(join(outside, "secret.rabbit.yaml"), `fileType: silly-rabbit/run/v1\nname: secret\nmode: smoke\ntarget: ${MOCK_BASE_URL}\n`);
+    await symlink(join(outside, "secret.rabbit.yaml"), join(runConfigDirectory, "linked.rabbit.yaml"));
+    const before = await connection.db.collection("runs").countDocuments();
+
+    const response = await injectAuthed({ method: "POST", url: "/runs/from-config", payload: { config: "linked" } });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ error: string }>().error).toContain("resolves outside the run file directory");
+    expect(await connection.db.collection("runs").countDocuments()).toBe(before);
+  });
 
   it("POST /runs/from-config is disabled until a run file directory is configured, and still requires auth", async () => {
     await app.close();
