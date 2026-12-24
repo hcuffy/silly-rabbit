@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
-import { readOptionalPositiveInteger, readPositiveInteger, readPositiveNumber, resolveAuditConfig } from "@silly-rabbit/shared";
+import { readOptionalPositiveInteger, resolveAuditConfig, readNonNegativeInteger, readNonNegativeNumber } from "@silly-rabbit/shared";
 import { parseArgs } from "node:util";
 import { executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
@@ -76,8 +76,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     return;
   }
 
-  const maxLlmCalls = readPositiveInteger(process.env, "MAX_LLM_CALLS", 50);
-  const maxUsdPerRun = readPositiveNumber(process.env, "MAX_USD_PER_RUN", 1.0);
+  const maxLlmCalls = readNonNegativeInteger(process.env, "MAX_LLM_CALLS", 50);
+  const maxUsdPerRun = readNonNegativeNumber(process.env, "MAX_USD_PER_RUN", 1.0);
   readOptionalPositiveInteger(process.env, "TIMEOUT_MS");
   readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS");
   resolveAuditConfig(process.env);

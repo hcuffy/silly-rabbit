@@ -1,4 +1,5 @@
 import { AuthProfileCaptureRequestSchema, AuthProfileNameSchema, type AuthProfileCaptureView, type AuthProfileList } from "@silly-rabbit/shared";
+import { AuthProfileTooLargeError } from "@silly-rabbit/driver";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AppDeps } from "./app.js";
 import { listAuthProfileNames } from "./authProfileStore.js";
@@ -31,6 +32,9 @@ function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
   }
   if (error instanceof LoginCaptureConflictError) {
     return reply.status(409).send({ error: error.message });
+  }
+  if (error instanceof AuthProfileTooLargeError) {
+    return reply.status(413).send({ error: error.message });
   }
   if (error instanceof SafetyViolation) {
     return reply.status(403).send({ error: error.message });

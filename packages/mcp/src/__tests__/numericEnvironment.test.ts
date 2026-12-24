@@ -10,4 +10,10 @@ describe("ephemeral MCP server boot", () => {
     vi.stubEnv(name, "500MB");
     expect(() => createEphemeralServerFromEnvironment()).toThrow(name);
   });
+
+  it("boots with a zero budget", () => {
+    vi.stubEnv("MAX_LLM_CALLS", "0");
+    vi.stubEnv("MAX_USD_PER_RUN", "0");
+    expect(() => createEphemeralServerFromEnvironment()).not.toThrow();
+  });
 });

@@ -8,6 +8,7 @@ export interface OutcomeJudgeInput {
   expectedOutcome: string;
   ariaSnapshot: string;
   consoleErrors?: string[];
+  secrets?: readonly string[];
 }
 
 export interface OutcomeJudgeResult {
@@ -57,13 +58,14 @@ function describeCollapse(collapsedRowCount: number): string {
 }
 
 function buildPrompt(input: OutcomeJudgeInput, maxPayloadCharacters: number): string {
-  const snapshot = redactReadableSnapshot(input.ariaSnapshot);
+  const snapshot = redactReadableSnapshot(input.ariaSnapshot, input.secrets);
   const collapsed = snapshot.length > maxPayloadCharacters ? collapseSiblingRows(snapshot) : { text: snapshot, collapsedRowCount: 0 };
   const boundedSnapshot = boundPayload(collapsed.text, maxPayloadCharacters);
-  const consoleErrorText = input.consoleErrors && input.consoleErrors.length > 0 ? redactReadableSnapshot(input.consoleErrors.join("; ")) : undefined;
+  const consoleErrorText =
+    input.consoleErrors && input.consoleErrors.length > 0 ? redactReadableSnapshot(input.consoleErrors.join("; "), input.secrets) : undefined;
   return [
-    `Check performed: ${input.description}`,
-    `Expected outcome: ${input.expectedOutcome}`,
+    redactReadableSnapshot(`Check performed: ${input.description}`, input.secrets),
+    redactReadableSnapshot(`Expected outcome: ${input.expectedOutcome}`, input.secrets),
     `Observed accessibility-tree state after performing the check (secrets redacted).${describeCollapse(collapsed.collapsedRowCount)}`,
     boundedSnapshot.text,
     consoleErrorText
@@ -88,7 +90,7 @@ export async function judgeOutcome(input: OutcomeJudgeInput, options: OutcomeJud
     const toolUse = response.content.find((block) => block.type === "tool_use" && block.name === OUTCOME_TOOL_NAME);
     const parsed = toolUse ? OutcomeInputSchema.safeParse(toolUse.input) : undefined;
     if (parsed?.success) {
-      return parsed.data;
+      return { ...parsed.data, reasoning: redactReadableSnapshot(parsed.data.reasoning, input.secrets) };
     }
 
     return { passed: false, reasoning: "Outcome judge returned no parseable verdict.", confidence: 0 };

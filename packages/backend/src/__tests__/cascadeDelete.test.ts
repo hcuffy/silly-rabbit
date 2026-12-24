@@ -223,4 +223,23 @@ describe("cascadeDelete (delete-cancel-spec.md §5, phase 1) — real Mongo + re
 
     expect(await fileExists(sessionDirectory)).toBe(false);
   });
+
+  it.each(["..", "../escape"])("never removes outside the capture directory for a recording id of %s", async (sessionId) => {
+    const root = await mkdtemp(join(tmpdir(), "silly-rabbit-traversal-"));
+    const sessionCaptureDirectory = join(root, "captures");
+    const sentinels = [join(root, "keep.txt"), join(root, "escape", "keep.txt")];
+    await mkdir(sessionCaptureDirectory);
+    await mkdir(join(root, "escape"));
+    await Promise.all(sentinels.map((sentinel) => writeFile(sentinel, "keep")));
+    const unsafeRecordingRepo = { get: () => Promise.resolve(null), delete: () => Promise.resolve(true) } as unknown as SessionRecordingRepo;
+
+    await deleteSessionRecordingCascade(sessionId, {
+      sessionRecordingRepo: unsafeRecordingRepo,
+      sessionReplayRunRepo,
+      findingRepo,
+      sessionCaptureDirectory,
+    });
+
+    expect(await Promise.all(sentinels.map(fileExists))).toEqual([true, true]);
+  });
 });

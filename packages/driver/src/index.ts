@@ -14,7 +14,9 @@ export { detectLoginWall } from "./loginWallDetection.js";
 export type { LoginWallDetection, LoginWallDetectionOptions } from "./loginWallDetection.js";
 export {
   deleteLoginState,
+  AuthProfileTooLargeError,
   filterStorageStateToDomains,
+  MAX_AUTH_PROFILE_FILE_BYTES,
   loadLoginState,
   readLoginStateMetadata,
   resolveStorageStateDirectory,

@@ -113,17 +113,18 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
-    if (!observation.isBlank) {
+    const isComparable = !isSmokeRun && !observation.loadFailed;
+    if (!observation.isBlank && !observation.loadFailed) {
       passedScreenIds.add(screenId);
       if (!isSmokeRun && existingBaseline) {
         comparedScreenIds.add(screenId);
       }
     }
-    if (!isSmokeRun && !existingBaseline) {
+    if (isComparable && !existingBaseline) {
       const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
       newBaselines.push(learned);
       baselineByScreen.set(screenId, learned);
-    } else if (!isSmokeRun && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
+    } else if (isComparable && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
       drafts.push({
         screenId,
         type: "STATE_DIVERGENCE",
@@ -179,7 +180,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     ...resolveStaleAuditFindings({
       existingFindings: input.existingFindings,
       seenDedupKeys: seenAuditDedupKeys,
-      visitedOrigins: new Set(input.observations.map((observation) => originOf(observation.url))),
+      visitedOrigins: new Set(input.observations.filter((observation) => !observation.loadFailed).map((observation) => originOf(observation.url))),
       visitedScreenIds: passedScreenIds,
       audit: input.audit,
       runId: input.runId,

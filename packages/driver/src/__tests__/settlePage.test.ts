@@ -43,5 +43,6 @@ describe("pages that never go network idle", () => {
     expect(observations.map((observation) => observation.url)).toContain(`${BASE_URL}/ok`);
     const failed = observations.find((observation) => observation.url === `${BASE_URL}/broken`);
     expect(failed?.consoleErrors?.[0]).toMatch(/route failed to load/);
+    expect(failed?.loadFailed).toBe(true);
   }, 30_000);
 });

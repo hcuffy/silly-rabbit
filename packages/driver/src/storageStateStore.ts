@@ -14,6 +14,7 @@ const STORAGE_STATE_DIRECTORY_NAME = "storage-states";
 const STORAGE_STATE_FILE_VERSION = 1;
 const DIRECTORY_MODE = 0o700;
 const FILE_MODE = 0o600;
+export const MAX_AUTH_PROFILE_FILE_BYTES = 5 * 1024 * 1024;
 
 const ProfileIdSchema = z.string().uuid();
 
@@ -63,6 +64,13 @@ export class StoredLoginStateError extends Error {
   constructor(profileId: string, cause: unknown) {
     super(`stored login state for profile ${profileId} is unreadable — capture it again`, { cause });
     this.name = "StoredLoginStateError";
+  }
+}
+
+export class AuthProfileTooLargeError extends Error {
+  constructor(name: string) {
+    super(`captured login "${name}" exceeds the ${MAX_AUTH_PROFILE_FILE_BYTES} byte limit and could not be restored`);
+    this.name = "AuthProfileTooLargeError";
   }
 }
 
@@ -131,7 +139,11 @@ export function storageStatePathForAuthProfile(directory: string, name: string):
 }
 
 export async function saveAuthProfileStorageState(directory: string, name: string, storageState: BrowserStorageState): Promise<void> {
-  await writePrivateFileAtomically(directory, storageStatePathForAuthProfile(directory, name), JSON.stringify(storageState));
+  const contents = JSON.stringify(storageState);
+  if (Buffer.byteLength(contents) > MAX_AUTH_PROFILE_FILE_BYTES) {
+    throw new AuthProfileTooLargeError(name);
+  }
+  await writePrivateFileAtomically(directory, storageStatePathForAuthProfile(directory, name), contents);
 }
 
 export async function saveLoginState(directory: string, profileId: string, input: SaveLoginStateInput): Promise<StorageStateMetadata> {

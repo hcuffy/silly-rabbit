@@ -166,6 +166,7 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
 
     expect(run.status).toBe("FAILED");
     expect(run.error).toMatch(/zero checks/);
+    expect(run).toMatchObject({ llmCallsUsed: 1 });
   }, 30_000);
 
   it("GET /explorer/runs/:id 404s for an unknown run", async () => {

@@ -78,9 +78,9 @@ describe("session replay runs — LLM budget enforcement and usage persistence",
     };
   }
 
-  async function replayAgainst(body: string, overrides: Partial<SessionReplayRunLifecycleDeps> = {}) {
+  async function replayAgainst(body: string, overrides: Partial<SessionReplayRunLifecycleDeps> = {}, sessionId = recording.sessionId) {
     pageBody = body;
-    const run = await startSessionReplayRun({ sessionId: recording.sessionId }, deps(overrides));
+    const run = await startSessionReplayRun({ sessionId }, deps(overrides));
     if (!run) {
       throw new Error("unreachable — recording was just created");
     }
@@ -149,7 +149,16 @@ describe("session replay runs — LLM budget enforcement and usage persistence",
       '<html><body><input id="email"><input id="password" type="password">' +
       '<button id="go" onclick="location.href=\'/home\'">Sign in</button></body></html>';
 
-    const run = await replayAgainst(loginPage, {
+    const targetRecording: SessionRecording = { ...recording, sessionId: randomUUID(), targetBaseUrl: `${MOCK_BASE_URL}dashboard`, steps: [] };
+    await sessionRecordingRepo.create(targetRecording);
+    const requestedPaths: string[] = [];
+    const overrides: Partial<SessionReplayRunLifecycleDeps> = {
+      installRoutes: async (context) => {
+        await context.route("**/*", (route) => {
+          requestedPaths.push(new URL(route.request().url()).pathname);
+          return route.fulfill({ contentType: "text/html", body: loginPage });
+        });
+      },
       loginCreds: {
         loginUrl: `${MOCK_BASE_URL}login`,
         email: "sam@example.com",
@@ -159,8 +168,11 @@ describe("session replay runs — LLM budget enforcement and usage persistence",
         submitSelector: "#go",
         timeoutMs: 2000,
       },
-    });
+    };
 
+    const run = await replayAgainst(loginPage, overrides, targetRecording.sessionId);
+
+    expect(requestedPaths.filter((path) => path !== "/favicon.ico")).toEqual(["/login", "/home", "/dashboard"]);
     expect(run.authOutcome).toMatchObject({ method: "credentials", loginStatus: "authenticated" });
   }, 30_000);
 

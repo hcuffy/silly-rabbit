@@ -216,12 +216,14 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (observations.length === 0 && routeFailures[0]) {
       throw routeFailures[0].error;
     }
+    await flushLateAudit(observations, handle.audit);
     for (const failure of routeFailures) {
       const observation: CapturedObservation = {
         url: failure.url,
         ariaSnapshot: "",
         documentTitle: "",
         isBlank: false,
+        loadFailed: true,
         consoleErrors: [`route failed to load: ${failure.error.message}`],
       };
       observations.push(observation);
@@ -231,8 +233,6 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (observations.length === 0 && steps.length > 0) {
       throw new Error("every planned route is excluded by routes.exclude; nothing to visit");
     }
-
-    await flushLateAudit(observations, handle.audit);
     return observations;
   } finally {
     await closeContextAndFinalizeVideo(context, recording);

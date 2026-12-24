@@ -13,6 +13,7 @@ import {
 } from "./happyPathExecutor.js";
 import { generateMarker, injectMarker, selectFreeTextField } from "./marker.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
+import { readPasswordValues } from "./passwordValues.js";
 import { rollback, type RollbackLocator, type RollbackOptions, type RollbackResult } from "./rollback.js";
 import { settlePage } from "@silly-rabbit/driver";
 
@@ -145,6 +146,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     }
   }
 
+  const typedPasswords = await readPasswordValues(page);
   const beforeScreenshotBuffer = await page.screenshot().catch(() => undefined);
 
   await performResolvedActionClick(page, buttonResolution, {
@@ -154,6 +156,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
 
   await settlePage(page);
   const observation = await captureObservation(page, handle);
+  const secrets = [...typedPasswords, ...(await readPasswordValues(page))];
   const { screenId } = deriveScreenId({
     url: observation.url,
     ariaSnapshot: observation.ariaSnapshot,
@@ -167,6 +170,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
       expectedOutcome: check.expectedOutcome,
       ariaSnapshot: observation.ariaSnapshot,
       consoleErrors: observation.consoleErrors,
+      secrets,
     },
     input.judge,
   );
