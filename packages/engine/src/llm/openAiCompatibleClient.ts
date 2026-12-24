@@ -2,7 +2,7 @@ import type { ProviderId } from "@silly-rabbit/shared";
 import { z } from "zod";
 import type { AnthropicMediaContentBlock, AnthropicMediaLike, AnthropicMessageResponse } from "../judge.js";
 import { parseJsonSafely } from "./parseJsonSafely.js";
-import { ProviderRequestError, ProviderSafetyCheckError } from "./providerErrors.js";
+import { ProviderRequestError, ProviderSafetyCheckError, type ProviderTokenUsage } from "./providerErrors.js";
 import { extractPendingSafetyChecks } from "./providerSafetyChecks.js";
 import { redactSecrets } from "./secretRedaction.js";
 
@@ -32,6 +32,13 @@ const ChatCompletionResponseSchema = z.object({
     .min(1),
   usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }),
 });
+
+const UsageEnvelopeSchema = z.object({ usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }) });
+
+function extractBilledUsage(rawBody: unknown): ProviderTokenUsage | undefined {
+  const parsed = UsageEnvelopeSchema.safeParse(rawBody);
+  return parsed.success ? { input_tokens: parsed.data.usage.prompt_tokens, output_tokens: parsed.data.usage.completion_tokens } : undefined;
+}
 
 const ErrorBodySchema = z.object({ error: z.object({ message: z.string() }).optional() });
 
@@ -112,7 +119,7 @@ export function createOpenAiCompatibleClient(options: OpenAiCompatibleOptions): 
         const rawBody: unknown = await response.json().catch(() => undefined);
         const safetyChecks = extractPendingSafetyChecks(rawBody);
         if (safetyChecks.length > 0) {
-          throw new ProviderSafetyCheckError(providerId, parameters.model, safetyChecks);
+          throw new ProviderSafetyCheckError(providerId, parameters.model, { checks: safetyChecks, usage: extractBilledUsage(rawBody) });
         }
         const parsed = ChatCompletionResponseSchema.safeParse(rawBody);
         if (!parsed.success) {

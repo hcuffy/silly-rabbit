@@ -1,5 +1,6 @@
 import type { Run } from "@silly-rabbit/shared";
 import dayjs from "dayjs";
+import { useEffect } from "react";
 import { useConfirmSafetyCheck } from "../lib/queries.js";
 
 interface SafetyCheckBannerProps {
@@ -9,6 +10,12 @@ interface SafetyCheckBannerProps {
 export function SafetyCheckBanner({ run }: SafetyCheckBannerProps) {
   const confirmMutation = useConfirmSafetyCheck();
   const pause = run.safetyPause;
+  const pauseStartedAt = pause?.pausedAt.getTime();
+  const { reset: resetConfirmation } = confirmMutation;
+  useEffect(() => {
+    resetConfirmation();
+  }, [pauseStartedAt, resetConfirmation]);
+  const decisionLocked = confirmMutation.isPending || confirmMutation.isSuccess;
   if (run.status !== "AWAITING_SAFETY_CONFIRMATION" || !pause) {
     return null;
   }
@@ -34,14 +41,14 @@ export function SafetyCheckBanner({ run }: SafetyCheckBannerProps) {
         <button
           type="button"
           className="button button--primary"
-          disabled={confirmMutation.isPending}
+          disabled={decisionLocked}
           onClick={() => confirmMutation.mutate({ runId: run.id, decision: "approve" })}>
           Approve and continue
         </button>
         <button
           type="button"
           className="button button--destructive"
-          disabled={confirmMutation.isPending}
+          disabled={decisionLocked}
           onClick={() => confirmMutation.mutate({ runId: run.id, decision: "abort" })}>
           Abort run at this check
         </button>

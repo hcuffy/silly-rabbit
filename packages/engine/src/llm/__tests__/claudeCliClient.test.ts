@@ -179,6 +179,9 @@ process.stdin.on("end", () => {
       HTTP_PROXY: "http://proxy.internal:3128",
       HTTPS_PROXY: "http://proxy.internal:3128",
       NO_PROXY: "localhost",
+      http_proxy: "http://proxy.internal:3128",
+      https_proxy: "http://proxy.internal:3128",
+      no_proxy: "localhost",
       NODE_EXTRA_CA_CERTS: "/etc/ssl/corp.pem",
       SSL_CERT_FILE: "/etc/ssl/cert.pem",
       ANTHROPIC_API_KEY: "sk-ant-secret",
@@ -193,6 +196,9 @@ process.stdin.on("end", () => {
       HTTP_PROXY: "http://proxy.internal:3128",
       HTTPS_PROXY: "http://proxy.internal:3128",
       NO_PROXY: "localhost",
+      http_proxy: "http://proxy.internal:3128",
+      https_proxy: "http://proxy.internal:3128",
+      no_proxy: "localhost",
       NODE_EXTRA_CA_CERTS: "/etc/ssl/corp.pem",
       SSL_CERT_FILE: "/etc/ssl/cert.pem",
     });
@@ -207,7 +213,7 @@ process.stdin.on("end", () => {
         max_tokens: 10,
         messages: [{ role: "user", content: [{ type: "video", source: { type: "base64", media_type: "video/webm", data: "AAAA" } }] }],
       }),
-    ).rejects.toThrow(/video input is not supported/);
+    ).rejects.toThrow(expect.objectContaining({ httpStatus: 415 }) as Error);
     expect(runner).not.toHaveBeenCalled();
   });
 

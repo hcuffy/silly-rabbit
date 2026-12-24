@@ -105,3 +105,25 @@ describe("createOpenAiCompatibleClient — provider safety checks", () => {
     expect(sentBody(plainFetch)).not.toHaveProperty("acknowledged_safety_checks");
   });
 });
+
+describe("createOpenAiCompatibleClient — billed usage on a safety-check turn", () => {
+  const CHECKS = [{ id: "sc_1", message: "m" }];
+
+  it("carries the billed token usage on the error so it can be accounted for", async () => {
+    const body = { pending_safety_checks: CHECKS, usage: { prompt_tokens: 900, completion_tokens: 40 } };
+    const failure = await clientFor(vi.fn(() => Promise.resolve(jsonResponse(body))))
+      .messages.create({ model: "gpt-6.3-astra", max_tokens: 10, messages: [{ role: "user", content: "x" }] })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ProviderSafetyCheckError);
+    expect((failure as ProviderSafetyCheckError).usage).toEqual({ input_tokens: 900, output_tokens: 40 });
+  });
+
+  it("leaves usage undefined when the provider reports none", async () => {
+    const failure = await clientFor(vi.fn(() => Promise.resolve(jsonResponse({ pending_safety_checks: CHECKS }))))
+      .messages.create({ model: "gpt-6.3-astra", max_tokens: 10, messages: [{ role: "user", content: "x" }] })
+      .catch((error: unknown) => error);
+
+    expect((failure as ProviderSafetyCheckError).usage).toBeUndefined();
+  });
+});

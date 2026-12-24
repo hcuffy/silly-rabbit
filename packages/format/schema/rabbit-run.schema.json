@@ -119,11 +119,35 @@
                 "maxLength": 200
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "role"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              }
+            ]
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "kinds"
+          ]
+        },
+        {
+          "required": [
+            "targets"
+          ]
+        }
+      ]
     }
   },
   "required": [

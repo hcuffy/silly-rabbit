@@ -1,4 +1,5 @@
 import type { BudgetTracker } from "./budget.js";
+import { ProviderSafetyCheckError } from "./llm/providerErrors.js";
 import { computeCostUsd, resolveModelPricing, type AnthropicMediaLike, type ModelPricingTable } from "./judge.js";
 
 export function createBudgetedClientFactory(
@@ -14,9 +15,16 @@ export function createBudgetedClientFactory(
           resolveModelPricing(parameters.model, modelPricing);
           budget.assertAvailable();
           budget.record(1, 0);
-          const response = await client.messages.create(parameters);
-          budget.record(0, computeCostUsd(parameters.model, response.usage, modelPricing));
-          return response;
+          try {
+            const response = await client.messages.create(parameters);
+            budget.record(0, computeCostUsd(parameters.model, response.usage, modelPricing));
+            return response;
+          } catch (error) {
+            if (error instanceof ProviderSafetyCheckError && error.usage) {
+              budget.record(0, computeCostUsd(parameters.model, error.usage, modelPricing));
+            }
+            throw error;
+          }
         },
       },
     };

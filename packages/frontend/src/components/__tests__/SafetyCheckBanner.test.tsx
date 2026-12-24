@@ -110,3 +110,61 @@ describe("SafetyCheckBanner", () => {
     expect(screen.getByRole("button", { name: "Approve and continue" })).toBeEnabled();
   });
 });
+
+describe("SafetyCheckBanner — decision state across pauses", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function bannerTree(run: Pick<Run, "id" | "status" | "safetyPause">, queryClient: QueryClient) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <SafetyCheckBanner run={run} />
+      </QueryClientProvider>
+    );
+  }
+
+  it("keeps both buttons disabled after a successful submit, until the run leaves the paused state", async () => {
+    const fetchMock = stubFetch(new Response("{}", { status: 202 }));
+    const user = userEvent.setup();
+    renderBanner({ id: RUN_ID, status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: PAUSE });
+
+    await user.click(screen.getByRole("button", { name: "Approve and continue" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve and continue" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Abort run at this check" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Abort run at this check" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears a stale error and re-enables the controls when a later, different pause arrives", async () => {
+    stubFetch(new Response(JSON.stringify({ error: "run is RUNNING, not paused for a safety check" }), { status: 409 }));
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const { rerender } = render(bannerTree({ id: RUN_ID, status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: PAUSE }, queryClient));
+
+    await user.click(screen.getByRole("button", { name: "Approve and continue" }));
+    expect(await screen.findByText(/not paused for a safety check/)).toBeInTheDocument();
+
+    const laterPause = { ...PAUSE, pausedAt: new Date("2026-01-01T10:20:00.000Z"), expiresAt: new Date("2026-01-01T10:35:00.000Z") };
+    rerender(bannerTree({ id: RUN_ID, status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: laterPause }, queryClient));
+
+    await waitFor(() => expect(screen.queryByText(/not paused for a safety check/)).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Approve and continue" })).toBeEnabled();
+  });
+
+  it("re-enables the controls for a later pause even after the earlier one was answered successfully", async () => {
+    stubFetch(new Response("{}", { status: 202 }));
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const { rerender } = render(bannerTree({ id: RUN_ID, status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: PAUSE }, queryClient));
+
+    await user.click(screen.getByRole("button", { name: "Approve and continue" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve and continue" })).toBeDisabled());
+
+    const laterPause = { ...PAUSE, pausedAt: new Date("2026-01-01T10:20:00.000Z") };
+    rerender(bannerTree({ id: RUN_ID, status: "AWAITING_SAFETY_CONFIRMATION", safetyPause: laterPause }, queryClient));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve and continue" })).toBeEnabled());
+  });
+});

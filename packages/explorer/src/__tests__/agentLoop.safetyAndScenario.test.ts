@@ -24,7 +24,7 @@ const GOAL_TURN: AgentTurn = { reasoning: "done", goalReached: true, expectedEnd
 const CLICK_TURN: AgentTurn = { reasoning: "go", actions: [{ kind: "click", target: { by: "role", role: "button", value: "Go" } }] };
 
 function safetyError(checks: readonly SafetyCheckDetail[] = CHECKS): ProviderSafetyCheckError {
-  return new ProviderSafetyCheckError("openai", "gpt-6.3-astra", checks);
+  return new ProviderSafetyCheckError("openai", "gpt-6.3-astra", { checks });
 }
 
 function scriptedClient(replies: Reply[]): { client: AnthropicVisionLike; calls: CreateParameters[] } {

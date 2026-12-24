@@ -101,3 +101,53 @@ describe("allowedActions misuse and description", () => {
     expect(lines[1]).toContain('any role named "Search"');
   });
 });
+
+describe("target name glob matching", () => {
+  const nameAllowed = (pattern: string, accessibleName: string): boolean =>
+    isActionTargetAllowed({ targets: [{ name: pattern }] }, { role: "button", accessibleName });
+
+  it("does not backtrack catastrophically on a hostile pattern", () => {
+    const started = performance.now();
+    const allowed = nameAllowed("*a*a*a*a*a*a*b", "a".repeat(200));
+    expect(allowed).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it("stays linear on long subjects with many wildcards that do match", () => {
+    const started = performance.now();
+    expect(nameAllowed("*a*a*a*a*a*a*a", "a".repeat(5000))).toBe(true);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it.each([
+    ["Save", "save", true],
+    ["Save", "Save draft", false],
+    ["Save*", "Save draft", true],
+    ["Save*", "Save", true],
+    ["*draft", "Save draft", true],
+    ["*draft", "draft saved", false],
+    ["*", "", true],
+    ["*", "anything", true],
+    ["a*b*c", "a--b--c", true],
+    ["a*b*c", "a--c--b", false],
+    ["a*b*c", "abc", true],
+    ["a*b*c", "ac", false],
+    ["ab*ba", "aba", false],
+    ["ab*ba", "abba", true],
+    ["ab*ba", "ab-ba", true],
+    ["a**b", "ab", true],
+    ["*a*b*", "xxaxxbxx", true],
+    ["*a*b*", "xxbxxaxx", false],
+    ["a*a", "a", false],
+    ["a.c", "abc", false],
+    ["a.c", "a.c", true],
+    ["(x)*", "(x) y", true],
+  ])("pattern %j against %j is %s", (pattern, accessibleName, expected) => {
+    expect(nameAllowed(pattern, accessibleName)).toBe(expected);
+  });
+
+  it("normalizes whitespace, case and unicode on both sides", () => {
+    expect(nameAllowed("  Save   Draft ", "save draft")).toBe(true);
+    expect(nameAllowed("caf\u00e9*", "cafe\u0301 au lait")).toBe(true);
+  });
+});

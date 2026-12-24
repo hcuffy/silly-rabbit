@@ -9,6 +9,7 @@ import { redactSecrets } from "./secretRedaction.js";
 
 export const CLAUDE_CLI_MODEL_PREFIX = "claude-cli:";
 const ALLOWED_MODEL_ALIASES = new Set(["haiku", "sonnet", "opus"]);
+const UNSUPPORTED_MEDIA_TYPE_STATUS = 415;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 export const CLAUDE_CLI_ENVIRONMENT_ALLOWLIST: readonly string[] = [
   "PATH",
@@ -25,6 +26,9 @@ export const CLAUDE_CLI_ENVIRONMENT_ALLOWLIST: readonly string[] = [
   "NO_PROXY",
   "NODE_EXTRA_CA_CERTS",
   "SSL_CERT_FILE",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
 ];
 
 export interface ClaudeCliInvocation {
@@ -100,7 +104,7 @@ function flattenPrompt(parameters: CreateParameters): string {
       return message.content;
     }
     if (message.content.some((block) => block.type === "video")) {
-      throw new ProviderRequestError("claude-cli", "video input is not supported");
+      throw new ProviderRequestError("claude-cli", "video input is not supported", UNSUPPORTED_MEDIA_TYPE_STATUS);
     }
     if (message.content.some((block) => block.type === "image")) {
       throw new ProviderRequestError("claude-cli", "image input is not supported");

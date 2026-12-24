@@ -1,7 +1,7 @@
 import type { ProviderId } from "@silly-rabbit/shared";
 import { computeCostUsd, type AnthropicMediaLike } from "../judge.js";
 import { catalogPricingTable, findCatalogEntry, MODEL_CATALOG, type CatalogEntry } from "./modelCatalog.js";
-import { ProviderUnavailableError } from "./providerErrors.js";
+import { ProviderSafetyCheckError, ProviderUnavailableError, type ProviderTokenUsage } from "./providerErrors.js";
 import type { UsageLedger } from "./usageLedger.js";
 
 export type ProviderClients = Partial<Record<ProviderId, AnthropicMediaLike>>;
@@ -39,15 +39,24 @@ export function createRoutedClient(options: RoutedClientOptions): AnthropicMedia
         if (!client) {
           throw new ProviderUnavailableError(`Provider "${entry.providerId}" is not configured, so model "${entry.model}" cannot be used.`);
         }
-        const response = await client.messages.create(forwardedParameters(entry.providerId, parameters));
-        options.ledger.record({
-          providerId: entry.providerId,
-          model: entry.model,
-          inputTokens: response.usage.input_tokens,
-          outputTokens: response.usage.output_tokens,
-          costUsd: computeCostUsd(entry.model, response.usage, pricing),
-        });
-        return response;
+        const record = (usage: ProviderTokenUsage): void =>
+          options.ledger.record({
+            providerId: entry.providerId,
+            model: entry.model,
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            costUsd: computeCostUsd(entry.model, usage, pricing),
+          });
+        try {
+          const response = await client.messages.create(forwardedParameters(entry.providerId, parameters));
+          record(response.usage);
+          return response;
+        } catch (error) {
+          if (error instanceof ProviderSafetyCheckError && error.usage) {
+            record(error.usage);
+          }
+          throw error;
+        }
       },
     },
   };

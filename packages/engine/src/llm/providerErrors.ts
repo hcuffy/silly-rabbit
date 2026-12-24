@@ -1,5 +1,15 @@
 import type { ProviderId, SafetyCheckDetail } from "@silly-rabbit/shared";
 
+export interface ProviderTokenUsage {
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface SafetyCheckErrorDetails {
+  checks: readonly SafetyCheckDetail[];
+  usage?: ProviderTokenUsage;
+}
+
 export class ProviderUnavailableError extends Error {
   constructor(message: string) {
     super(message);
@@ -23,13 +33,16 @@ export class ProviderSafetyCheckError extends Error {
   readonly providerId: ProviderId;
   readonly model: string;
   readonly checks: readonly SafetyCheckDetail[];
+  readonly usage?: ProviderTokenUsage;
 
-  constructor(providerId: ProviderId, model: string, checks: readonly SafetyCheckDetail[]) {
+  constructor(providerId: ProviderId, model: string, details: SafetyCheckErrorDetails) {
+    const { checks, usage } = details;
     super(`${providerId}: the provider raised ${checks.length} safety check(s) that need a human decision before the agent may continue`);
     this.name = "ProviderSafetyCheckError";
     this.providerId = providerId;
     this.model = model;
     this.checks = checks;
+    this.usage = usage;
   }
 }
 
