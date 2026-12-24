@@ -4,6 +4,7 @@ import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
 import {
   AllowedActionsSchema,
   AuthProfileNameSchema,
+  DEFAULT_RUN_MODE,
   describeAllowedActionsMisuse,
   describeSmokeCharter,
   RouteScopeSchema,
@@ -16,9 +17,10 @@ import {
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
-import { RunCapacityError, startRun } from "./orchestrator.js";
+import { RunCapacityError, startRun, type StartRunInput } from "./orchestrator.js";
+import { reserveRunSlots } from "./runConcurrency.js";
 import { applyQuickLaunchOptions, QuickLaunchRejectedError } from "./quickLaunchResolution.js";
-import { RunConfigError } from "./runConfig.js";
+import { assertRunConfig, RunConfigError } from "./runConfig.js";
 import { describeRoutingProblem } from "./routingValidation.js";
 import {
   resolveActiveProfileForRequest,
@@ -69,7 +71,12 @@ interface StartedRunSummary {
 
 class RunRequestRejectedError extends Error {}
 
-async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string | undefined, deps: AppDeps): Promise<Run> {
+interface PreparedRun {
+  input: StartRunInput;
+  deps: AppDeps;
+}
+
+async function prepareResolvedRequest(request: ResolvedRunRequest, cycleId: string | undefined, deps: AppDeps): Promise<PreparedRun> {
   const routingProblem = await describeRoutingProblem(deps, { mode: request.mode });
   if (routingProblem) {
     throw new RunRequestRejectedError(routingProblem);
@@ -97,8 +104,9 @@ async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string
     throw new RunRequestRejectedError("no target: set target or profile in the run file, or activate a target profile");
   }
 
-  return startRun(
-    {
+  assertRunConfig(request.mode ?? DEFAULT_RUN_MODE, request.allowedActions);
+  return {
+    input: {
       charter: request.charter,
       mode: request.mode,
       routes: request.routes,
@@ -108,8 +116,8 @@ async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string
       targetBaseUrl,
       cycleId,
     },
-    effectiveDeps,
-  );
+    deps: effectiveDeps,
+  };
 }
 
 async function resolveCreateRunContext(profileId: string | undefined, deps: AppDeps): Promise<ResolvedActiveProfileRequest<AppDeps>> {
@@ -188,13 +196,21 @@ export function registerRunRoutes(app: FastifyInstance, deps: AppDeps): void {
     }
 
     const startedRuns: StartedRunSummary[] = [];
+    let slots: (() => void)[] = [];
     try {
+      const prepared: PreparedRun[] = [];
       for (const resolvedRequest of loaded.requests) {
-        const run = await startResolvedRequest(resolvedRequest, parsed.data.cycleId, deps);
+        prepared.push(await prepareResolvedRequest(resolvedRequest, parsed.data.cycleId, deps));
+      }
+      slots = reserveRunSlots(deps.maxConcurrentRuns, prepared.length);
+      for (const [index, preparedRun] of prepared.entries()) {
+        const run = await startRun(preparedRun.input, preparedRun.deps, slots[index]);
         startedRuns.push({ runId: run.id, status: run.status, charter: run.charter });
       }
     } catch (error) {
       return rejectRunRequest(reply, error, startedRuns);
+    } finally {
+      slots.forEach((release) => release());
     }
     return reply.status(202).send({ runs: startedRuns });
   });

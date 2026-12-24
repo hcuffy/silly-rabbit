@@ -1,18 +1,22 @@
 import type { Run } from "@silly-rabbit/shared";
+import type { LifecycleTarget } from "../lib/runLifecycleApiClient.js";
 import { isTerminalStatus, useCancelRun, useDeleteRun } from "../lib/queries.js";
 
 interface RunLifecycleControlsProps {
-  run: Pick<Run, "id" | "charter" | "status">;
+  run: LifecycleTarget & Pick<Run, "status">;
+  deleteConfirmation?: string;
   onDeleted: () => void;
 }
 
-export function RunLifecycleControls({ run, onDeleted }: RunLifecycleControlsProps) {
+const DEFAULT_DELETE_CONFIRMATION = "Delete this run, its findings and its recording? This cannot be undone.";
+
+export function RunLifecycleControls({ run, onDeleted, deleteConfirmation = DEFAULT_DELETE_CONFIRMATION }: RunLifecycleControlsProps) {
   const cancelMutation = useCancelRun();
   const deleteMutation = useDeleteRun();
   const error = cancelMutation.error ?? deleteMutation.error;
 
   function handleDelete(): void {
-    if (!window.confirm("Delete this run, its findings and its recording? This cannot be undone.")) {
+    if (!window.confirm(deleteConfirmation)) {
       return;
     }
     deleteMutation.mutate(run, { onSuccess: onDeleted });

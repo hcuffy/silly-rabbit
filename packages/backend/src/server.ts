@@ -40,6 +40,7 @@ import { failStaleRuns } from "./staleRuns.js";
 const SHUTDOWN_RUN_DRAIN_TIMEOUT_MS = 10_000;
 const BYTES_PER_MB = 1024 * 1024;
 const DEFAULT_SCREENSHOT_STORAGE_CAP_MB = 500;
+const DEFAULT_VIDEO_STORAGE_CAP_MB = 2048;
 const DEFAULT_SESSION_SECRET_PATH = "../../.silly-rabbit/session-secret";
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
 
@@ -99,6 +100,7 @@ async function main(): Promise<void> {
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const videoDirectory = process.env.RUN_VIDEO_DIR ?? "./run-videos";
   const screenshotStorageCapBytes = readPositiveNumber(process.env, "SCREENSHOT_STORAGE_CAP_MB", DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
+  const videoStorageCapBytes = readPositiveNumber(process.env, "VIDEO_STORAGE_CAP_MB", DEFAULT_VIDEO_STORAGE_CAP_MB) * BYTES_PER_MB;
   const maxLlmCalls = readNonNegativeInteger(process.env, "MAX_LLM_CALLS", 50);
   const maxUsdPerRun = readNonNegativeNumber(process.env, "MAX_USD_PER_RUN", 1.0);
   const maxSteps = readPositiveInteger(process.env, "MAX_STEPS", 200);
@@ -178,6 +180,7 @@ async function main(): Promise<void> {
     screenshotDirectory,
     screenshotStorageCapBytes,
     videoDirectory,
+    videoStorageCapBytes,
     judgeVideoMaxBytes,
     safetyConfirmTimeoutMs,
     judgeClientFactory,

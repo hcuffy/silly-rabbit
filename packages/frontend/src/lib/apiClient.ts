@@ -27,8 +27,10 @@ export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "http:/
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
+    this.code = code;
     this.name = "ApiError";
     this.status = status;
   }
@@ -41,8 +43,8 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
     headers: { ...(init?.body ? { "content-type": "application/json" } : {}), ...init?.headers },
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(body.error ?? `request failed with status ${response.status}`, response.status);
+    const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
+    throw new ApiError(body.error ?? `request failed with status ${response.status}`, response.status, body.code);
   }
   return response;
 }

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { StatusIcon } from "../components/StatusIcon.js";
 import { groupRunsByDay } from "../lib/dateGrouping.js";
 import { formatTime } from "../lib/formatDateTime.js";
-import { useSessionReplayRunsList } from "../lib/queries.js";
+import { useSessionReplayRunsList } from "../lib/sessionReplayQueries.js";
 
 const PAGE_SIZE = 25;
 
@@ -72,6 +72,7 @@ export function SessionReplayRunHistory() {
                   <td>{formatTime(run.startedAt)}</td>
                   <td>
                     {run.summary.stepsExecuted} executed · {run.summary.stepsDrifted} drifted · {run.summary.stepsErrored} errored
+                    {run.summary.stepsSkipped ? ` · ${run.summary.stepsSkipped} skipped` : ""}
                   </td>
                 </tr>
               );

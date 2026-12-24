@@ -42,6 +42,7 @@ export const ProviderModelStatusSchema = z.object({
 export const ProviderStatusSchema = z.object({
   id: ProviderIdSchema,
   configured: z.boolean(),
+  note: z.string().optional(),
   models: z.array(ProviderModelStatusSchema),
 });
 

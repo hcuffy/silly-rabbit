@@ -1,12 +1,21 @@
 import { isExplorerRun, type Run, type SafetyConfirmDecision } from "@silly-rabbit/shared";
 import { API_BASE_URL, request } from "./apiClient.js";
 
-export async function cancelRunRequest(run: Pick<Run, "id" | "charter">): Promise<void> {
-  await request(`${isExplorerRun(run) ? "/explorer" : ""}/runs/${run.id}/cancel`, { method: "POST" });
+export type LifecycleTarget = Pick<Run, "id"> & ({ charter: string } | { sessionReplay: true });
+
+function runPath(run: LifecycleTarget): string {
+  if ("sessionReplay" in run) {
+    return `/session-replay/runs/${run.id}`;
+  }
+  return `${isExplorerRun(run) ? "/explorer" : ""}/runs/${run.id}`;
 }
 
-export async function deleteRunRequest(run: Pick<Run, "id" | "charter">): Promise<void> {
-  await request(`${isExplorerRun(run) ? "/explorer" : ""}/runs/${run.id}`, { method: "DELETE" });
+export async function cancelRunRequest(run: LifecycleTarget): Promise<void> {
+  await request(`${runPath(run)}/cancel`, { method: "POST" });
+}
+
+export async function deleteRunRequest(run: LifecycleTarget): Promise<void> {
+  await request(runPath(run), { method: "DELETE" });
 }
 
 export function runVideoUrl(runId: string): string {

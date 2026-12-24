@@ -55,6 +55,11 @@ export function LoginCapturePanel({ profileId }: { profileId: string }) {
         </>
       )}
       {!isCapturing && status && TERMINAL_MESSAGES[status] && <p className="login-capture__result">{TERMINAL_MESSAGES[status]}</p>}
+      {!isCapturing && captureQuery.data?.warning && (
+        <p className="form-error" role="alert">
+          {captureQuery.data.warning}
+        </p>
+      )}
       {errorMessage && (
         <p className="form-error" role="alert">
           {errorMessage}

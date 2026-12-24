@@ -28,13 +28,13 @@ Limits found in the AI SDK docs that remove some of that advantage:
 
 ## Questions from the issue
 
-| Question | Answer | Evidence |
-| --- | --- | --- |
+| Question                                                             | Answer                                                                                                                                                               | Evidence                                                                  |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Structured output with Zod for Anthropic, OpenAI, OpenAI-compatible? | AI SDK: yes through `Output.object`, with the per-endpoint caveat above. Thin: yes, Anthropic via forced tool-use, OpenAI-shaped via `response_format: json_schema`. | AI SDK structured-data and openai-compatible docs; proof script (not run) |
-| Token usage per call? | Both expose it. Thin clients make a missing block an explicit error. | AI SDK generating-text docs (`usage`); proof script |
-| Image input later? | AI SDK documents image parts. Thin: Anthropic and OpenAI both accept image content in messages (not re-verified this spike). | AI SDK prompts docs |
-| Licence, size, breakage? | All Apache-2.0. Sizes and major cadence above. | npm registry, 2026-12-09 |
-| Versus thin clients on `@anthropic-ai/sdk` and `openai`? | Thin clients recommended, reasons above. | n/a |
+| Token usage per call?                                                | Both expose it. Thin clients make a missing block an explicit error.                                                                                                 | AI SDK generating-text docs (`usage`); proof script                       |
+| Image input later?                                                   | AI SDK documents image parts. Thin: Anthropic and OpenAI both accept image content in messages (not re-verified this spike).                                         | AI SDK prompts docs                                                       |
+| Licence, size, breakage?                                             | All Apache-2.0. Sizes and major cadence above.                                                                                                                       | npm registry, 2026-12-09                                                  |
+| Versus thin clients on `@anthropic-ai/sdk` and `openai`?             | Thin clients recommended, reasons above.                                                                                                                             | n/a                                                                       |
 
 ## Not verified (decide with this in mind)
 

@@ -5,6 +5,7 @@ export const SessionReplayRunSummarySchema = z.object({
   stepsExecuted: z.number().int().min(0),
   stepsDrifted: z.number().int().min(0),
   stepsErrored: z.number().int().min(0),
+  stepsSkipped: z.number().int().min(0).optional(),
 });
 
 export const SessionReplayRunSchema = z.object({

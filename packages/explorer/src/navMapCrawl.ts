@@ -1,6 +1,6 @@
 import { deriveFingerprint, normalizeUrl, parseAriaSnapshot, type AriaNode } from "@silly-rabbit/engine";
 import type { ActionDescriptor } from "@silly-rabbit/driver";
-import { NavMapEntrySchema, SafetyViolation, type NavMapEntry, type NavMapPageStructure } from "@silly-rabbit/shared";
+import { NavMapEntrySchema, type NavMapEntry, type NavMapPageStructure } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { researchSection } from "./research.js";
@@ -71,17 +71,6 @@ export async function visitEntry(page: Page, entry: { role: string; label: strin
   return true;
 }
 
-async function visitUnlessDestructive(page: Page, entry: EntryDraft, options: NavMapCrawlOptions): Promise<boolean> {
-  try {
-    return await visitEntry(page, entry, options);
-  } catch (error) {
-    if (error instanceof SafetyViolation && error.guard === "DESTRUCTIVE_ACTION") {
-      return false;
-    }
-    throw error;
-  }
-}
-
 export async function crawlNavMap(page: Page, options: NavMapCrawlOptions = {}): Promise<NavMapEntry[]> {
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const known = new Map<string, EntryDraft>();
@@ -122,7 +111,7 @@ export async function crawlNavMap(page: Page, options: NavMapCrawlOptions = {}):
         await settlePage(page);
       }
 
-      const visited = await visitUnlessDestructive(page, current, options);
+      const visited = await visitEntry(page, current, options);
       if (!visited) {
         continue;
       }
@@ -132,7 +121,7 @@ export async function crawlNavMap(page: Page, options: NavMapCrawlOptions = {}):
 
       registerCandidates(await collectVisibleCandidates(page), current.label, page.url());
     } catch (error) {
-      if (error instanceof SafetyViolation || page.isClosed()) {
+      if (page.isClosed()) {
         throw error;
       }
       console.error(`navMapCrawl: entry "${current.label}" skipped: ${error instanceof Error ? error.message : String(error)}`);

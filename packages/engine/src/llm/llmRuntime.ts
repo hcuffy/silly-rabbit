@@ -23,6 +23,7 @@ import {
   detectConfiguredProviders,
   probeClaudeCli,
   readProviderCredentials,
+  UNVERIFIED_LOGIN_NOTE,
   type ClaudeCliProbe,
   type ProviderCredentials,
 } from "./providerAvailability.js";
@@ -94,11 +95,13 @@ export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
     async status() {
       const configured = await detectConfiguredProviders(credentials, probe);
       const router = createModelRouter(configured, DEFAULT_ROUTING_PREFERENCE, catalog);
+      const isLoginUnverified = configured.includes("claude-cli") && (await probe(credentials.claudeCliExecutable)) === "unverified";
       const configuredEntries = configured.flatMap((id) => catalogEntriesForProvider(id, catalog));
       return {
         providers: PROVIDER_IDS.map((id) => ({
           id,
           configured: configured.includes(id),
+          ...(id === "claude-cli" && isLoginUnverified ? { note: UNVERIFIED_LOGIN_NOTE } : {}),
           models: catalogEntriesForProvider(id, catalog).map(({ tier, model, supportsVision, supportsVideo }) => ({
             tier,
             model,

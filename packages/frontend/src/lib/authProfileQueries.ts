@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import {
   cancelAuthProfileCapture,
   confirmAuthProfileCapture,
+  deleteAuthProfile,
   getAuthProfileCapture,
   listAuthProfiles,
   startAuthProfileCapture,
@@ -48,5 +49,13 @@ export function useCancelAuthProfileCapture(name: string, captureId: string | un
   return useMutation<void, Error, void>({
     mutationFn: () => cancelAuthProfileCapture(name, captureId as string),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["authProfileCapture", name, captureId] }),
+  });
+}
+
+export function useDeleteAuthProfile() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: deleteAuthProfile,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_PROFILES_QUERY_KEY }),
   });
 }

@@ -1,7 +1,7 @@
 import { MAX_AUTH_PROFILE_FILE_BYTES, type BrowserStorageState } from "@silly-rabbit/driver";
 import { AUTH_PROFILE_NAME_PATTERN, AuthProfileNameSchema, INTERNAL_AUTH_PROFILE_NAME_PATTERN } from "@silly-rabbit/shared";
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { lstat, open, readdir, realpath, rm } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { z } from "zod";
 
@@ -89,6 +89,10 @@ export async function resolveAuthProfilePath(directory: string, requestedName: s
     throw new AuthProfileError("auth profile file is too large");
   }
   return realCandidate;
+}
+
+export async function deleteAuthProfile(directory: string, name: string): Promise<void> {
+  await rm(await resolveAuthProfilePath(directory, name), { force: true });
 }
 
 export async function readAuthProfileStorageState(path: string): Promise<BrowserStorageState> {

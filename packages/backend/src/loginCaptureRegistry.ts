@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { saveAuthProfileStorageState, saveLoginState, startLoginCapture, type LoginCaptureSession } from "@silly-rabbit/driver";
+import { access } from "node:fs/promises";
+import {
+  assertAuthProfileFits,
+  describeCapturedLoginProblem,
+  saveAuthProfileStorageState,
+  saveLoginState,
+  startLoginCapture,
+  storageStatePathForAuthProfile,
+  type LoginCaptureSession,
+} from "@silly-rabbit/driver";
 import type { StorageStateMetadata } from "@silly-rabbit/shared";
 
 export type LoginCaptureStatus = "AWAITING_LOGIN" | "SAVING" | "SAVED" | "CANCELLED" | "CLOSED" | "TIMED_OUT" | "FAILED";
@@ -12,9 +21,11 @@ export interface LoginCaptureView {
   loginUrl: string;
   startedAt: Date;
   metadata?: StorageStateMetadata;
+  warning?: string;
 }
 
 export interface StartLoginCaptureInput {
+  overwrite?: boolean;
   profileId?: string;
   authProfileName?: string;
   loginUrl: string;
@@ -27,10 +38,19 @@ export interface StartLoginCaptureInput {
 
 export class LoginCaptureConflictError extends Error {}
 export class LoginCaptureNotFoundError extends Error {}
+export class AuthProfileExistsError extends LoginCaptureConflictError {
+  readonly code = "AUTH_PROFILE_EXISTS";
+
+  constructor(name: string) {
+    super(`a saved login named "${name}" already exists`);
+  }
+}
 
 interface LoginCaptureRecord extends LoginCaptureView {
   targetOrigin: string;
   storageStateDirectory: string;
+  allowedDomains: readonly string[];
+  overwrite: boolean;
   session: LoginCaptureSession;
   timeout: NodeJS.Timeout;
 }
@@ -45,7 +65,7 @@ export function authProfileCaptureKey(authProfileName: string): string {
 }
 
 function toView(record: LoginCaptureRecord): LoginCaptureView {
-  const { captureId, profileId, authProfileName, status, loginUrl, startedAt, metadata } = record;
+  const { captureId, profileId, authProfileName, status, loginUrl, startedAt, metadata, warning } = record;
   return {
     captureId,
     ...(profileId ? { profileId } : {}),
@@ -54,6 +74,7 @@ function toView(record: LoginCaptureRecord): LoginCaptureView {
     loginUrl,
     startedAt,
     ...(metadata ? { metadata } : {}),
+    ...(warning ? { warning } : {}),
   };
 }
 
@@ -68,6 +89,24 @@ function requireRecord(captureKey: string, captureId: string): LoginCaptureRecor
 function finish(record: LoginCaptureRecord, status: LoginCaptureStatus): void {
   clearTimeout(record.timeout);
   record.status = status;
+}
+
+async function assertOverwriteAllowed(directory: string, name: string | undefined, overwrite: boolean): Promise<void> {
+  if (!name || overwrite) {
+    return;
+  }
+  const exists = await access(storageStatePathForAuthProfile(directory, name)).then(
+    () => true,
+    () => false,
+  );
+  if (exists) {
+    throw new AuthProfileExistsError(name);
+  }
+}
+
+export function isAuthProfileCaptureActive(authProfileName: string): boolean {
+  const records = [...captureRecords.values()].filter((record) => record.authProfileName === authProfileName);
+  return records.some((record) => record.status === "AWAITING_LOGIN" || record.status === "SAVING");
 }
 
 function resolveCaptureKey(input: StartLoginCaptureInput): string {
@@ -90,6 +129,7 @@ export async function startProfileLoginCapture(input: StartLoginCaptureInput): P
   startingProfiles.add(captureKey);
   let session: LoginCaptureSession;
   try {
+    await assertOverwriteAllowed(input.storageStateDirectory, input.authProfileName, input.overwrite ?? false);
     session = await startLoginCapture({ loginUrl: input.loginUrl, allowedDomains: input.allowedDomains, headless: input.headless });
   } finally {
     startingProfiles.delete(captureKey);
@@ -103,6 +143,8 @@ export async function startProfileLoginCapture(input: StartLoginCaptureInput): P
     startedAt: new Date(),
     targetOrigin: input.targetOrigin,
     storageStateDirectory: input.storageStateDirectory,
+    allowedDomains: input.allowedDomains,
+    overwrite: input.overwrite ?? false,
     session,
     timeout: setTimeout(() => {
       if (record.status === "AWAITING_LOGIN") {
@@ -132,7 +174,17 @@ export async function confirmProfileLoginCapture(captureKey: string, captureId: 
 
   record.status = "SAVING";
   try {
-    const { storageState, capturedFromOrigin } = await record.session.snapshot();
+    const { storageState, capturedFromOrigin, capturedFromUrl } = await record.session.snapshot();
+    if (record.authProfileName) {
+      assertAuthProfileFits(record.authProfileName, storageState);
+      await assertOverwriteAllowed(record.storageStateDirectory, record.authProfileName, record.overwrite);
+    }
+    record.warning = await describeCapturedLoginProblem({
+      storageState,
+      capturedFromUrl,
+      fallbackUrl: record.targetOrigin,
+      allowedDomains: record.allowedDomains,
+    });
     if (record.profileId) {
       record.metadata = await saveLoginState(record.storageStateDirectory, record.profileId, {
         targetOrigin: record.targetOrigin,

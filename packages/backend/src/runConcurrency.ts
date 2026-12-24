@@ -41,3 +41,13 @@ export function reserveRunSlot(maxConcurrentRuns: number | undefined): () => voi
   inFlightRuns.add(reservation);
   return () => inFlightRuns.delete(reservation);
 }
+
+export function reserveRunSlots(maxConcurrentRuns: number | undefined, count: number): (() => void)[] {
+  const cap = maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS;
+  if (inFlightRuns.size + count > cap) {
+    throw new RunCapacityError(
+      `this request needs ${count} run slot(s) but only ${Math.max(cap - inFlightRuns.size, 0)} of ${cap} are free — no run was started`,
+    );
+  }
+  return Array.from({ length: count }, () => reserveRunSlot(maxConcurrentRuns));
+}

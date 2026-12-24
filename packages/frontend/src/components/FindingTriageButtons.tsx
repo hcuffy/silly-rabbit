@@ -5,9 +5,10 @@ interface FindingTriageButtonsProps {
   finding: Finding;
   pending: boolean;
   onFeedback: (verdict: FeedbackVerdict) => void;
+  onAcceptBaseline?: () => void;
 }
 
-export function FindingTriageButtons({ finding, pending, onFeedback }: FindingTriageButtonsProps) {
+export function FindingTriageButtons({ finding, pending, onFeedback, onAcceptBaseline }: FindingTriageButtonsProps) {
   const canJudgeIntent = finding.featureId !== undefined;
 
   return (
@@ -42,6 +43,16 @@ export function FindingTriageButtons({ finding, pending, onFeedback }: FindingTr
         onClick={() => onFeedback("dismiss")}>
         Dismiss
       </button>
+      {onAcceptBaseline && finding.type === "STATE_DIVERGENCE" && (
+        <button
+          type="button"
+          className="button button--secondary button--small"
+          disabled={pending || finding.status === "RESOLVED"}
+          title="This change is intended: compare future runs against it"
+          onClick={onAcceptBaseline}>
+          Accept as baseline
+        </button>
+      )}
     </div>
   );
 }

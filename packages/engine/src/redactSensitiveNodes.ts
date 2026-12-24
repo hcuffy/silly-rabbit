@@ -82,6 +82,33 @@ function redactRow(row: SnapshotNode): void {
   cells.filter((cell) => cell !== label).forEach(redactNode);
 }
 
+const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
+
+function collectRows(node: SnapshotNode): SnapshotNode[] {
+  return node.children.flatMap((child) => (child.role === "row" ? [child] : TABLE_ROLES.has(child.role) ? [] : collectRows(child)));
+}
+
+function cellsOf(row: SnapshotNode): SnapshotNode[] {
+  return row.children.filter((child) => ROW_CELL_ROLES.has(child.role) || child.role === "columnheader");
+}
+
+function redactSensitiveColumns(table: SnapshotNode): void {
+  const rows = collectRows(table);
+  const sensitiveColumns = new Set(
+    rows.flatMap((row) => cellsOf(row).flatMap((cell, index) => (cell.role === "columnheader" && isSensitiveLabel(cell) ? [index] : []))),
+  );
+  if (sensitiveColumns.size === 0) {
+    return;
+  }
+  for (const row of rows) {
+    const cells = cellsOf(row).filter((cell, index) => sensitiveColumns.has(index) && cell.role !== "columnheader");
+    if (cells.length > 0) {
+      row.line = `${row.indent}- row "${REDACTED}":`;
+      cells.forEach(redactNode);
+    }
+  }
+}
+
 function redactSiblings(siblings: SnapshotNode[]): void {
   siblings.forEach((node, index) => {
     if (FIELD_ROLES.has(node.role) && SENSITIVE_FIELD.test(node.name ?? "")) {
@@ -91,6 +118,9 @@ function redactSiblings(siblings: SnapshotNode[]): void {
     const next = siblings[index + 1];
     if (next && LABEL_ROLES.has(node.role) && VALUE_ROLES.has(next.role) && isSensitiveLabel(node)) {
       redactNode(next);
+    }
+    if (TABLE_ROLES.has(node.role)) {
+      redactSensitiveColumns(node);
     }
     if (node.role === "row") {
       redactRow(node);

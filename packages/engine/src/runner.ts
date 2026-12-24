@@ -24,6 +24,20 @@ interface BuildFindingContext {
   evidenceCollector: JudgeEvidence[];
 }
 
+export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Baseline | undefined {
+  const { ariaSnapshot, fingerprint } = finding.evidence;
+  if (finding.type !== "STATE_DIVERGENCE" || ariaSnapshot === undefined) {
+    return undefined;
+  }
+  return {
+    screenId: finding.screenId,
+    fingerprint: fingerprint ?? deriveFingerprint(ariaSnapshot).fingerprint,
+    ariaSnapshotMasked: ariaSnapshot,
+    capturedAt: acceptedAt,
+    runId: finding.runId,
+  };
+}
+
 async function judgeDivergence(draft: FindingDraft, context: BuildFindingContext): Promise<JudgeOutcome> {
   if (context.budget.exhausted()) {
     return {
@@ -128,7 +142,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       drafts.push({
         screenId,
         type: "STATE_DIVERGENCE",
-        evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked },
+        evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked, fingerprint },
         maskedSignature: fingerprint,
         beforeScreenshotPath: existingBaseline.baselineScreenshotPath,
       });

@@ -48,12 +48,12 @@ describe("auth profile capture — Capture Login produces a named auth profile",
     return app.inject({ ...options, headers: { ...options.headers, cookie: sessionCookie } });
   }
 
-  function startCapture(name: string, targetUrl: string = `${target.baseUrl}/sso`): Promise<LightMyRequestResponse> {
-    return injectAuthed({ method: "POST", url: "/auth-profiles/capture", payload: { name, targetUrl } });
+  function startCapture(name: string, targetUrl: string = `${target.baseUrl}/sso`, overwrite?: boolean): Promise<LightMyRequestResponse> {
+    return injectAuthed({ method: "POST", url: "/auth-profiles/capture", payload: { name, targetUrl, overwrite } });
   }
 
-  async function captureAndConfirm(name: string): Promise<LightMyRequestResponse> {
-    const started = await startCapture(name);
+  async function captureAndConfirm(name: string, overwrite?: boolean): Promise<LightMyRequestResponse> {
+    const started = await startCapture(name, undefined, overwrite);
     const { captureId } = started.json<AuthProfileCaptureView>();
     return injectAuthed({ method: "POST", url: `/auth-profiles/${name}/capture/${captureId}/confirm` });
   }
@@ -159,7 +159,12 @@ describe("auth profile capture — Capture Login produces a named auth profile",
     expect(first.statusCode).toBe(200);
     const firstContents = await readFile(join(storageStateDirectory, "refreshed-login.json"), "utf8");
 
-    const second = await captureAndConfirm("refreshed-login");
+    const unconfirmed = await startCapture("refreshed-login");
+    expect(unconfirmed.statusCode).toBe(409);
+    expect(unconfirmed.json()).toMatchObject({ code: "AUTH_PROFILE_EXISTS" });
+    expect(await readFile(join(storageStateDirectory, "refreshed-login.json"), "utf8")).toBe(firstContents);
+
+    const second = await captureAndConfirm("refreshed-login", true);
 
     expect(second.statusCode).toBe(200);
     const secondContents = await readFile(join(storageStateDirectory, "refreshed-login.json"), "utf8");
@@ -167,6 +172,27 @@ describe("auth profile capture — Capture Login produces a named auth profile",
     const names = (await injectAuthed({ method: "GET", url: "/auth-profiles" })).json<AuthProfileList>().names;
     expect(names.filter((name) => name === "refreshed-login")).toHaveLength(1);
     expect((await readdir(storageStateDirectory)).filter((entry) => entry.endsWith(".tmp"))).toEqual([]);
+  }, 30_000);
+
+  it("flags a capture that still lands on a login page, and not a signed-in one", async () => {
+    const stillOnLogin = await startCapture("never-signed-in", `${target.baseUrl}/login`);
+    const { captureId } = stillOnLogin.json<AuthProfileCaptureView>();
+    const flagged = await injectAuthed({ method: "POST", url: `/auth-profiles/never-signed-in/capture/${captureId}/confirm` });
+    const signedIn = await captureAndConfirm("signed-in");
+
+    expect(flagged.json<AuthProfileCaptureView>().warning).toMatch(/login page/);
+    expect(signedIn.json<AuthProfileCaptureView>()).not.toHaveProperty("warning");
+  }, 30_000);
+
+  it("deletes a saved login by name, and answers 404 once it is gone", async () => {
+    await captureAndConfirm("disposable");
+
+    const deleted = await injectAuthed({ method: "DELETE", url: "/auth-profiles/disposable" });
+    const again = await injectAuthed({ method: "DELETE", url: "/auth-profiles/disposable" });
+
+    expect(deleted.statusCode).toBe(204);
+    expect(again.statusCode).toBe(404);
+    expect(await readdir(storageStateDirectory)).not.toContain("disposable.json");
   }, 30_000);
 
   it.each(["../stolen", "..", ".", "a/b", "a\\b", "has space", "6f1c2b9e-1111-4222-8333-444455556666", ""])(

@@ -140,6 +140,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
         judge: { clientFactory: deps.judgeClientFactory, model: deps.outcomeJudgeModel },
         onBeforeNavigate: deps.onBeforeNavigate,
         onBeforeAction: deps.onBeforeAction,
+        onBeforeRollbackDelete: deps.onBeforeRollbackDelete,
       });
       if (isCancelled()) {
         break;
@@ -147,6 +148,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
       checkOutcomes.push(happyResult.checkOutcome);
       if (happyResult.finding) {
         await recordFinding(happyResult.finding, happyResult.screenshotBuffer, happyResult.beforeScreenshotBuffer);
+      }
+      if (happyResult.cleanupFinding) {
+        await recordFinding(happyResult.cleanupFinding);
       }
     } catch (error) {
       if (isCancelled()) {

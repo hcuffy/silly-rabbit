@@ -10,6 +10,17 @@ export interface SafetyCheckErrorDetails {
   usage?: ProviderTokenUsage;
 }
 
+const PROVIDER_SETUP_HINTS: Record<ProviderId, string> = {
+  anthropic: "Set ANTHROPIC_API_KEY",
+  openai: "Set OPENAI_API_KEY",
+  xai: "Set XAI_API_KEY",
+  "claude-cli": "Log in to the Claude CLI",
+};
+
+export function providerSetupHint(providerId: ProviderId): string {
+  return PROVIDER_SETUP_HINTS[providerId];
+}
+
 export class ProviderUnavailableError extends Error {
   constructor(message: string) {
     super(message);

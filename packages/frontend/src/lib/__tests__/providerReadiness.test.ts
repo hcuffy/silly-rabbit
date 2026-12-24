@@ -26,7 +26,7 @@ describe("describeProviderReadiness", () => {
     const rows = describeProviderReadiness(status({})).rows;
     const hints = rows.flatMap((row) => (row.fixHint ? [row.fixHint] : []));
     expect(hints).toEqual([
-      "Set CLAUDE_CLI_ENABLED=true in .env to use your local Claude login.",
+      'Set CLAUDE_CLI_ENABLED=true in .env and run "claude auth login" to use your local Claude login.',
       "Or set ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY in .env.",
     ]);
   });

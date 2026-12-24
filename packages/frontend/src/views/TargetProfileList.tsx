@@ -92,8 +92,8 @@ export function TargetProfileList() {
                         isSubmitting={updateMutation.isPending}
                         submitError={updateMutation.isError ? updateMutation.error.message : undefined}
                         onCancel={() => setEditingId(undefined)}
-                        onSubmit={(payload) => {
-                          updateMutation.mutate({ id: profile.id, patch: payload }, { onSuccess: () => setEditingId(undefined) });
+                        onSubmit={(payload, cleared) => {
+                          updateMutation.mutate({ id: profile.id, patch: { ...payload, ...cleared } }, { onSuccess: () => setEditingId(undefined) });
                         }}
                       />
                     </td>

@@ -2,7 +2,7 @@ import type { SectionElement } from "@silly-rabbit/shared";
 import { assertNotDestructive, SafetyViolation } from "@silly-rabbit/shared";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { fillElement } from "../happyPathExecutor.js";
+import { fillElement } from "../fillElement.js";
 
 const DROPDOWN_ELEMENT: SectionElement = { kind: "dropdown", accessibleName: "Reason", role: "combobox" };
 

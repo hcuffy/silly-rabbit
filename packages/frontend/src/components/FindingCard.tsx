@@ -16,9 +16,11 @@ interface FindingCardProps {
   onSelect?: () => void;
   onFeedback?: (verdict: FeedbackVerdict) => void;
   feedbackPending?: boolean;
+  onAcceptBaseline?: () => void;
 }
 
-export function FindingCard({ finding, isActive = false, onSelect, onFeedback, feedbackPending = false }: FindingCardProps) {
+export function FindingCard(props: FindingCardProps) {
+  const { finding, isActive = false, onSelect, onFeedback, feedbackPending = false, onAcceptBaseline } = props;
   const hasPixelDiffInputs = Boolean(finding.beforeScreenshotPath && finding.screenshotPath);
   const { data: pixelDiffScore } = usePixelDiff(finding.id, hasPixelDiffInputs);
 
@@ -65,7 +67,7 @@ export function FindingCard({ finding, isActive = false, onSelect, onFeedback, f
           Download repro
         </a>
       )}
-      {onFeedback && <FindingTriageButtons finding={finding} pending={feedbackPending} onFeedback={onFeedback} />}
+      {onFeedback && <FindingTriageButtons finding={finding} pending={feedbackPending} onFeedback={onFeedback} onAcceptBaseline={onAcceptBaseline} />}
     </li>
   );
 }

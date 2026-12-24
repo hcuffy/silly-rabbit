@@ -27,7 +27,21 @@ export const TargetProfileWriteInputSchema = z.object({
 });
 export type TargetProfileWriteInput = z.infer<typeof TargetProfileWriteInputSchema>;
 
-export const TargetProfilePatchInputSchema = TargetProfileWriteInputSchema.partial();
+const CLEARABLE_FIELDS = TargetProfileWriteInputSchema.omit({ name: true, baseUrl: true, allowedDomains: true }).shape;
+
+export type ClearedTargetProfileFields = Partial<Record<keyof typeof CLEARABLE_FIELDS, null>>;
+
+export const TargetProfilePatchInputSchema = TargetProfileWriteInputSchema.partial().extend({
+  loginUrl: CLEARABLE_FIELDS.loginUrl.nullable(),
+  email: CLEARABLE_FIELDS.email.nullable(),
+  password: CLEARABLE_FIELDS.password.nullable(),
+  emailSelector: CLEARABLE_FIELDS.emailSelector.nullable(),
+  passwordSelector: CLEARABLE_FIELDS.passwordSelector.nullable(),
+  submitSelector: CLEARABLE_FIELDS.submitSelector.nullable(),
+  nextSelector: CLEARABLE_FIELDS.nextSelector.nullable(),
+  timeoutMs: CLEARABLE_FIELDS.timeoutMs.nullable(),
+  locationsPath: CLEARABLE_FIELDS.locationsPath.nullable(),
+});
 export type TargetProfilePatchInput = z.infer<typeof TargetProfilePatchInputSchema>;
 
 export async function listTargetProfiles(): Promise<SafeTargetProfile[]> {
@@ -80,6 +94,7 @@ const LoginCaptureSchema = z.object({
   profileId: z.string(),
   status: LoginCaptureStatusSchema,
   loginUrl: z.string(),
+  warning: z.string().optional(),
 });
 export type LoginCapture = z.infer<typeof LoginCaptureSchema>;
 

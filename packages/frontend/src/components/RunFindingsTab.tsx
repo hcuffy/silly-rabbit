@@ -17,11 +17,12 @@ interface RunFindingsTabProps {
   onSelect: (index: number) => void;
   onFeedback: (findingId: string, verdict: FeedbackVerdict) => void;
   feedbackPendingId: string | undefined;
+  onAcceptBaseline: (findingId: string) => void;
 }
 
 export function RunFindingsTab(props: RunFindingsTabProps) {
   const { allFindings, visibleFindings, performanceSummary, stats, judgeAccuracy, filters, activeIndex, feedbackPendingId } = props;
-  const { onFiltersChange, onSelect, onFeedback } = props;
+  const { onFiltersChange, onSelect, onFeedback, onAcceptBaseline } = props;
   const hasScoredAccuracy = judgeAccuracy.agree + judgeAccuracy.disagree > 0;
 
   return (
@@ -54,6 +55,7 @@ export function RunFindingsTab(props: RunFindingsTabProps) {
                 onSelect={() => onSelect(index)}
                 onFeedback={(verdict) => onFeedback(finding.id, verdict)}
                 feedbackPending={feedbackPendingId === finding.id}
+                onAcceptBaseline={() => onAcceptBaseline(finding.id)}
               />
             ))}
           </ul>

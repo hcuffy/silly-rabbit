@@ -1,4 +1,4 @@
-import type { FeatureDocument, Run, SessionRecording } from "@silly-rabbit/shared";
+import type { FeatureDocument, Run } from "@silly-rabbit/shared";
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
   createExplorerRun,
@@ -6,28 +6,27 @@ import {
   getPixelDiff,
   getRunDetail,
   getSession,
-  getSessionReplayRunDetail,
   getTargetStats,
   listFeatureDocuments,
   listRuns,
-  listSessionRecordings,
-  listSessionReplayRuns,
   login,
   submitFindingFeedback,
   triggerFeatureDocumentGeneration,
-  triggerSessionReplayRun,
   type CreateExplorerRunInput,
   type CreateRunInput,
   type CreateRunResponse,
   type FeedbackVerdict,
   type RunDetail,
   type RunsPage,
-  type SessionReplayRunDetail,
-  type SessionReplayRunsPage,
   type TargetStats,
-  type TriggerSessionReplayRunInput,
 } from "./apiClient.js";
-import { cancelRunRequest, confirmSafetyCheckRequest, deleteRunRequest, type SafetyConfirmInput } from "./runLifecycleApiClient.js";
+import {
+  cancelRunRequest,
+  confirmSafetyCheckRequest,
+  deleteRunRequest,
+  type LifecycleTarget,
+  type SafetyConfirmInput,
+} from "./runLifecycleApiClient.js";
 import {
   activateTargetProfile,
   createTargetProfile,
@@ -41,7 +40,7 @@ import {
   type TargetProfileWriteInput,
 } from "./targetProfileApiClient.js";
 
-const POLL_INTERVAL_MS = 2000;
+export const POLL_INTERVAL_MS = 2000;
 
 export function useSessionQuery(): UseQueryResult<true> {
   return useQuery({ queryKey: ["auth", "session"], queryFn: getSession, retry: false });
@@ -65,21 +64,7 @@ export function useRunsList({ limit, offset, cycleId }: { limit: number; offset:
   return useQuery({
     queryKey: ["runs", limit, offset, cycleId],
     queryFn: () => listRuns({ limit, offset, cycleId }),
-  });
-}
-
-export function useSessionReplayRunsList({
-  limit,
-  offset,
-  cycleId,
-}: {
-  limit: number;
-  offset: number;
-  cycleId?: string;
-}): UseQueryResult<SessionReplayRunsPage> {
-  return useQuery({
-    queryKey: ["sessionReplayRuns", limit, offset, cycleId],
-    queryFn: () => listSessionReplayRuns({ limit, offset, cycleId }),
+    refetchInterval: (query) => (query.state.data?.runs.every((run) => isTerminalStatus(run.status)) === false ? POLL_INTERVAL_MS : false),
   });
 }
 
@@ -94,11 +79,13 @@ export function useRunDetail(id: string | undefined): UseQueryResult<RunDetail> 
 
 export function useCancelRun() {
   const queryClient = useQueryClient();
-  return useMutation<void, Error, Pick<Run, "id" | "charter">>({
+  return useMutation<void, Error, LifecycleTarget>({
     mutationFn: cancelRunRequest,
     onSuccess: (_result, run) => {
       void queryClient.invalidateQueries({ queryKey: ["runDetail", run.id] });
       void queryClient.invalidateQueries({ queryKey: ["runs"] });
+      void queryClient.invalidateQueries({ queryKey: ["sessionReplayRunDetail", run.id] });
+      void queryClient.invalidateQueries({ queryKey: ["sessionReplayRuns"] });
     },
   });
 }
@@ -116,11 +103,13 @@ export function useConfirmSafetyCheck() {
 
 export function useDeleteRun() {
   const queryClient = useQueryClient();
-  return useMutation<void, Error, Pick<Run, "id" | "charter">>({
+  return useMutation<void, Error, LifecycleTarget>({
     mutationFn: deleteRunRequest,
     onSuccess: (_result, run) => {
       queryClient.removeQueries({ queryKey: ["runDetail", run.id] });
+      queryClient.removeQueries({ queryKey: ["sessionReplayRunDetail", run.id] });
       void queryClient.invalidateQueries({ queryKey: ["runs"] });
+      void queryClient.invalidateQueries({ queryKey: ["sessionReplayRuns"] });
     },
   });
 }
@@ -179,31 +168,13 @@ export function useGenerateFeatureDocument(featureId: string) {
   });
 }
 
-export function useSessionRecordingsList(): UseQueryResult<SessionRecording[]> {
-  return useQuery({ queryKey: ["sessionRecordings"], queryFn: listSessionRecordings });
-}
-
-export function useSessionReplayRunDetail(id: string | undefined): UseQueryResult<SessionReplayRunDetail> {
-  return useQuery({
-    queryKey: ["sessionReplayRunDetail", id],
-    queryFn: () => getSessionReplayRunDetail(id as string),
-    enabled: id !== undefined,
-    refetchInterval: (query) => (isTerminalStatus(query.state.data?.status) ? false : POLL_INTERVAL_MS),
-  });
-}
-
-export function useTriggerSessionReplayRun() {
-  return useMutation<CreateRunResponse, Error, TriggerSessionReplayRunInput>({
-    mutationFn: triggerSessionReplayRun,
-  });
-}
-
 export function useFindingFeedback(runId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation<void, Error, { findingId: string; verdict: FeedbackVerdict }>({
     mutationFn: ({ findingId, verdict }) => submitFindingFeedback(findingId, verdict),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["runDetail", runId] });
+      void queryClient.invalidateQueries({ queryKey: ["sessionReplayRunDetail", runId] });
     },
   });
 }

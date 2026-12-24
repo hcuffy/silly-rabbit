@@ -14,7 +14,10 @@ export interface ProviderCredentials {
   claudeCliExecutable: string;
 }
 
-export type ClaudeCliProbe = (executable: string) => Promise<boolean>;
+export const UNVERIFIED_LOGIN_NOTE = "Installed, login not verified";
+
+export type ClaudeCliAvailability = boolean | "unverified";
+export type ClaudeCliProbe = (executable: string) => Promise<ClaudeCliAvailability>;
 
 function nonEmpty(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -31,17 +34,37 @@ export function readProviderCredentials(environment: NodeJS.ProcessEnv): Provide
   };
 }
 
+function readLoggedIn(output: string): boolean | undefined {
+  try {
+    const parsed: unknown = JSON.parse(output);
+    const loggedIn = typeof parsed === "object" && parsed !== null && "loggedIn" in parsed ? parsed.loggedIn : undefined;
+    return typeof loggedIn === "boolean" ? loggedIn : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function probeClaudeLogin(executable: string): Promise<ClaudeCliAvailability> {
+  try {
+    const { stdout } = await execFileAsync(executable, ["auth", "status"], { timeout: CLI_PROBE_TIMEOUT_MS });
+    return readLoggedIn(stdout) ?? "unverified";
+  } catch (error) {
+    const stdout = error instanceof Error && "stdout" in error ? String(error.stdout) : "";
+    return readLoggedIn(stdout) ?? "unverified";
+  }
+}
+
 export const probeClaudeCli: ClaudeCliProbe = async (executable) => {
   try {
     await execFileAsync(executable, ["--version"], { timeout: CLI_PROBE_TIMEOUT_MS });
-    return true;
   } catch {
     return false;
   }
+  return probeClaudeLogin(executable);
 };
 
 export function createCachedProbe(probe: ClaudeCliProbe, now: () => number = Date.now): ClaudeCliProbe {
-  let cached: { executable: string; available: boolean; checkedAt: number } | undefined;
+  let cached: { executable: string; available: ClaudeCliAvailability; checkedAt: number } | undefined;
   return async (executable) => {
     if (cached && cached.executable === executable && now() - cached.checkedAt < CLI_PROBE_CACHE_MS) {
       return cached.available;
@@ -54,7 +77,7 @@ export function createCachedProbe(probe: ClaudeCliProbe, now: () => number = Dat
 
 export async function detectConfiguredProviders(credentials: ProviderCredentials, probe: ClaudeCliProbe): Promise<ProviderId[]> {
   const configured: ProviderId[] = [];
-  if (credentials.claudeCliEnabled && (await probe(credentials.claudeCliExecutable))) {
+  if (credentials.claudeCliEnabled && (await probe(credentials.claudeCliExecutable)) !== false) {
     configured.push("claude-cli");
   }
   if (credentials.anthropicApiKey) {
