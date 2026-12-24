@@ -1,3 +1,4 @@
+import { recurFinding } from "@silly-rabbit/engine";
 import type { Finding, Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { access, mkdtemp, writeFile } from "node:fs/promises";
@@ -81,6 +82,41 @@ describe("finding occurrences across runs", () => {
   it("enforces a unique dedupKey", async () => {
     const indexes = await connection.db.collection("findings").indexes();
     expect(indexes.find((index) => index.name === "dedupKey_1")?.unique).toBe(true);
+  });
+
+  it("leaves no orphan when two runs release the same finding concurrently", async () => {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const [firstRunId, secondRunId] = [randomUUID(), randomUUID()];
+      const finding = makeFinding({ runId: firstRunId });
+      await findingRepo.upsert(finding);
+      await findingRepo.upsert({ ...finding, runIds: [firstRunId, secondRunId] });
+
+      await Promise.all([findingRepo.releaseRuns([firstRunId]), findingRepo.releaseRuns([secondRunId])]);
+
+      expect(await findingRepo.get(finding.id)).toBeNull();
+    }
+  }, 30_000);
+
+  it("keeps a finding dismissed when a pre-dismissal snapshot is upserted", async () => {
+    const snapshot = await findingRepo.upsert(makeFinding());
+    await findingRepo.upsert({ ...snapshot, status: "DISMISSED" });
+    const evidence = { consoleMessages: ["$status", "$$ROOT"] };
+
+    const persisted = await findingRepo.upsert(recurFinding(snapshot, { runId: randomUUID(), seenAt: new Date(), evidence }));
+
+    expect(persisted.status).toBe("DISMISSED");
+  });
+
+  it("does not bring a deleted run back from a stale snapshot", async () => {
+    const [deletedRunId, keptRunId, activeRunId] = [randomUUID(), randomUUID(), randomUUID()];
+    const finding = makeFinding({ runId: deletedRunId });
+    await findingRepo.upsert(finding);
+    const snapshot = await findingRepo.upsert({ ...finding, runIds: [deletedRunId, keptRunId] });
+    await findingRepo.releaseRuns([deletedRunId]);
+
+    const persisted = await findingRepo.upsert(recurFinding(snapshot, { runId: activeRunId, seenAt: new Date(), evidence: {} }));
+
+    expect(persisted).toMatchObject({ runId: keptRunId, runIds: [keptRunId, activeRunId] });
   });
 
   it("deletes a finding only with its last occurrence, keeping baseline screenshots", async () => {

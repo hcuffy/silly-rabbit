@@ -184,6 +184,7 @@ describe("executeSessionReplayStep — action routing & dedup (session-replay-sp
         page,
         { action: "click", selectorStrategy: "role", role: "button", accessibleName: "Refresh", timestampOffsetMs: 100 },
         {
+          runId: "run-2",
           judge: { clientFactory: throwingJudgeClient },
           getBaseline: () => Promise.resolve(baseline),
           getExistingFinding: () => Promise.resolve(existingFinding),

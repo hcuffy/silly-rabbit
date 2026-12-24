@@ -1,5 +1,6 @@
 import type { Finding } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
+import { recurFinding } from "../recurrence.js";
 import { runEngineLoop } from "../runner.js";
 import type { CapturedObservation, EngineLoopInput } from "../types.js";
 
@@ -51,6 +52,15 @@ describe("runEngineLoop — finding lifecycle", () => {
     const output = await run({ observations: [observation({ consoleErrors: [ERROR] })], existingFindings: [resolved] });
 
     expect(output.findings[0]).toMatchObject({ id: resolved.id, status: "NEW", verdict: "REGRESSION" });
+  });
+
+  it("keeps a reopened finding a regression when the same run sights it again", async () => {
+    const resolved = await seededFinding({ status: "RESOLVED" });
+    const sighting = { runId: "run-2", seenAt: new Date(), evidence: {} };
+
+    const twice = recurFinding(recurFinding(resolved, sighting), sighting);
+
+    expect(twice).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
   });
 
   it("keeps the first run on a recurring finding and appends the new run", async () => {

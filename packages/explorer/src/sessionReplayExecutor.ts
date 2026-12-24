@@ -68,8 +68,7 @@ export function reconcileReplayFinding(observed: Finding, existing: Finding | un
   if (!existing) {
     return observed;
   }
-  const recurred = recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
-  return recurred.status === "DISMISSED" ? recurred : { ...recurred, origin: "session-replay" };
+  return recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
 }
 
 async function resolveReplayLocator(page: Page, step: SessionRecordingStep): Promise<Locator | undefined> {
@@ -166,8 +165,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
     if (existing) {
-      const recurred = recurFinding(existing, { runId, seenAt: now, evidence: draft.evidence });
-      findings.push(recurred.status === "DISMISSED" ? recurred : { ...recurred, origin: "session-replay" });
+      findings.push(recurFinding(existing, { runId, seenAt: now, evidence: draft.evidence }));
       continue;
     }
 

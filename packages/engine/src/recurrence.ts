@@ -20,5 +20,9 @@ export function recurFinding(existing: Finding, sighting: Sighting): Finding {
   if (existing.status === "RESOLVED") {
     return { ...seen, status: "NEW", verdict: "REGRESSION", evidence, updatedAt: seenAt };
   }
+  const isRegressionFromThisRun = existing.status === "NEW" && existing.verdict === "REGRESSION" && findingRunIds(existing).includes(runId);
+  if (isRegressionFromThisRun) {
+    return existing;
+  }
   return { ...seen, status: "RECURRING", verdict: "KNOWN", updatedAt: seenAt };
 }

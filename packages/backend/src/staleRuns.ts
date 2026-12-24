@@ -15,6 +15,6 @@ export async function failStaleRuns(deps: StaleRunDeps): Promise<void> {
   await deps.sessionReplayRunRepo.failStale(STALE_RUN_ERROR);
   const activeRunIds = await deps.testRunRepo.findActiveRunIds();
   const runs = await Promise.all(activeRunIds.map((runId) => deps.runRepo.get(runId)));
-  const failedRunIds = runs.flatMap((run) => (run?.status === "FAILED" ? [run.id] : []));
-  await deps.testRunRepo.failByRunStatus(failedRunIds, STALE_RUN_ERROR);
+  const endedRunIds = runs.flatMap((run) => (run?.status === "FAILED" || run?.status === "CANCELLED" ? [run.id] : []));
+  await deps.testRunRepo.failByRunStatus(endedRunIds, STALE_RUN_ERROR);
 }

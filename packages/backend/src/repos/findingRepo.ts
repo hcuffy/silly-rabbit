@@ -88,18 +88,28 @@ export class FindingRepo {
   }
 
   async upsert(finding: Finding): Promise<Finding> {
-    const { _id, runId, runIds, createdAt, ...mutable } = toDocument(FindingSchema.parse(finding));
+    const { _id, runId, runIds, createdAt, status, dedupKey, ...mutable } = toDocument(FindingSchema.parse(finding));
+    const sightedRunId = { $literal: findingRunIds({ runId, runIds }).at(-1) };
+    const storedRunIds = { $ifNull: ["$runIds", []] };
+    const replacements = Object.fromEntries(Object.entries(mutable).map(([key, value]) => [key, { $literal: value }]));
     const document = await this.collection.findOneAndUpdate(
-      { dedupKey: mutable.dedupKey },
-      {
-        $set: mutable,
-        $setOnInsert: { _id, runId, createdAt },
-        $addToSet: { runIds: { $each: findingRunIds({ runId, runIds }) } },
-      },
+      { dedupKey },
+      [
+        {
+          $set: {
+            ...replacements,
+            _id: { $ifNull: ["$_id", { $literal: _id }] },
+            createdAt: { $ifNull: ["$createdAt", { $literal: createdAt }] },
+            runId: { $ifNull: ["$runId", sightedRunId] },
+            runIds: { $cond: [{ $in: [sightedRunId, storedRunIds] }, storedRunIds, { $concatArrays: [storedRunIds, [sightedRunId]] }] },
+            status: { $cond: [{ $eq: ["$status", "DISMISSED"] }, "DISMISSED", { $literal: status }] },
+          },
+        },
+      ],
       { upsert: true, returnDocument: "after" },
     );
     if (!document) {
-      throw new Error(`finding upsert returned no document for dedupKey ${mutable.dedupKey}`);
+      throw new Error(`finding upsert returned no document for dedupKey ${dedupKey}`);
     }
     return fromDocument(document);
   }
@@ -128,10 +138,9 @@ export class FindingRepo {
     const occurrences = { $cond: [{ $in: ["$runId", known] }, known, { $concatArrays: [["$runId"], known] }] };
     await this.collection.updateMany({ _id: { $in: ids } }, [
       { $set: { runIds: { $filter: { input: occurrences, cond: { $not: [{ $in: ["$$this", runIds] }] } } } } },
+      { $set: { runId: { $cond: [{ $in: ["$runId", runIds] }, { $ifNull: [{ $first: "$runIds" }, "$runId"] }, "$runId"] } } },
     ]);
-    const orphaned = await this.collection.find({ _id: { $in: ids }, runIds: { $size: 0 } }).toArray();
-    await this.collection.deleteMany({ _id: { $in: orphaned.map((document) => document._id) }, runIds: { $size: 0 } });
-    await this.collection.updateMany({ _id: { $in: ids }, runId: { $in: runIds } }, [{ $set: { runId: { $last: "$runIds" } } }]);
-    return orphaned.map((document) => fromDocument(document));
+    const orphaned = await Promise.all(ids.map((id) => this.collection.findOneAndDelete({ _id: id, runIds: { $size: 0 } })));
+    return orphaned.flatMap((document) => (document ? [fromDocument(document)] : []));
   }
 }

@@ -90,6 +90,37 @@ describe("run terminal statuses", () => {
     expect(await sessionReplayRunRepo.get(replayRun.id)).toMatchObject({ status: "FAILED", error: STALE_RUN_ERROR });
   });
 
+  it("fails a test run left running under a cancelled parent", async () => {
+    const run = makeRun();
+    await runRepo.create(run);
+    await runRepo.cancel(run.id);
+    const testRunId = randomUUID();
+    await testRunRepo.create({
+      id: testRunId,
+      featureId: "locations",
+      runId: run.id,
+      research: {
+        featureId: "locations",
+        sectionUrl: "http://mock.local/",
+        sectionHeading: "Locations",
+        detectedLanguage: "en",
+        entityFields: [],
+        ariaSnapshotMasked: "",
+        elements: [],
+        capturedAt: new Date(),
+      },
+      testPlan: [],
+      checkOutcomes: [],
+      findingIds: [],
+      startedAt: new Date(),
+      status: "RUNNING",
+    });
+
+    await failStaleRuns({ runRepo, sessionReplayRunRepo, testRunRepo });
+
+    expect((await testRunRepo.get(testRunId))?.status).toBe("FAILED");
+  });
+
   it("leaves a run owned by another live process alone", async () => {
     const run = makeRun();
     await runRepo.create(run);
