@@ -155,6 +155,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       maxSteps: request.budget.maxSteps,
       maxLlmCalls: lowerBudgetCap(context.maxLlmCalls, request.budget.maxLlmCalls),
       maxUsdPerRun: lowerBudgetCap(context.maxUsdPerRun, request.budget.maxUsdPerRun),
+      recordVideo: request.recordVideo,
     });
 
     await runStore.updateStatus(mongoRunId, {
@@ -175,6 +176,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
           newBaselines: result.newBaselines,
           findings: result.findings,
           reproSpecPaths: result.reproSpecPaths,
+          videoPath: result.videoPath,
         },
         null,
         2,

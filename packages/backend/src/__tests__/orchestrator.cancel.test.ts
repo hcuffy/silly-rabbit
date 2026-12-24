@@ -29,8 +29,11 @@ function throwingJudgeClient(): AnthropicLike {
   };
 }
 
+const STATUS_WAIT_DEADLINE_MS = 15_000;
+
 async function waitForStatus(runRepo: RunRepo, runId: string, status: string): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
+  const deadline = Date.now() + STATUS_WAIT_DEADLINE_MS;
+  while (Date.now() < deadline) {
     const run = await runRepo.get(runId);
     if (run?.status === status) {
       return;

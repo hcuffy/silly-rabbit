@@ -40,3 +40,9 @@ describe("resolveExplorationPlan", () => {
     ]);
   });
 });
+
+describe("resolveExplorationPlan — agent mode", () => {
+  it("has no scripted plan; the agent drives the run", () => {
+    expect(() => resolveExplorationPlan({ mode: "agent", charter: "sign in" })).toThrow(/no scripted plan/);
+  });
+});

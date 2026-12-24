@@ -1,4 +1,4 @@
-export type SafetyGuardName = "ALLOWLIST" | "PROD_URL" | "DESTRUCTIVE_ACTION";
+export type SafetyGuardName = "ALLOWLIST" | "PROD_URL" | "DESTRUCTIVE_ACTION" | "SCENARIO_ALLOWLIST";
 
 export class SafetyViolation extends Error {
   readonly guard: SafetyGuardName;

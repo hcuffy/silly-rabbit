@@ -34,6 +34,9 @@ Options:
                           of env vars (fully replaces them, not a per-field merge)
   --cycle <name-or-id>    Attach this run to a cycle (sprint/release) for cycle-scoped
                           numbering — omitted means uncycled, exactly as before this flag existed
+  --no-video         Do not record a Playwright video of the run (recording is on by default;
+                     videos are written to <out>/videos/<run-id>.webm). --record-video forces it on,
+                     overriding recordVideo: false in a --config run file.
   --help, -h         Show this help and exit
 
 Zero-config demo (no .env edits needed beyond \`cp .env.example .env\` + \`pnpm db:up\`):
@@ -61,6 +64,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       out: { type: "string", default: "./repro-specs" },
       profile: { type: "string" },
       cycle: { type: "string" },
+      "record-video": { type: "boolean" },
+      "no-video": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });

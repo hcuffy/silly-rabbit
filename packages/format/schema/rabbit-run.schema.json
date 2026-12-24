@@ -15,7 +15,8 @@
       "type": "string",
       "enum": [
         "smoke",
-        "charter"
+        "charter",
+        "agent"
       ]
     },
     "target": {
@@ -76,6 +77,77 @@
         }
       },
       "additionalProperties": false
+    },
+    "recordVideo": {
+      "type": "boolean"
+    },
+    "allowedActions": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "minItems": 1,
+          "maxItems": 7,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "click",
+              "fill",
+              "select",
+              "press",
+              "navigate",
+              "wait",
+              "click_at"
+            ]
+          }
+        },
+        "targets": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "role"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "kinds"
+          ]
+        },
+        {
+          "required": [
+            "targets"
+          ]
+        }
+      ]
     }
   },
   "required": [

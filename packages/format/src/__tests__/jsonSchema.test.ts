@@ -16,4 +16,12 @@ describe("generated JSON Schema files", () => {
   it("is deterministic", () => {
     expect(buildJsonSchemas()).toEqual(buildJsonSchemas());
   });
+
+  it("keeps the allowedActions at-least-one constraints in the run file schema", () => {
+    const schema = JSON.parse(buildJsonSchemas()["rabbit-run.schema.json"] ?? "{}") as {
+      properties: { allowedActions: { anyOf: unknown; properties: { targets: { items: { anyOf: unknown } } } } };
+    };
+    expect(schema.properties.allowedActions.anyOf).toEqual([{ required: ["kinds"] }, { required: ["targets"] }]);
+    expect(schema.properties.allowedActions.properties.targets.items.anyOf).toEqual([{ required: ["role"] }, { required: ["name"] }]);
+  });
 });

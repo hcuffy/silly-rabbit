@@ -30,6 +30,12 @@ export type { LoginCaptureSession, LoginCaptureSnapshot, StartLoginCaptureOption
 export { login } from "./login.js";
 export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";
+export { closeContextAndFinalizeVideo, startVideoRecording, VIDEO_SIZE } from "./videoRecording.js";
+export type { VideoRecording, VideoRecordingRequest } from "./videoRecording.js";
+export * from "./agent/index.js";
+export { loadJudgeVideoAttachment, resolveConfinedVideoFile } from "./confinedVideo.js";
+export type { ConfinedVideoFile, JudgeVideoLoadRequest } from "./confinedVideo.js";
+export { createDefaultLlmRuntime } from "./llmRuntime.js";
 export { explore } from "./explore.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";
 export { DEFAULT_LOCAL_STORE_PATH, MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";

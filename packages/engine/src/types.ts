@@ -1,4 +1,4 @@
-import type { Baseline, Finding, RunMode } from "@silly-rabbit/shared";
+import type { Baseline, Finding, JudgeEvidence, RunMode } from "@silly-rabbit/shared";
 import type { JudgeRunOptions } from "./judge.js";
 
 export interface HttpErrorSignal {
@@ -42,4 +42,5 @@ export interface EngineLoopOutput {
   findings: Finding[];
   llmCallsUsed: number;
   costUsd: number;
+  judgeEvidence?: JudgeEvidence;
 }

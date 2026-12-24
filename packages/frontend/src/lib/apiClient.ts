@@ -1,7 +1,8 @@
 import {
   FeatureDocumentSchema,
   FindingSchema,
-  RunSchema,
+  RoutingPreferenceSchema,
+  RunModeSchema,
   SessionRecordingSchema,
   SessionRecordingStepSchema,
   SessionReplayRunSchema,
@@ -15,8 +16,12 @@ import {
   type TestRun,
 } from "@silly-rabbit/shared";
 import { z } from "zod";
+import { parseRun, RUN_DATE_KEYS } from "./parseRun.js";
+import { reviveDates } from "./reviveDates.js";
 
-const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+export { reviveDates };
+
+export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -40,25 +45,9 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   return response;
 }
 
-export function reviveDates<T extends Record<string, unknown>>(raw: T, dateKeys: readonly string[]): T {
-  const revived: Record<string, unknown> = { ...raw };
-  for (const key of dateKeys) {
-    const value = revived[key];
-    if (typeof value === "string") {
-      revived[key] = new Date(value);
-    }
-  }
-  return revived as T;
-}
-
-const RUN_DATE_KEYS = ["startedAt", "finishedAt"] as const;
 const FINDING_DATE_KEYS = ["createdAt", "updatedAt"] as const;
 const RESEARCH_DATE_KEYS = ["capturedAt"] as const;
 const FEATURE_DOC_DATE_KEYS = ["generatedAt"] as const;
-
-function parseRun(raw: unknown): Run {
-  return RunSchema.parse(reviveDates(raw as Record<string, unknown>, RUN_DATE_KEYS));
-}
 
 function parseFinding(raw: unknown): Finding {
   return FindingSchema.parse(reviveDates(raw as Record<string, unknown>, FINDING_DATE_KEYS));
@@ -93,11 +82,24 @@ function parseRunDetail(raw: unknown): RunDetail {
 const CreateRunResponseSchema = z.object({ runId: z.string(), status: z.string() });
 export type CreateRunResponse = z.infer<typeof CreateRunResponseSchema>;
 
-export const CreateRunInputSchema = z.object({
-  charter: z.string().trim().min(1, "Charter is required."),
-  targetBaseUrl: z.string().trim().url("Target base URL must be a valid URL."),
-  cycleId: z.string().uuid().optional(),
-});
+export const CreateRunInputSchema = z
+  .object({
+    mode: RunModeSchema.optional(),
+    charter: z.string().trim().optional(),
+    targetBaseUrl: z.string().trim().url("Target base URL must be a valid URL.").optional(),
+    profileId: z.string().uuid().optional(),
+    recordVideo: z.boolean().optional(),
+    cycleId: z.string().uuid().optional(),
+    routing: RoutingPreferenceSchema.optional(),
+  })
+  .superRefine((input, context) => {
+    if ((input.mode ?? "charter") !== "smoke" && !input.charter) {
+      context.addIssue({ code: "custom", path: ["charter"], message: "Charter is required." });
+    }
+    if (input.profileId === undefined && input.targetBaseUrl === undefined) {
+      context.addIssue({ code: "custom", path: ["targetBaseUrl"], message: "Target base URL is required." });
+    }
+  });
 export type CreateRunInput = z.infer<typeof CreateRunInputSchema>;
 
 export async function createRun(input: CreateRunInput): Promise<CreateRunResponse> {

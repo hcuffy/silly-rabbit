@@ -1,11 +1,27 @@
 import type { ResolvedRunRequest } from "@silly-rabbit/format";
 import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
-import { describeSmokeCharter, RouteScopeSchema, RunBudgetSchema, RunModeSchema, type Run } from "@silly-rabbit/shared";
+import {
+  AllowedActionsSchema,
+  describeAllowedActionsMisuse,
+  describeSmokeCharter,
+  RouteScopeSchema,
+  RoutingPreferenceSchema,
+  RunBudgetSchema,
+  RunModeSchema,
+  type Run,
+} from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import { RunCapacityError, startRun } from "./orchestrator.js";
-import { resolveActiveProfileForRequest, resolveProfileOverridesByReference } from "./targetProfileResolution.js";
+import { RunConfigError } from "./runConfig.js";
+import { describeRoutingProblem } from "./routingValidation.js";
+import {
+  resolveActiveProfileForRequest,
+  resolveProfileOverridesByReference,
+  resolveProfileOverridesById,
+  type ResolvedActiveProfileRequest,
+} from "./targetProfileResolution.js";
 
 const CreateRunBodySchema = z
   .object({
@@ -15,10 +31,19 @@ const CreateRunBodySchema = z
     cycleId: z.string().uuid().optional(),
     routes: RouteScopeSchema.optional(),
     budget: RunBudgetSchema.optional(),
+    profileId: z.string().uuid().optional(),
+    recordVideo: z.boolean().optional(),
+    routing: RoutingPreferenceSchema.optional(),
+    allowedActions: AllowedActionsSchema.optional(),
   })
   .superRefine((body, context) => {
-    if ((body.mode ?? "charter") === "charter" && body.charter === undefined) {
-      context.addIssue({ code: "custom", path: ["charter"], message: "charter is required when mode is charter" });
+    const mode = body.mode ?? "charter";
+    const misuse = describeAllowedActionsMisuse(mode, body.allowedActions);
+    if (misuse) {
+      context.addIssue({ code: "custom", path: ["allowedActions"], message: misuse });
+    }
+    if (mode !== "smoke" && body.charter === undefined) {
+      context.addIssue({ code: "custom", path: ["charter"], message: `charter is required when mode is ${mode}` });
     }
   });
 
@@ -36,6 +61,10 @@ interface StartedRunSummary {
 class RunRequestRejectedError extends Error {}
 
 async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string | undefined, deps: AppDeps): Promise<Run> {
+  const routingProblem = await describeRoutingProblem(deps, { mode: request.mode });
+  if (routingProblem) {
+    throw new RunRequestRejectedError(routingProblem);
+  }
   let targetBaseUrl = request.target;
   let effectiveDeps: AppDeps;
   if (request.profile) {
@@ -57,16 +86,38 @@ async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string
   }
 
   return startRun(
-    { charter: request.charter, mode: request.mode, routes: request.routes, budget: request.budget, targetBaseUrl, cycleId },
+    {
+      charter: request.charter,
+      mode: request.mode,
+      routes: request.routes,
+      budget: request.budget,
+      recordVideo: request.recordVideo,
+      allowedActions: request.allowedActions,
+      targetBaseUrl,
+      cycleId,
+    },
     effectiveDeps,
   );
+}
+
+async function resolveCreateRunContext(profileId: string | undefined, deps: AppDeps): Promise<ResolvedActiveProfileRequest<AppDeps>> {
+  if (profileId === undefined) {
+    return resolveActiveProfileForRequest(deps);
+  }
+  if (!deps.targetProfileRepo) {
+    throw new RunRequestRejectedError("target profiles are not configured on this server");
+  }
+  const overrides = await resolveProfileOverridesById(deps.targetProfileRepo, profileId).catch((error: unknown) => {
+    throw new RunRequestRejectedError(error instanceof Error ? error.message : String(error));
+  });
+  return { activeProfileBaseUrl: overrides.baseUrl, deps: { ...deps, ...overrides } };
 }
 
 function rejectRunRequest(reply: FastifyReply, error: unknown, startedRuns: StartedRunSummary[]): FastifyReply {
   if (error instanceof RunCapacityError) {
     return reply.status(429).send({ error: error.message, runs: startedRuns });
   }
-  if (error instanceof RunRequestRejectedError) {
+  if (error instanceof RunRequestRejectedError || error instanceof RunConfigError) {
     return reply.status(400).send({ error: error.message, runs: startedRuns });
   }
   throw error;
@@ -79,16 +130,21 @@ export function registerRunRoutes(app: FastifyInstance, deps: AppDeps): void {
       return reply.status(400).send({ error: "invalid request body", details: parsed.error.flatten() });
     }
 
-    const { activeProfileBaseUrl, deps: resolvedDeps } = await resolveActiveProfileForRequest(deps);
-    const targetBaseUrl = parsed.data.targetBaseUrl ?? activeProfileBaseUrl;
-    if (!targetBaseUrl) {
-      return reply.status(400).send({ error: "targetBaseUrl is required (no active target profile provides a default)" });
-    }
-
-    const mode = parsed.data.mode ?? "charter";
-    const charter = parsed.data.charter ?? describeSmokeCharter(new URL(targetBaseUrl).host);
+    const { profileId, ...runFields } = parsed.data;
     try {
-      const run = await startRun({ ...parsed.data, mode, charter, targetBaseUrl }, resolvedDeps);
+      const { activeProfileBaseUrl, deps: resolvedDeps } = await resolveCreateRunContext(profileId, deps);
+      const targetBaseUrl = runFields.targetBaseUrl ?? activeProfileBaseUrl;
+      if (!targetBaseUrl) {
+        return reply.status(400).send({ error: "targetBaseUrl is required (no active target profile provides a default)" });
+      }
+
+      const mode = runFields.mode ?? "charter";
+      const routingProblem = await describeRoutingProblem(deps, { mode, routing: runFields.routing });
+      if (routingProblem) {
+        return reply.status(400).send({ error: routingProblem });
+      }
+      const charter = runFields.charter ?? describeSmokeCharter(new URL(targetBaseUrl).host);
+      const run = await startRun({ ...runFields, mode, charter, targetBaseUrl }, resolvedDeps);
       return reply.status(202).send({ runId: run.id, status: run.status, mode: run.mode });
     } catch (error) {
       return rejectRunRequest(reply, error, []);

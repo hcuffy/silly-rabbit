@@ -60,6 +60,18 @@ describe("parseRabbitRun", () => {
     expect(error?.message).toBe('missing required field "charters" for mode charter');
   });
 
+  it("agent mode requires charters like charter mode", () => {
+    const [error] = errorsFor(...VALID_HEAD, "mode: agent");
+    expect(error?.message).toBe('missing required field "charters" for mode agent');
+    const parsed = expectOk(
+      parseRabbitRun({
+        file: "run.rabbit.yaml",
+        source: lines(...VALID_HEAD, "mode: agent", "charters: [sign in and open the list]"),
+      }),
+    );
+    expect(parsed.mode).toBe("agent");
+  });
+
   it("smoke mode rejects charters and points at the offending key", () => {
     const [error] = errorsFor(...VALID_HEAD, "mode: smoke", "charters: [x]");
     expect(error?.line).toBe(4);
@@ -137,6 +149,62 @@ describe("resolveRunFile", () => {
         budget: {},
       },
     ]);
+  });
+});
+
+describe("recordVideo", () => {
+  it("is optional, carried through resolution, and must be a boolean", () => {
+    const withoutVideo = expectOk(parseRabbitRun({ file: "run.rabbit.yaml", source: SMOKE_FILE }));
+    const withVideoOff = expectOk(parseRabbitRun({ file: "run.rabbit.yaml", source: lines(SMOKE_FILE, "recordVideo: false") }));
+
+    expect(resolveRunFile(withoutVideo)[0]?.recordVideo).toBeUndefined();
+    expect(resolveRunFile(withVideoOff)[0]?.recordVideo).toBe(false);
+    expect(errorsFor(...VALID_HEAD, "mode: smoke", "recordVideo: yes please")).not.toHaveLength(0);
+  });
+});
+
+describe("allowedActions", () => {
+  const AGENT_HEAD = [...VALID_HEAD, "mode: agent", "target: https://staging.example.com", "charters: [reach the settings page]"];
+
+  it("is parsed for an agent run file and carried through resolution to every request", () => {
+    const run = expectOk(
+      parseRabbitRun({
+        file: "agent.rabbit.yaml",
+        source: lines(
+          ...AGENT_HEAD,
+          "allowedActions:",
+          "  kinds: [click, fill]",
+          "  targets:",
+          '    - { role: button, name: "Save*" }',
+          "    - { name: Search }",
+        ),
+      }),
+    );
+
+    const allowed = { kinds: ["click", "fill"], targets: [{ role: "button", name: "Save*" }, { name: "Search" }] };
+    expect(run.allowedActions).toEqual(allowed);
+    expect(resolveRunFile(run).map((request) => request.allowedActions)).toEqual([allowed]);
+  });
+
+  it("is optional and resolves to undefined", () => {
+    const run = expectOk(parseRabbitRun({ file: "agent.rabbit.yaml", source: lines(...AGENT_HEAD) }));
+    expect(resolveRunFile(run)[0]?.allowedActions).toBeUndefined();
+  });
+
+  it.each(["smoke", "charter"])("is rejected for mode %s instead of being silently ignored, pointing at allowedActions", (mode) => {
+    const extra = mode === "charter" ? ["charters: [x]"] : [];
+    const [error] = errorsFor(...VALID_HEAD, `mode: ${mode}`, ...extra, "allowedActions:", "  kinds: [click]");
+    expect(error?.message).toMatch(/allowedActions only applies to mode agent/);
+  });
+
+  it.each([
+    ["an empty object", ["allowedActions: {}"]],
+    ["an unknown action kind", ["allowedActions:", "  kinds: [teleport]"]],
+    ["an empty target", ["allowedActions:", "  targets:", "    - {}"]],
+    ["an unknown key", ["allowedActions:", "  kinds: [click]", "  extra: true"]],
+    ["an empty kinds list", ["allowedActions:", "  kinds: []"]],
+  ])("rejects %s", (_label, allowedActionsLines) => {
+    expect(errorsFor(...AGENT_HEAD, ...allowedActionsLines)).not.toHaveLength(0);
   });
 });
 

@@ -8,7 +8,7 @@ import {
   type LoginCreds,
 } from "@silly-rabbit/driver";
 import { locateSection, sweepNavMapEntries, trackClientUsage } from "@silly-rabbit/explorer";
-import type { NavMap, NavMapEntry, Run } from "@silly-rabbit/shared";
+import { EXPLORER_CHARTER_PREFIX, type NavMap, type NavMapEntry, type Run } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
@@ -77,7 +77,7 @@ export async function startExplorerRun(input: StartExplorerRunInput, deps: Explo
     const cycleFields = await resolveRunCycleFields(input.cycleId, deps.cycleRepo);
     const run: Run = {
       id: randomUUID(),
-      charter: `explorer: ${input.featureId} — "${input.sectionDescription}"`,
+      charter: `${EXPLORER_CHARTER_PREFIX}${input.featureId} — "${input.sectionDescription}"`,
       mode: "charter",
       targetBaseUrl: input.targetBaseUrl,
       status: "PENDING",
@@ -147,7 +147,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
   const registryEntry: CancellationEntry = { cancelRequested: false };
   explorerCancellationRegistry.set(run.id, registryEntry);
   try {
-    await deps.runRepo.updateStatus(run.id, { status: "RUNNING" });
+    await deps.runRepo.markRunning(run.id);
 
     assertAllowedUrl(run.targetBaseUrl, deps.allowedDomains);
     assertNotProductionUrl(run.targetBaseUrl, deps.productionUrlPatterns);

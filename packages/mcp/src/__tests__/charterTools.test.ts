@@ -3,7 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEphemeralServer } from "../server.js";
-import { BUSY_MESSAGE, TRIAL_MODE_LABEL, type CharterJobResult } from "../runJobs.js";
+import { ALLOWED_ACTIONS_UNAVAILABLE_MESSAGE, BUSY_MESSAGE, TRIAL_MODE_LABEL, type CharterJobResult } from "../runJobs.js";
 
 function textOf(result: { content: Array<{ type: string; text?: string }> }): unknown {
   const block = result.content[0];
@@ -54,6 +54,27 @@ describe("ephemeral MCP charter tools", () => {
     expect(body.status).toBe("RUNNING");
     expect(body.runId).toMatch(/^[0-9a-f-]{36}$/i);
     release();
+  });
+
+  it("trigger_charter_run refuses allowedActions in ephemeral mode and never starts a job", async () => {
+    let started = false;
+    const server = createEphemeralServer({
+      executeCharter: () => {
+        started = true;
+        return Promise.resolve(emptyResult());
+      },
+    });
+    const client = await connectClient(server);
+    clients.push(client);
+
+    const refused = await client.callTool({
+      name: "trigger_charter_run",
+      arguments: { charter: "test the locations flow", allowedActions: { kinds: ["click"] } },
+    });
+
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain(ALLOWED_ACTIONS_UNAVAILABLE_MESSAGE);
+    expect(started).toBe(false);
   });
 
   it("get_charter_run returns COMPLETED findings each carrying trialMode", async () => {

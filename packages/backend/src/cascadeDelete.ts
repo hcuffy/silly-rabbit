@@ -1,4 +1,5 @@
 import { unlink } from "node:fs/promises";
+import { InvalidRunVideoIdError, runVideoPath } from "./runVideoStore.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
 import type { SessionRecordingRepo } from "./repos/sessionRecordingRepo.js";
@@ -20,8 +21,22 @@ async function unlinkFindingFiles(finding: { screenshotPath?: string; beforeScre
   await Promise.all([unlinkIfPresent(finding.screenshotPath), unlinkIfPresent(finding.beforeScreenshotPath), unlinkIfPresent(finding.reproSpecPath)]);
 }
 
+async function unlinkRunVideo(videoDirectory: string | undefined, runId: string): Promise<void> {
+  if (!videoDirectory) {
+    return;
+  }
+  try {
+    await unlinkIfPresent(runVideoPath(videoDirectory, runId));
+  } catch (error) {
+    if (!(error instanceof InvalidRunVideoIdError)) {
+      throw error;
+    }
+  }
+}
+
 export interface RunCascadeDeps {
   runRepo: RunRepo;
+  videoDirectory?: string;
   testRunRepo: TestRunRepo;
   findingRepo: FindingRepo;
 }
@@ -72,6 +87,7 @@ async function performRunCascadeDelete(runId: string, deps: RunCascadeDeps): Pro
   }
 
   await deps.runRepo.delete(runId);
+  await unlinkRunVideo(deps.videoDirectory, runId);
 
   return { deletedFindings: findings.length, deletedTestRun: testRun !== null };
 }

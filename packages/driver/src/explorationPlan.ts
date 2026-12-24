@@ -24,6 +24,9 @@ function buildIncludedSteps(routes: RouteScope | undefined, alreadyPlanned: read
 }
 
 export function resolveExplorationPlan(input: ExplorationPlanInput): CharterPlan {
+  if (input.mode === "agent") {
+    throw new Error("agent mode has no scripted plan; it is driven by the LLM agent");
+  }
   if (input.mode === "smoke") {
     const rootStep: CharterStep = { kind: "navigate", path: BASE_URL_ROOT_PATH };
     return { name: "smoke", steps: [rootStep, ...buildIncludedSteps(input.routes, [rootStep])] };
