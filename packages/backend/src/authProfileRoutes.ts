@@ -100,6 +100,7 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
         allowedDomains,
         overwrite,
         targetOrigin: new URL(targetUrl).origin,
+        productionUrlPatterns: deps.productionUrlPatterns,
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
       });

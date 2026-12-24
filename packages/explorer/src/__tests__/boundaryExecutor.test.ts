@@ -194,7 +194,7 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       expect(result.findings).toHaveLength(1);
       expect(result.findings[0]).toMatchObject({ type: "OTHER", severity: "WARNING", verdict: "NEEDS_HUMAN" });
       expect(result.findings[0]?.reasoning).toContain("cleanup not possible");
-      expect(result.findings[0]?.reasoning).toContain("new@example.com");
+      expect(result.findings[0]?.reasoning).not.toContain("new@example.com");
       expect(await page.getByText("new@example.com", { exact: true }).count()).toBe(1);
       expect(await page.getByText("existing@example.com", { exact: true }).count()).toBe(1);
     },

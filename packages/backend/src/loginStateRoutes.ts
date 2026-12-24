@@ -146,6 +146,7 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
         loginUrl,
         allowedDomains: profile.allowedDomains,
         targetOrigin: new URL(profile.baseUrl).origin,
+        productionUrlPatterns: deps.productionUrlPatterns,
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
       });

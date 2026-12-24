@@ -170,7 +170,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     return buildSkippedResult(input, reasoning, preflightScreenId);
   }
 
-  const cleanup = planTestRecordCleanup(check, research);
+  const cleanup = await planTestRecordCleanup(page, check, research);
   const handle = attachCapture(page);
   handle.reset();
 

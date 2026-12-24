@@ -1,9 +1,10 @@
+import { MAX_AUTH_PROFILE_FILE_BYTES } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import type { Finding } from "@silly-rabbit/shared";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -129,6 +130,24 @@ describe("wave 4 HTTP routes", () => {
     expect(await findingRepo.get(finding.id)).toMatchObject({ status: "RESOLVED", humanVerdict: "intended_behavior" });
   });
 
+  it("keeps an earlier before-image when a later finding on the same screen is accepted", async () => {
+    const screenId = `screen-${randomUUID()}`;
+    const acceptWithImage = async (contents: string): Promise<string> => {
+      const screenshotPath = join(deps.screenshotDirectory, `${randomUUID()}.png`);
+      await writeFile(screenshotPath, contents);
+      const finding = divergence({ screenId, screenshotPath });
+      await findingRepo.upsert(finding);
+      await injectAuthed({ method: "POST", url: `/findings/${finding.id}/accept-baseline` });
+      return (await baselineRepo.getByScreenIds([screenId]))[0]!.baselineScreenshotPath!;
+    };
+
+    const firstPath = await acceptWithImage("first");
+    const secondPath = await acceptWithImage("second");
+
+    expect(secondPath).not.toBe(firstPath);
+    expect(await readFile(firstPath, "utf8")).toBe("first");
+  });
+
   it("refuses to baseline a finding that is not a state divergence", async () => {
     const finding = divergence({ type: "CONSOLE_ERROR" });
     await findingRepo.upsert(finding);
@@ -177,6 +196,16 @@ describe("wave 4 HTTP routes", () => {
     await injectAuthed({ method: "DELETE", url: "/target-profiles/active" });
 
     expect(response.statusCode).toBe(403);
+  });
+
+  it("deletes a saved login that is too large to restore", async () => {
+    const path = join(deps.storageStateDirectory!, "bloated.json");
+    await writeFile(path, Buffer.alloc(MAX_AUTH_PROFILE_FILE_BYTES + 1));
+
+    const deleted = await injectAuthed({ method: "DELETE", url: "/auth-profiles/bloated" });
+
+    expect(deleted.statusCode).toBe(204);
+    await expect(access(path)).rejects.toThrow();
   });
 
   it("starts none of a run file that exceeds the concurrency cap", async () => {

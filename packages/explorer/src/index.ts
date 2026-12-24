@@ -15,7 +15,7 @@ export { executeHappyPathCheck } from "./happyPathExecutor.js";
 export type { HappyPathCheckInput, HappyPathCheckResult } from "./happyPathExecutor.js";
 export { executeBoundaryCheck } from "./boundaryExecutor.js";
 export type { BoundaryCheckInput, BoundaryCheckResult } from "./boundaryExecutor.js";
-export { generateMarker, injectMarker, selectFreeTextField } from "./marker.js";
+export { generateMarker, injectMarker, selectFreeTextFields, acceptsFreeText } from "./marker.js";
 export { rollback } from "./rollback.js";
 export type { RollbackLocator, RollbackOptions, RollbackResult } from "./rollback.js";
 export { buildRunContext, refreshLearningConfirmations } from "./learningContext.js";

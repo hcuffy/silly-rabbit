@@ -1,3 +1,4 @@
+import { providerSetupHint } from "./providerErrors.js";
 import { MODEL_TIERS, PROVIDER_IDS, type ModelTier, type ProviderId } from "@silly-rabbit/shared";
 import type { ModelPricingTable } from "../judge.js";
 
@@ -93,3 +94,8 @@ export function catalogEntriesForProvider(providerId: ProviderId, catalog: reado
 }
 
 export const ALL_MODEL_TIERS: readonly ModelTier[] = MODEL_TIERS;
+
+export function describeModelProviderSetup(model: string): string {
+  const entry = findCatalogEntry(model);
+  return entry ? providerSetupHint(entry.providerId) : "Configure an LLM provider";
+}

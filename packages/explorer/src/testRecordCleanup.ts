@@ -2,7 +2,7 @@ import { computeDedupKey, type FindingDraft } from "@silly-rabbit/engine";
 import type { Finding, ResearchInventory } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
-import { generateMarker, injectMarker, selectFreeTextField } from "./marker.js";
+import { generateMarker, acceptsFreeText, injectMarker, selectFreeTextFields } from "./marker.js";
 import { rollback, type RollbackLocator, type RollbackOptions, type RollbackResult } from "./rollback.js";
 
 const CLEANUP_NOT_POSSIBLE_REASON = "cleanup not possible: no free-text field to carry a unique test marker";
@@ -19,15 +19,17 @@ export interface TestRecordCleanup {
   filledValues: Record<string, string>;
 }
 
-export function planTestRecordCleanup(check: CleanableCheck, research: ResearchInventory): TestRecordCleanup {
+export async function planTestRecordCleanup(page: Page, check: CleanableCheck, research: ResearchInventory): Promise<TestRecordCleanup> {
   const originalValues = check.inputValues ?? {};
   const isMutating = check.action === "submit";
-  const markerField = isMutating ? selectFreeTextField(originalValues, research) : undefined;
-  if (!markerField) {
-    return { isMutating, locator: undefined, filledValues: originalValues };
-  }
   const marker = generateMarker();
-  return { isMutating, locator: { kind: "marker", marker }, filledValues: injectMarker(originalValues, markerField, marker) };
+  for (const fieldName of isMutating ? selectFreeTextFields(originalValues, research) : []) {
+    const filledValues = injectMarker(originalValues, fieldName, marker);
+    if (await acceptsFreeText(page, fieldName, filledValues[fieldName]!)) {
+      return { isMutating, locator: { kind: "marker", marker }, filledValues };
+    }
+  }
+  return { isMutating, locator: undefined, filledValues: originalValues };
 }
 
 export interface CleanUpTestRecordInput {
@@ -47,7 +49,8 @@ export interface CleanUpTestRecordResult {
 
 function buildRollbackFailureFinding(input: CleanUpTestRecordInput, reason: string): Finding {
   const { cleanup, check, screenId } = input;
-  const rollbackTarget = cleanup.locator ? `marker: ${cleanup.locator.marker}` : `inputValues: ${JSON.stringify(check.inputValues ?? {})}`;
+  const redactedValues = Object.fromEntries(Object.keys(check.inputValues ?? {}).map((fieldName) => [fieldName, "[redacted]"]));
+  const rollbackTarget = cleanup.locator ? `marker: ${cleanup.locator.marker}` : `inputValues: ${JSON.stringify(redactedValues)}`;
   const maskedSignature = `rollback-failed:${reason}:${check.description}`;
   const draft: FindingDraft = { screenId, type: "OTHER", evidence: {}, maskedSignature };
   const now = new Date();
@@ -73,7 +76,10 @@ export async function cleanUpTestRecord(input: CleanUpTestRecordInput): Promise<
   const { page, cleanup, onBeforeRollbackDelete } = input;
   let rollbackResult: RollbackResult | undefined;
   if (cleanup.locator) {
-    rollbackResult = await rollback(page, cleanup.locator, { onBeforeRollbackDelete });
+    rollbackResult = await rollback(page, cleanup.locator, { onBeforeRollbackDelete }).catch((error: unknown) => ({
+      status: "FAILED" as const,
+      reason: `delete failed: ${(error instanceof Error ? error.message : String(error)).split("\n")[0]}`,
+    }));
   } else if (cleanup.isMutating) {
     rollbackResult = { status: "FAILED", reason: CLEANUP_NOT_POSSIBLE_REASON };
   }

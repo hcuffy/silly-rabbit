@@ -1,4 +1,11 @@
-import { BudgetExhaustedError, boundPayload, DEFAULT_SONNET_MODEL, redactReadableSnapshot, type AnthropicLike } from "@silly-rabbit/engine";
+import {
+  BudgetExhaustedError,
+  boundPayload,
+  DEFAULT_SONNET_MODEL,
+  redactReadableSnapshot,
+  type AnthropicLike,
+  describeModelProviderSetup,
+} from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
 import { collapseSiblingRows } from "./siblingRowCollapse.js";
@@ -101,14 +108,14 @@ export async function judgeOutcome(input: OutcomeJudgeInput, options: OutcomeJud
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `outcome judge: ${model} unavailable — this check will show as NEEDS_HUMAN without a reasoned verdict. ` +
-        `Set ANTHROPIC_API_KEY to enable full judging (or check network/rate-limits if a key is already ` +
+        `${describeModelProviderSetup(model)} to enable full judging (or check network/rate-limits if it is already ` +
         `configured). Detail: ${message}`,
     );
     return {
       passed: false,
       reasoning:
-        `Outcome judge unavailable — showing NEEDS_HUMAN without a reasoned verdict. Set ` +
-        `ANTHROPIC_API_KEY to enable full judging (detail: ${message}).`,
+        `Outcome judge unavailable — showing NEEDS_HUMAN without a reasoned verdict. ` +
+        `${describeModelProviderSetup(model)} to enable full judging (detail: ${message}).`,
       confidence: 0,
       infraError: message,
     };

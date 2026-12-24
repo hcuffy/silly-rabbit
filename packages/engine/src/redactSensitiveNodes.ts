@@ -60,6 +60,8 @@ function redactNode(node: SnapshotNode): void {
   }
   if (node.name !== undefined || node.value !== undefined || node.children.length === 0) {
     node.line = `${node.indent}- ${node.role}: ${REDACTED}`;
+    node.name = undefined;
+    node.value = undefined;
   }
   node.children.forEach(redactNode);
 }

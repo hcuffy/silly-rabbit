@@ -5,6 +5,7 @@ import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAgentSession } from "../agent/agentSession.js";
 import { attachCapture } from "../capture.js";
+import { describeCapturedLoginProblem } from "../loginCaptureVerification.js";
 import { persistNetworkCaptures } from "../recordSession.js";
 import { attachSessionCapture } from "../sessionCapture.js";
 
@@ -72,5 +73,19 @@ describe("wave 4 driver behaviour", () => {
     });
 
     expect(isAbsolute(persisted?.bodyPath ?? "")).toBe(true);
+  });
+});
+
+describe("captured login verification", () => {
+  it("opens neither URL on a production-looking host, even when the host is allowlisted", async () => {
+    const problem = await describeCapturedLoginProblem({
+      storageState: { cookies: [], origins: [] },
+      capturedFromUrl: FIXTURE_URL,
+      fallbackUrl: FIXTURE_URL,
+      allowedDomains: ["fixture.local"],
+      productionUrlPatterns: [/fixture\.local/],
+    });
+
+    expect(problem).toContain("no allowed, non-production URL");
   });
 });

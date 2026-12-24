@@ -30,6 +30,7 @@ export interface StartLoginCaptureInput {
   authProfileName?: string;
   loginUrl: string;
   allowedDomains: readonly string[];
+  productionUrlPatterns: readonly RegExp[];
   targetOrigin: string;
   storageStateDirectory: string;
   headless?: boolean;
@@ -50,6 +51,7 @@ interface LoginCaptureRecord extends LoginCaptureView {
   targetOrigin: string;
   storageStateDirectory: string;
   allowedDomains: readonly string[];
+  productionUrlPatterns: readonly RegExp[];
   overwrite: boolean;
   session: LoginCaptureSession;
   timeout: NodeJS.Timeout;
@@ -144,6 +146,7 @@ export async function startProfileLoginCapture(input: StartLoginCaptureInput): P
     targetOrigin: input.targetOrigin,
     storageStateDirectory: input.storageStateDirectory,
     allowedDomains: input.allowedDomains,
+    productionUrlPatterns: input.productionUrlPatterns,
     overwrite: input.overwrite ?? false,
     session,
     timeout: setTimeout(() => {
@@ -184,6 +187,7 @@ export async function confirmProfileLoginCapture(captureKey: string, captureId: 
       capturedFromUrl,
       fallbackUrl: record.targetOrigin,
       allowedDomains: record.allowedDomains,
+      productionUrlPatterns: record.productionUrlPatterns,
     });
     if (record.profileId) {
       record.metadata = await saveLoginState(record.storageStateDirectory, record.profileId, {

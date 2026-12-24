@@ -39,7 +39,7 @@ async function copyBaselineScreenshot(finding: Finding, screenshotDirectory: str
     return undefined;
   }
   await mkdir(screenshotDirectory, { recursive: true });
-  const baselineScreenshotPath = join(screenshotDirectory, `${BASELINE_SCREENSHOT_PREFIX}${finding.screenId}.png`);
+  const baselineScreenshotPath = join(screenshotDirectory, `${BASELINE_SCREENSHOT_PREFIX}${finding.screenId}-${finding.id}.png`);
   await copyFile(finding.screenshotPath, baselineScreenshotPath);
   return baselineScreenshotPath;
 }

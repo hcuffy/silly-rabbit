@@ -83,7 +83,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     return buildSkippedResult(input, reasoning, preflightScreenId);
   }
 
-  const cleanup = planTestRecordCleanup(check, research);
+  const cleanup = await planTestRecordCleanup(page, check, research);
 
   const handle = attachCapture(page);
   handle.reset();

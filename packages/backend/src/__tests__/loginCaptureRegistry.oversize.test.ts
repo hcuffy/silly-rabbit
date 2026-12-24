@@ -26,6 +26,7 @@ describe("oversized capture with both a profile and a saved-login name", () => {
       profileId,
       authProfileName: "too-big",
       loginUrl: "https://app.example/login",
+      productionUrlPatterns: [],
       allowedDomains: ["app.example"],
       targetOrigin: "https://app.example",
       storageStateDirectory: "/nonexistent-silly-rabbit",

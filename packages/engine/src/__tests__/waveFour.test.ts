@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runJudge } from "../judge.js";
 import { probeClaudeCli } from "../llm/providerAvailability.js";
 import { redactReadableSnapshot } from "../redactReadableSnapshot.js";
+import { redactSensitiveNodes } from "../redactSensitiveNodes.js";
 
 const TABLE = [
   "- table:",
@@ -48,5 +49,21 @@ describe("judge failure message", () => {
     );
 
     expect(outcome.reasoning).toContain("Set OPENAI_API_KEY");
+  });
+});
+
+describe("redactSensitiveNodes on a sensitive column", () => {
+  it("never rebuilds the row name from a redacted secret that ends in a sensitive word", () => {
+    const snapshot = [
+      "- table:",
+      '  - row "User Password":',
+      '    - columnheader "User"',
+      '    - columnheader "Password"',
+      '  - row "bob bobs-password":',
+      '    - cell "bob"',
+      '    - cell "bobs-password"',
+    ].join("\n");
+
+    expect(redactSensitiveNodes(snapshot)).not.toContain("bobs-password");
   });
 });
