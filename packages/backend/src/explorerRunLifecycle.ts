@@ -9,12 +9,14 @@ import {
 } from "@silly-rabbit/driver";
 import { locateSection, sweepNavMapEntries, trackClientUsage } from "@silly-rabbit/explorer";
 import { EXPLORER_CHARTER_PREFIX, type NavMap, type NavMapEntry, type Run } from "@silly-rabbit/shared";
+import type { LlmRuntime } from "@silly-rabbit/engine";
 import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { runExplorerTestRun, type ExplorerOrchestratorDeps } from "./explorerOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
+import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
@@ -29,6 +31,7 @@ export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps, Prof
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
   navMapRepo?: NavMapRepo;
+  llmRuntime?: LlmRuntime;
   cycleRepo?: CycleRepo;
 }
 
@@ -193,7 +196,9 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       });
       await deps.runRepo.updateStatus(run.id, { authOutcome });
 
-      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
+      const routed = await resolveRoutedLlm(deps, undefined);
+      const judge = buildJudgeOptions(deps, routed);
+      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(judge.clientFactory, judge.modelPricing, {
         maxLlmCalls: deps.maxLlmCalls,
         maxUsdPerRun: deps.maxUsdPerRun,
       });
@@ -204,6 +209,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         onBeforeNavigate,
         onBeforeAction: deps.onBeforeAction,
         llmClientFactory: trackedJudgeClientFactory,
+        llmModel: judge.sonnetModel,
         navMap,
         onNavMapEntryVerified: navMapRepo
           ? (entry) =>
@@ -231,7 +237,13 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
 
       const testRun = await runExplorerTestRun(
         { page, featureId: input.featureId, runId: run.id, runStartedAt: run.startedAt },
-        { ...deps, judgeClientFactory: trackedJudgeClientFactory, isCancelled: () => registryEntry.cancelRequested },
+        {
+          ...deps,
+          judgeClientFactory: trackedJudgeClientFactory,
+          testPlanModel: judge.sonnetModel ?? deps.testPlanModel,
+          outcomeJudgeModel: judge.sonnetModel ?? deps.outcomeJudgeModel,
+          isCancelled: () => registryEntry.cancelRequested,
+        },
       );
 
       await deps.runRepo.updateStatus(run.id, {

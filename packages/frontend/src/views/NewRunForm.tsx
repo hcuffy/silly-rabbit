@@ -1,4 +1,10 @@
-import { RUN_MODES, type RoutingPreference, type RunMode } from "@silly-rabbit/shared";
+import {
+  isScriptedCharterSupported,
+  RUN_MODES,
+  UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE,
+  type RoutingPreference,
+  type RunMode,
+} from "@silly-rabbit/shared";
 import { useState, type FormEvent } from "react";
 import { CreateRunInputSchema } from "../lib/apiClient.js";
 import { CycleSelect } from "../components/CycleSelect.js";
@@ -27,7 +33,7 @@ const MODE_LABELS: Record<RunMode, string> = {
 
 export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }) {
   const [profileId, setProfileId] = useState("");
-  const [mode, setMode] = useState<RunMode>("charter");
+  const [mode, setMode] = useState<RunMode>("agent");
   const [recordVideo, setRecordVideo] = useState(true);
   const [routing, setRouting] = useState<RoutingPreference>("auto");
   const [charter, setCharter] = useState("");
@@ -50,6 +56,10 @@ export function NewRunForm({ onCreated }: { onCreated: (runId: string) => void }
       return;
     }
     setInvalidFields(new Set());
+    if (mode === "charter" && !isScriptedCharterSupported(charter)) {
+      setValidationError(UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE);
+      return;
+    }
 
     const parsed = CreateRunInputSchema.safeParse({
       mode,

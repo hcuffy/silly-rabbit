@@ -61,6 +61,10 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     maxHypotheses: deps.maxHypotheses,
   });
 
+  if (testPlan.length === 0) {
+    throw new Error("test planning produced zero checks for this section, so nothing was tested");
+  }
+
   const testRunId = randomUUID();
   await deps.testRunRepo.create(
     TestRunSchema.parse({

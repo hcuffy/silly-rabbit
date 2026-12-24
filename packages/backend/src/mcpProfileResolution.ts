@@ -10,6 +10,7 @@ import { resolveProfileOverridesById } from "./targetProfileResolution.js";
 export type McpToolDeps = OrchestratorDeps &
   ExplorerRunLifecycleDeps &
   SessionReplayRunLifecycleDeps & {
+    sessionCaptureDirectory?: string;
     targetProfileRepo?: TargetProfileRepo;
     navMapRepo?: NavMapRepo;
   };

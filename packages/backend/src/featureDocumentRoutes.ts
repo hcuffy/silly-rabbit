@@ -4,6 +4,7 @@ import type { FeatureDocument } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "./app.js";
+import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
 
 const FEATURE_DOCUMENT_RATE_LIMIT = { max: 5, timeWindow: "1 minute" };
 const FEATURE_DOCUMENT_COOLDOWN_MS = 10 * 60 * 1000;
@@ -30,9 +31,11 @@ export function registerFeatureDocumentRoutes(app: FastifyInstance, deps: AppDep
       }
 
       const activeLearnings = await deps.learningRepo.findActiveByFeatureId(featureId);
-      const { clientFactory: trackedClientFactory, totals } = trackClientUsage(deps.judgeClientFactory);
+      const judge = buildJudgeOptions(deps, await resolveRoutedLlm(deps, undefined));
+      const { clientFactory: trackedClientFactory, totals } = trackClientUsage(judge.clientFactory, judge.modelPricing);
       const generated = await generateFeatureDocument(latestTestRun.research, activeLearnings, {
         clientFactory: trackedClientFactory,
+        model: judge.sonnetModel,
       });
 
       const featureDocument: FeatureDocument = {

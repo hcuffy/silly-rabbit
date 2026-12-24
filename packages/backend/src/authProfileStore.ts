@@ -23,7 +23,13 @@ const BrowserStorageStateFileSchema = z.object({
       sameSite: z.enum(["Strict", "Lax", "None"]).default("Lax"),
     }),
   ),
-  origins: z.array(z.object({ origin: z.string(), localStorage: z.array(z.object({ name: z.string(), value: z.string() })) })),
+  origins: z.array(
+    z.object({
+      origin: z.string(),
+      localStorage: z.array(z.object({ name: z.string(), value: z.string() })),
+      indexedDB: z.array(z.unknown()).optional(),
+    }),
+  ),
 });
 
 export class AuthProfileError extends Error {

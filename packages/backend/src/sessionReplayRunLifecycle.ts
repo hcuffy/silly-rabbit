@@ -1,7 +1,9 @@
+import type { LlmRuntime } from "@silly-rabbit/engine";
 import {
   buildNotConfiguredOutcome,
   establishAuthenticatedSession,
   extractAuthOutcome,
+  type LoginCreds,
   installNavigationGuard,
   launchChromium,
   type ActionDescriptor,
@@ -10,6 +12,7 @@ import type { AnthropicLike } from "@silly-rabbit/engine";
 import { trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
 import type { SessionRecording, SessionReplayRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
+import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveSessionReplayRunCycleFields } from "./cycleAssignment.js";
 import { runSessionReplay, type SessionReplayMode } from "./sessionReplayOrchestrator.js";
@@ -32,6 +35,8 @@ export interface SessionReplayRunLifecycleDeps extends ProfileAuthenticationDeps
   productionUrlPatterns: RegExp[];
   installRoutes?: (context: BrowserContext) => Promise<void>;
   storageState?: string;
+  loginCreds?: LoginCreds;
+  llmRuntime?: LlmRuntime;
   maxConcurrentRuns?: number;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
@@ -128,11 +133,14 @@ async function executeSessionReplayRun(
   sessionReplayCancellationRegistry.set(run.id, registryEntry);
 
   let browser: Browser | undefined;
-  const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
-    maxLlmCalls: deps.maxLlmCalls,
-    maxUsdPerRun: deps.maxUsdPerRun,
-  });
+  let totals: UsageTotals = { llmCallsUsed: 0, costUsd: 0 };
   try {
+    const judge = buildJudgeOptions(deps, await resolveRoutedLlm(deps, undefined));
+    const tracked = trackClientUsage(judge.clientFactory, judge.modelPricing, {
+      maxLlmCalls: deps.maxLlmCalls,
+      maxUsdPerRun: deps.maxUsdPerRun,
+    });
+    totals = tracked.totals;
     browser = await launchChromium();
     if (registryEntry.cancelRequested) {
       return; // cancelled during launch — CANCELLED already written by cancelSessionReplayRun()
@@ -155,15 +163,24 @@ async function executeSessionReplayRun(
     };
     const onBeforeAction = (action: ActionDescriptor): void => assertNotDestructive(action);
 
-    const authOutcome = loginState
-      ? await establishAuthenticatedSession({
-          page,
-          targetUrl: sessionRecording.targetBaseUrl,
-          loginUrl: deps.loginUrl,
-          storedLogin: loginState,
-          onBeforeNavigate,
-        })
-      : buildNotConfiguredOutcome();
+    if (deps.loginCreds) {
+      onBeforeNavigate(deps.loginCreds.loginUrl);
+    }
+    const authOutcome =
+      deps.loginCreds || loginState
+        ? await establishAuthenticatedSession({
+            page,
+            targetUrl: sessionRecording.targetBaseUrl,
+            loginCreds: deps.loginCreds,
+            loginUrl: deps.loginUrl,
+            storedLogin: loginState,
+            onBeforeNavigate,
+          })
+        : buildNotConfiguredOutcome();
+    if (deps.loginCreds && page.url() !== sessionRecording.targetBaseUrl) {
+      onBeforeNavigate(sessionRecording.targetBaseUrl);
+      await page.goto(sessionRecording.targetBaseUrl);
+    }
     await deps.sessionReplayRunRepo.update(run.id, { authOutcome });
 
     await runSessionReplay(
@@ -172,7 +189,8 @@ async function executeSessionReplayRun(
         baselineRepo: deps.baselineRepo,
         findingRepo: deps.findingRepo,
         sessionReplayRunRepo: deps.sessionReplayRunRepo,
-        judgeClientFactory: trackedJudgeClientFactory,
+        judgeClientFactory: tracked.clientFactory,
+        judgeOptions: judge,
         usageTotals: totals,
         allowedDomains: deps.allowedDomains,
         productionUrlPatterns: deps.productionUrlPatterns,

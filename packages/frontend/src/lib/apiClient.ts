@@ -149,6 +149,18 @@ export async function submitFindingFeedback(findingId: string, verdict: Feedback
   await request(`/findings/${findingId}/feedback`, { method: "POST", body: JSON.stringify({ verdict }) });
 }
 
+export interface TriageSnapshot {
+  findingId: string;
+  verdict: FeedbackVerdict;
+  previousStatus: Finding["status"];
+  previousHumanVerdict?: Finding["humanVerdict"];
+}
+
+export async function undoFindingFeedback(snapshot: TriageSnapshot): Promise<void> {
+  const { findingId, ...body } = snapshot;
+  await request(`/findings/${findingId}/feedback/undo`, { method: "POST", body: JSON.stringify(body) });
+}
+
 export async function getFinding(id: string): Promise<Finding> {
   const response = await request(`/findings/${id}`);
   return parseFinding(await response.json());

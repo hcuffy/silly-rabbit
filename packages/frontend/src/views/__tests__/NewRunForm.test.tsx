@@ -158,4 +158,25 @@ describe("NewRunForm — cycle-select pre-fill (run-cycles-spec.md §5.1 CONFIRM
     const select: HTMLSelectElement = await screen.findByLabelText("Cycle");
     expect(select.value).toBe("");
   });
+
+  it("defaults to agent mode so the example charters are runnable", () => {
+    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+
+    expect(screen.getByLabelText("Mode")).toHaveValue("agent");
+  });
+
+  it("rejects a charter scripted mode cannot run, without POSTing", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(jsonResponse([])));
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+
+    await user.selectOptions(screen.getByLabelText("Mode"), "charter");
+    await user.type(screen.getByLabelText("Charter"), "check the shopping cart");
+    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Mode to Agent/);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
 });

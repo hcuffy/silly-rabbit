@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -41,14 +43,23 @@ async function insertCycle(connection: RunStoreConnection, overrides: Partial<Om
 describe("cli main() --cycle flag (run-cycles-spec.md phase 3)", () => {
   let mongod: MongoMemoryServer;
   let connection: RunStoreConnection;
+  let targetServer: Server;
+  let targetPort: number;
 
   beforeAll(async () => {
+    targetServer = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end("<html><body><h1>Locations</h1></body></html>");
+    });
+    await new Promise<void>((resolve) => targetServer.listen(0, resolve));
+    targetPort = (targetServer.address() as AddressInfo).port;
     mongod = await MongoMemoryServer.create();
     connection = await connectMongo(mongod.getUri());
     process.env.MONGO_URI = mongod.getUri();
   });
 
   afterAll(async () => {
+    targetServer.close();
     delete process.env.MONGO_URI;
     await closeMongo(connection);
     await mongod.stop();
@@ -126,8 +137,8 @@ describe("cli main() --cycle flag (run-cycles-spec.md phase 3)", () => {
       .insertOne({
         _id: profileId,
         name: "Combined Profile",
-        baseUrl: "http://combined-profile.invalid",
-        allowedDomains: ["combined-profile.invalid"],
+        baseUrl: `http://combined-profile.localhost:${targetPort}`,
+        allowedDomains: [`combined-profile.localhost:${targetPort}`],
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -137,7 +148,7 @@ describe("cli main() --cycle flag (run-cycles-spec.md phase 3)", () => {
 
     const documents = await connection.db.collection("runs").find().toArray();
     const written = documents[documents.length - 1];
-    expect(written?.targetBaseUrl).toBe("http://combined-profile.invalid");
+    expect(written?.targetBaseUrl).toBe(`http://combined-profile.localhost:${targetPort}`);
     expect(written?.cycleId).toBe(cycleId);
     expect(written?.cycleRunNumber).toBe(1);
     expect(written?.status).toBe("COMPLETED");

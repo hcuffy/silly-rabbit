@@ -124,6 +124,14 @@ export class FindingRepo {
     return document ? fromDocument(document) : null;
   }
 
+  async restoreTriage(id: string, triage: Pick<Finding, "status" | "humanVerdict">): Promise<void> {
+    const { status, humanVerdict } = triage;
+    const update = humanVerdict
+      ? { $set: { status, humanVerdict, updatedAt: new Date() } }
+      : { $set: { status, updatedAt: new Date() }, $unset: { humanVerdict: "" as const } };
+    await this.collection.updateOne({ _id: id }, update);
+  }
+
   async hardDelete(id: string): Promise<void> {
     await this.collection.deleteOne({ _id: id });
   }

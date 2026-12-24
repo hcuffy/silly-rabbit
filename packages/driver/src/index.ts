@@ -40,6 +40,7 @@ export { loadJudgeVideoAttachment, resolveConfinedVideoFile } from "./confinedVi
 export type { ConfinedVideoFile, JudgeVideoLoadRequest } from "./confinedVideo.js";
 export { createDefaultLlmRuntime } from "./llmRuntime.js";
 export { explore } from "./explore.js";
+export { settlePage } from "./settlePage.js";
 export type { ActionDescriptor, ExploreOptions } from "./explore.js";
 export { DEFAULT_LOCAL_STORE_PATH, MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
 export type { CharterLocalRunOptions, CharterLocalRunResult } from "./charterLocalRun.js";

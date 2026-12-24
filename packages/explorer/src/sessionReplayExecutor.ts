@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export interface SessionReplayStepInput {
   page: Page;
@@ -226,6 +227,6 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
     return reconcileStepFailure(input, { status: "error", findings: [buildStepFailureFinding(input, `execution error: ${message}`)] });
   }
 
-  await input.page.waitForLoadState("networkidle");
+  await settlePage(input.page);
   return captureAndCompare(input, handle);
 }

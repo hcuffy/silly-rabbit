@@ -18,6 +18,7 @@ import { RunRepo } from "../repos/runRepo.js";
 import { SessionRecordingRepo } from "../repos/sessionRecordingRepo.js";
 import { SessionReplayRunRepo } from "../repos/sessionReplayRunRepo.js";
 import { TestRunRepo } from "../repos/testRunRepo.js";
+import { SKIPPED_TEST_PLAN } from "./skippedTestPlan.js";
 
 const DRIFT_BASE_URL = "https://sweep-drift.test";
 const VERIFIED_BASE_URL = "https://sweep-verified.test";
@@ -34,7 +35,13 @@ class ThrowingNavMapRepo extends NavMapRepo {
 
 function testPlanResponse(): AnthropicMessageResponse {
   return {
-    content: [{ type: "tool_use", name: "submit_test_plan", input: { hypotheses: [] } }],
+    content: [
+      {
+        type: "tool_use",
+        name: "submit_test_plan",
+        input: SKIPPED_TEST_PLAN,
+      },
+    ],
     usage: { input_tokens: 40, output_tokens: 5 },
   };
 }

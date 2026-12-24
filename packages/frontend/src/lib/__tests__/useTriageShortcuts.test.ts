@@ -94,4 +94,41 @@ describe("useTriageShortcuts (D8 dashboard triage)", () => {
     expect(onFeedback).not.toHaveBeenCalled();
     document.body.removeChild(input);
   });
+
+  it.each(["{Meta>}3{/Meta}", "{Control>}3{/Control}", "{Alt>}3{/Alt}"])("leaves browser shortcuts such as %s alone", async (keys) => {
+    const user = userEvent.setup();
+    const onFeedback = vi.fn();
+    renderHook(() => useTriageShortcuts({ findings: [makeFinding()], activeIndex: 0, onNavigate: vi.fn(), onFeedback }));
+
+    await user.keyboard(keys);
+
+    expect(onFeedback).not.toHaveBeenCalled();
+  });
+
+  it("ignores auto-repeated keydown events", () => {
+    const onFeedback = vi.fn();
+    renderHook(() => useTriageShortcuts({ findings: [makeFinding()], activeIndex: 0, onNavigate: vi.fn(), onFeedback }));
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "3", repeat: true }));
+
+    expect(onFeedback).not.toHaveBeenCalled();
+  });
+
+  it.each(["select", "div"])("ignores shortcuts while an editable %s is focused", async (tag) => {
+    const user = userEvent.setup();
+    const onFeedback = vi.fn();
+    renderHook(() => useTriageShortcuts({ findings: [makeFinding()], activeIndex: 0, onNavigate: vi.fn(), onFeedback }));
+    const element = document.createElement(tag);
+    element.setAttribute("tabindex", "0");
+    if (tag === "div") {
+      element.setAttribute("contenteditable", "true");
+    }
+    document.body.appendChild(element);
+    element.focus();
+
+    await user.keyboard("3");
+
+    expect(onFeedback).not.toHaveBeenCalled();
+    element.remove();
+  });
 });

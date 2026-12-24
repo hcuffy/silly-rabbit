@@ -3,6 +3,7 @@ import type { ActionDescriptor } from "@silly-rabbit/driver";
 import type { Page } from "playwright";
 import { collectByRole, detectCardGroup, detectTable } from "./researchTable.js";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export interface RollbackLocator {
   kind: "marker";
@@ -112,7 +113,7 @@ export async function rollback(page: Page, locator: RollbackLocator, options: Ro
   await rowLocator.getByRole("button", { name: deleteButtonName }).click();
 
   await clickDialogConfirmation(page, options);
-  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await settlePage(page);
 
   const verified = await locateCandidates(page, locator);
   return verified.nodes.length > 0 ? { status: "FAILED", reason: "delete did not take effect" } : { status: "OK" };

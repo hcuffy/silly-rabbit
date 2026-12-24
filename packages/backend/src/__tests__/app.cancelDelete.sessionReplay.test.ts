@@ -20,6 +20,7 @@ import { RunRepo } from "../repos/runRepo.js";
 import { SessionRecordingRepo } from "../repos/sessionRecordingRepo.js";
 import { SessionReplayRunRepo } from "../repos/sessionReplayRunRepo.js";
 import { TestRunRepo } from "../repos/testRunRepo.js";
+import { SKIPPED_TEST_PLAN } from "./skippedTestPlan.js";
 import { startSessionReplayRun } from "../sessionReplayRunLifecycle.js";
 
 const MOCK_BASE_URL = "http://mock.local";
@@ -41,7 +42,13 @@ function throwingJudgeClient(): AnthropicLike {
 
 function emptyTestPlanResponse(): AnthropicMessageResponse {
   return {
-    content: [{ type: "tool_use", name: "submit_test_plan", input: { hypotheses: [] } }],
+    content: [
+      {
+        type: "tool_use",
+        name: "submit_test_plan",
+        input: SKIPPED_TEST_PLAN,
+      },
+    ],
     usage: { input_tokens: 100, output_tokens: 50 },
   };
 }

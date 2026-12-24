@@ -126,23 +126,15 @@ export async function buildTestPlan(
       messages: [{ role: "user", content: buildPrompt(research, activeLearnings) }],
     });
   } catch (error) {
-    if (error instanceof BudgetExhaustedError) {
-      console.error(`test-plan: skipped, no test plan will be generated for this run (0 checks). ${error.message}`);
-      return [];
-    }
     const message = error instanceof Error ? error.message : String(error);
-    console.error(
-      `test-plan: ${model} unavailable — no test plan will be generated for this run (0 checks). Set ` +
-        `ANTHROPIC_API_KEY to enable test-plan generation (or check network/rate-limits if a key is already ` +
-        `configured). Detail: ${message}`,
-    );
-    return [];
+    const hint = error instanceof BudgetExhaustedError ? "" : " Check that an LLM provider is configured and reachable.";
+    throw new Error(`test planning failed with ${model}: ${message}${hint}`, { cause: error });
   }
 
   const toolUse = response.content.find((block) => block.type === "tool_use" && block.name === TEST_PLAN_TOOL_NAME);
   const parsed = toolUse ? TestPlanToolInputSchema.safeParse(toolUse.input) : undefined;
   if (!parsed?.success) {
-    return [];
+    throw new Error(`test planning failed with ${model}: the response held no usable test plan`);
   }
 
   return parsed.data.hypotheses.slice(0, maxHypotheses).map((card) =>

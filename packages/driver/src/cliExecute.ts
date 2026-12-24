@@ -6,6 +6,7 @@ import {
   lowerBudgetCap,
   parseAllowedDomains,
   parseProductionUrlPatterns,
+  readOptionalPositiveInteger,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { randomUUID } from "node:crypto";
@@ -61,8 +62,8 @@ function resolveRealTargetLoginCreds(): LoginCreds | undefined {
     passwordSelector: process.env.TARGET_PASSWORD_SELECTOR!,
     submitSelector: process.env.TARGET_SUBMIT_SELECTOR!,
     nextSelector: process.env.TARGET_NEXT_SELECTOR,
-    timeoutMs: process.env.TIMEOUT_MS ? Number(process.env.TIMEOUT_MS) : undefined,
-    loginReadyTimeoutMs: process.env.LOGIN_READY_TIMEOUT_MS ? Number(process.env.LOGIN_READY_TIMEOUT_MS) : undefined,
+    timeoutMs: readOptionalPositiveInteger(process.env, "TIMEOUT_MS"),
+    loginReadyTimeoutMs: readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS"),
   };
 }
 
@@ -107,7 +108,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     baseUrl = request.target;
   }
 
-  const usesRealTarget = Boolean(loginCreds) || Boolean(storedLogin) || request.target !== undefined;
+  const usesRealTarget = Boolean(request.profile) || Boolean(loginCreds) || request.target !== undefined;
   if (usesRealTarget) {
     assertAllowedUrl(baseUrl, allowedDomains);
     assertNotProductionUrl(baseUrl, productionUrlPatterns);

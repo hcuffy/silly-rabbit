@@ -1,4 +1,4 @@
-import type { AnthropicLike } from "@silly-rabbit/engine";
+import type { AnthropicLike, LlmRuntime, RoutedLlm } from "@silly-rabbit/engine";
 import type { SessionRecording } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -143,4 +143,43 @@ describe("session replay runs — LLM budget enforcement and usage persistence",
     expect(run.llmCallsUsed).toBe(1);
     expect(counter.calls).toBe(callsBefore + 1);
   }, 20_000);
+
+  it("logs in with a profile's email and password before replaying", async () => {
+    const loginPage =
+      '<html><body><input id="email"><input id="password" type="password">' +
+      '<button id="go" onclick="location.href=\'/home\'">Sign in</button></body></html>';
+
+    const run = await replayAgainst(loginPage, {
+      loginCreds: {
+        loginUrl: `${MOCK_BASE_URL}login`,
+        email: "sam@example.com",
+        password: "hunter2-secret",
+        emailSelector: "#email",
+        passwordSelector: "#password",
+        submitSelector: "#go",
+        timeoutMs: 2000,
+      },
+    });
+
+    expect(run.authOutcome).toMatchObject({ method: "credentials", loginStatus: "authenticated" });
+  }, 30_000);
+
+  it("routes judge calls through the configured LLM runtime", async () => {
+    const routedCounter = { calls: 0 };
+    const llmRuntime: LlmRuntime = {
+      status: () => Promise.reject(new Error("unused")),
+      createRouted: () =>
+        Promise.resolve({
+          clientFactory: countingJudgeClient(routedCounter),
+          pricing: {},
+          judgeModels: { standard: "claude-sonnet-4-6", escalation: "claude-opus-4-8" },
+        } as unknown as RoutedLlm),
+    };
+    const rawCallsBefore = counter.calls;
+
+    await replayAgainst("<html><body><h1>Locations</h1><table><tr><td>routed</td></tr></table></body></html>", { llmRuntime });
+
+    expect(routedCounter.calls).toBeGreaterThan(0);
+    expect(counter.calls).toBe(rawCallsBefore);
+  }, 30_000);
 });

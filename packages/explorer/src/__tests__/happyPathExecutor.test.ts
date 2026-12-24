@@ -76,6 +76,37 @@ describe("executeHappyPathCheck (explorer-spec §8.1/§8.2/§8.4, real chromium)
     `);
   });
 
+  it("sends the judge the readable page, including alert text, with secrets redacted", async () => {
+    await page.setContent(`
+      <html><body>
+        <input aria-label="Name" />
+        <button type="button">Save</button>
+        <div role="alert">Payment failed for sam@example.com</div>
+      </body></html>
+    `);
+    const prompts: string[] = [];
+    const client: AnthropicLike = {
+      messages: {
+        create: (parameters) => {
+          prompts.push(JSON.stringify(parameters.messages));
+          return Promise.resolve(outcomeResponse({ passed: true, reasoning: "ok", confidence: 0.9 }));
+        },
+      },
+    };
+
+    await executeHappyPathCheck({
+      page,
+      research: research(),
+      hypothesisId: HYPOTHESIS_ID,
+      check: check(),
+      runId: RUN_ID,
+      judge: { clientFactory: () => client },
+    });
+
+    expect(prompts[0]).toContain("Payment failed");
+    expect(prompts[0]).not.toContain("sam@example.com");
+  });
+
   it("a confident pass produces no Finding, checkOutcome result 'passed' (§8.2 contract)", async () => {
     const client = fakeJudgeClient(outcomeResponse({ passed: true, reasoning: "row appeared", confidence: 0.9 }));
     const result = await executeHappyPathCheck({

@@ -14,6 +14,7 @@ import {
 import { generateMarker, injectMarker, selectFreeTextField } from "./marker.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
 import { rollback, type RollbackLocator, type RollbackOptions, type RollbackResult } from "./rollback.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export interface BoundaryCheckInput {
   page: Page;
@@ -151,7 +152,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     onBeforeAction: input.onBeforeAction,
   });
 
-  await page.waitForLoadState("networkidle");
+  await settlePage(page);
   const observation = await captureObservation(page, handle);
   const { screenId } = deriveScreenId({
     url: observation.url,
@@ -164,7 +165,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     {
       description: check.description,
       expectedOutcome: check.expectedOutcome,
-      ariaSnapshotMasked,
+      ariaSnapshot: observation.ariaSnapshot,
       consoleErrors: observation.consoleErrors,
     },
     input.judge,

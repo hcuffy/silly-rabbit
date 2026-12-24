@@ -1,4 +1,4 @@
-import { BudgetExhaustedError, boundPayload, DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, boundPayload, DEFAULT_SONNET_MODEL, redactReadableSnapshot, type AnthropicLike } from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
 import { collapseSiblingRows } from "./siblingRowCollapse.js";
@@ -6,7 +6,7 @@ import { collapseSiblingRows } from "./siblingRowCollapse.js";
 export interface OutcomeJudgeInput {
   description: string;
   expectedOutcome: string;
-  ariaSnapshotMasked: string;
+  ariaSnapshot: string;
   consoleErrors?: string[];
 }
 
@@ -57,16 +57,14 @@ function describeCollapse(collapsedRowCount: number): string {
 }
 
 function buildPrompt(input: OutcomeJudgeInput, maxPayloadCharacters: number): string {
-  const collapsed =
-    input.ariaSnapshotMasked.length > maxPayloadCharacters
-      ? collapseSiblingRows(input.ariaSnapshotMasked)
-      : { text: input.ariaSnapshotMasked, collapsedRowCount: 0 };
+  const snapshot = redactReadableSnapshot(input.ariaSnapshot);
+  const collapsed = snapshot.length > maxPayloadCharacters ? collapseSiblingRows(snapshot) : { text: snapshot, collapsedRowCount: 0 };
   const boundedSnapshot = boundPayload(collapsed.text, maxPayloadCharacters);
-  const consoleErrorText = input.consoleErrors && input.consoleErrors.length > 0 ? input.consoleErrors.join("; ") : undefined;
+  const consoleErrorText = input.consoleErrors && input.consoleErrors.length > 0 ? redactReadableSnapshot(input.consoleErrors.join("; ")) : undefined;
   return [
     `Check performed: ${input.description}`,
     `Expected outcome: ${input.expectedOutcome}`,
-    `Observed accessibility-tree state after performing the check (masked).${describeCollapse(collapsed.collapsedRowCount)}`,
+    `Observed accessibility-tree state after performing the check (secrets redacted).${describeCollapse(collapsed.collapsedRowCount)}`,
     boundedSnapshot.text,
     consoleErrorText
       ? `Console errors observed: ${boundPayload(consoleErrorText, MAX_CONSOLE_ERROR_CHARACTERS).text}`

@@ -1,6 +1,6 @@
 import { findingRunIds, type Finding } from "@silly-rabbit/shared";
-import { unlink } from "node:fs/promises";
-import { basename } from "node:path";
+import { rm, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { BASELINE_SCREENSHOT_PREFIX } from "./runArtifacts.js";
 import { InvalidRunVideoIdError, runVideoPath } from "./runVideoStore.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
@@ -160,8 +160,24 @@ async function performSessionReplayRunCascadeDelete(
   return { deletedFindings };
 }
 
+const DEFAULT_SESSION_CAPTURE_DIRECTORIES = ["./session-captures", "../driver/session-captures"];
+
 export interface SessionRecordingCascadeDeps extends SessionReplayRunCascadeDeps {
   sessionRecordingRepo: SessionRecordingRepo;
+  sessionCaptureDirectory?: string;
+}
+
+async function removeSessionCaptures(sessionId: string, deps: SessionRecordingCascadeDeps): Promise<void> {
+  if (sessionId !== basename(sessionId) || sessionId === "." || sessionId === "..") {
+    return;
+  }
+  const recording = await deps.sessionRecordingRepo.get(sessionId);
+  const recordedDirectories = (recording?.networkCaptures ?? [])
+    .map((capture) => dirname(capture.bodyPath))
+    .filter((directory) => basename(directory) === sessionId);
+  const configuredDirectories = deps.sessionCaptureDirectory ? [deps.sessionCaptureDirectory] : DEFAULT_SESSION_CAPTURE_DIRECTORIES;
+  const directories = new Set([...recordedDirectories, ...configuredDirectories.map((directory) => join(directory, sessionId))]);
+  await Promise.all([...directories].map((directory) => rm(directory, { recursive: true, force: true })));
 }
 
 export interface SessionRecordingCascadeResult {
@@ -204,6 +220,7 @@ async function performSessionRecordingCascadeDelete(sessionId: string, deps: Ses
 
   const deletedFindings = await releaseFindings(replayRunIds, deps.findingRepo);
   await deps.sessionReplayRunRepo.deleteByIds(replayRunIds);
+  await removeSessionCaptures(sessionId, deps);
   await deps.sessionRecordingRepo.delete(sessionId);
 
   return {

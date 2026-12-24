@@ -1,6 +1,8 @@
 import { encryptCredential } from "@silly-rabbit/shared/node";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -32,8 +34,16 @@ function targetProfilesCollection(connection: RunStoreConnection) {
 describe("cli main() --profile flag (target-profiles-spec.md phase 3, item 2)", () => {
   let mongod: MongoMemoryServer;
   let connection: RunStoreConnection;
+  let targetServer: Server;
+  let targetPort: number;
 
   beforeAll(async () => {
+    targetServer = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end("<html><body><h1>Locations</h1></body></html>");
+    });
+    await new Promise<void>((resolve) => targetServer.listen(0, resolve));
+    targetPort = (targetServer.address() as AddressInfo).port;
     mongod = await MongoMemoryServer.create();
     connection = await connectMongo(mongod.getUri());
     process.env.MONGO_URI = mongod.getUri();
@@ -41,6 +51,7 @@ describe("cli main() --profile flag (target-profiles-spec.md phase 3, item 2)", 
   });
 
   afterAll(async () => {
+    targetServer.close();
     delete process.env.MONGO_URI;
     delete process.env.CREDENTIAL_ENCRYPTION_KEY;
     await closeMongo(connection);
@@ -77,8 +88,8 @@ describe("cli main() --profile flag (target-profiles-spec.md phase 3, item 2)", 
       await targetProfilesCollection(connection).insertOne({
         _id: profileId,
         name: "Profile Fixture By Name",
-        baseUrl: "http://profile-fixture-by-name.invalid",
-        allowedDomains: ["profile-fixture-by-name.invalid"],
+        baseUrl: `http://profile-fixture-by-name.localhost:${targetPort}`,
+        allowedDomains: [`profile-fixture-by-name.localhost:${targetPort}`],
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -87,19 +98,32 @@ describe("cli main() --profile flag (target-profiles-spec.md phase 3, item 2)", 
 
       const documents = await connection.db.collection("runs").find().toArray();
       const written = documents[documents.length - 1];
-      expect(written?.targetBaseUrl).toBe("http://profile-fixture-by-name.invalid");
+      expect(written?.targetBaseUrl).toBe(`http://profile-fixture-by-name.localhost:${targetPort}`);
       expect(written?.status).toBe("COMPLETED");
     },
     20_000,
   );
+
+  it("treats a profile with no credentials or saved login as a real target, enforcing its allowlist", async () => {
+    await targetProfilesCollection(connection).insertOne({
+      _id: randomUUID(),
+      name: "Anonymous locked profile",
+      baseUrl: "https://anonymous.example.com",
+      allowedDomains: ["other.example.com"],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await expect(main(await runArguments("Anonymous locked profile"))).rejects.toThrow(/not on the domain allowlist/);
+  });
 
   it("--profile also resolves by literal id, not just name", async () => {
     const profileId = randomUUID();
     await targetProfilesCollection(connection).insertOne({
       _id: profileId,
       name: "Profile Fixture By Id",
-      baseUrl: "http://profile-fixture-by-id.invalid",
-      allowedDomains: ["profile-fixture-by-id.invalid"],
+      baseUrl: `http://profile-fixture-by-id.localhost:${targetPort}`,
+      allowedDomains: [`profile-fixture-by-id.localhost:${targetPort}`],
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -108,7 +132,7 @@ describe("cli main() --profile flag (target-profiles-spec.md phase 3, item 2)", 
 
     const documents = await connection.db.collection("runs").find().toArray();
     const written = documents[documents.length - 1];
-    expect(written?.targetBaseUrl).toBe("http://profile-fixture-by-id.invalid");
+    expect(written?.targetBaseUrl).toBe(`http://profile-fixture-by-id.localhost:${targetPort}`);
     expect(written?.status).toBe("COMPLETED");
   }, 20_000);
 

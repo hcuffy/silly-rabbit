@@ -123,6 +123,27 @@ describe("POST /findings/:id/feedback (D8 dashboard triage — dismiss-gap fix)"
     expect(body.error).toBeTruthy();
   });
 
+  it("undo restores the status and verdict a triage replaced, and retires the learning it created", async () => {
+    const finding = makeFinding({ featureId: "locations" });
+    await deps.findingRepo.upsert(finding);
+
+    for (const verdict of ["confirmed_issue", "dismiss"] as const) {
+      const before = await deps.findingRepo.get(finding.id);
+      await injectAuthed({ method: "POST", url: `/findings/${finding.id}/feedback`, payload: { verdict } });
+      const response = await injectAuthed({
+        method: "POST",
+        url: `/findings/${finding.id}/feedback/undo`,
+        payload: { verdict, previousStatus: before?.status, previousHumanVerdict: before?.humanVerdict },
+      });
+      expect(response.statusCode).toBe(204);
+    }
+
+    const after = await deps.findingRepo.get(finding.id);
+    expect(after?.status).toBe("NEW");
+    expect(after?.humanVerdict).toBeUndefined();
+    expect(await deps.learningRepo.findActiveByFeatureId("locations")).toEqual([]);
+  });
+
   it("dismiss is allowed on a finding with no featureId (D1-D7-shaped finding)", async () => {
     const finding = makeFinding({ featureId: undefined });
     await deps.findingRepo.upsert(finding);

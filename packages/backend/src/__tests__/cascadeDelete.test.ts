@@ -1,6 +1,6 @@
 import type { Finding, Run, SessionRecording, SessionReplayRun, TestRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { access, mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -204,4 +204,23 @@ describe("cascadeDelete (delete-cancel-spec.md §5, phase 1) — real Mongo + re
       expect(await fileExists(unrelatedFinding.screenshotPath as string)).toBe(true);
     },
   );
+
+  it("removes the recording's session-captures directory from disk", async () => {
+    const sessionId = randomUUID();
+    const sessionDirectory = join(screenshotDirectory, "captures", sessionId);
+    await mkdir(sessionDirectory, { recursive: true });
+    const bodyPath = join(sessionDirectory, "0.json");
+    await writeFile(bodyPath, "{}");
+    await sessionRecordingRepo.create({
+      sessionId,
+      targetBaseUrl: "http://mock.local",
+      recordedAt: new Date(),
+      steps: [],
+      networkCaptures: [{ url: "http://mock.local/api", method: "GET", status: 200, bodyPath, timestampOffsetMs: 0 }],
+    });
+
+    await deleteSessionRecordingCascade(sessionId, { sessionRecordingRepo, sessionReplayRunRepo, findingRepo });
+
+    expect(await fileExists(sessionDirectory)).toBe(false);
+  });
 });

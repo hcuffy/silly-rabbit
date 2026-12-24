@@ -33,4 +33,6 @@ export * from "./chromiumSandbox.js";
 export * from "./targetProfileOverrides.js";
 export * from "./runScope.js";
 export * from "./auditConfig.js";
+export * from "./environmentNumbers.js";
+export * from "./scriptedCharter.js";
 export * from "./quickLaunch.js";

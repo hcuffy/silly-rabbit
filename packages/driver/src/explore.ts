@@ -1,7 +1,14 @@
+import { SafetyViolation } from "@silly-rabbit/shared";
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
 import { DEFAULT_RUN_MODE, resolveAuditConfig, type AuditConfig, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
-import { assessPageAuthentication, loginWithCredentials, navigateForAuthentication, type StoredLoginApplied } from "./authentication.js";
+import {
+  AuthenticationFailedError,
+  assessPageAuthentication,
+  loginWithCredentials,
+  navigateForAuthentication,
+  type StoredLoginApplied,
+} from "./authentication.js";
 import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
 import type { ObservationContext } from "./agent/agentSession.js";
 import { attachAudit } from "./audit/auditHandle.js";
@@ -14,6 +21,12 @@ import { installNavigationGuard, type NavigationGuardOptions } from "./navigatio
 import { isRouteExcluded } from "./routeScope.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingRequest } from "./videoRecording.js";
+import { settlePage } from "./settlePage.js";
+
+interface RouteFailure {
+  url: string;
+  error: Error;
+}
 
 export interface ActionDescriptor {
   role: string;
@@ -125,7 +138,16 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
 
     const observations: CapturedObservation[] = [];
 
-    for (const step of steps) {
+    const routeFailures: RouteFailure[] = [];
+
+    function noteRouteFailure(url: string, error: unknown): void {
+      if (error instanceof AuthenticationFailedError || page.isClosed()) {
+        throw error;
+      }
+      routeFailures.push({ url, error: error instanceof Error ? error : new Error(String(error)) });
+    }
+
+    async function visitStep(step: (typeof steps)[number]): Promise<void> {
       handle.reset();
       let requestedUrl: string | undefined;
       let responseStatus: number | undefined;
@@ -133,21 +155,21 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       if (step.kind === "navigate") {
         requestedUrl = `${options.baseUrl}${step.path}`;
         if (isRouteExcluded(requestedUrl, options.routes?.exclude)) {
-          continue;
+          return;
         }
         await options.onBeforeNavigate?.(requestedUrl);
         try {
           const response = await navigateForAuthentication({ page, url: requestedUrl, storedLogin });
           responseStatus = response?.status();
         } catch (error) {
-          if (excludedRouteBlocked) {
-            continue;
+          if (!excludedRouteBlocked) {
+            noteRouteFailure(requestedUrl, error);
           }
-          throw error;
+          return;
         }
       } else {
         if (isRouteExcluded(page.url(), options.routes?.exclude)) {
-          continue;
+          return;
         }
         const snapshot = await page.ariaSnapshot();
         const tree = parseAriaSnapshot(snapshot);
@@ -155,20 +177,28 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         const accessibleName = firstLink?.name ?? "";
         await options.onBeforeAction?.({ role: "link", accessibleName });
 
-        const link = page.getByRole("link").first();
-        const href = await link.getAttribute("href");
-        if (href) {
-          const resolvedUrl = new URL(href, page.url()).toString();
-          if (isRouteExcluded(resolvedUrl, options.routes?.exclude)) {
-            continue;
+        try {
+          const link = page.getByRole("link").first();
+          const href = await link.getAttribute("href");
+          if (href) {
+            const resolvedUrl = new URL(href, page.url()).toString();
+            if (isRouteExcluded(resolvedUrl, options.routes?.exclude)) {
+              return;
+            }
+            await options.onBeforeNavigate?.(resolvedUrl);
           }
-          await options.onBeforeNavigate?.(resolvedUrl);
+          await link.click();
+        } catch (error) {
+          if (error instanceof SafetyViolation) {
+            throw error;
+          }
+          noteRouteFailure(page.url(), error);
+          return;
         }
-        await link.click();
       }
-      await page.waitForLoadState("networkidle");
+      await settlePage(page);
       if (excludedRouteBlocked || isRouteExcluded(page.url(), options.routes?.exclude)) {
-        continue;
+        return;
       }
       if (authOutcome === undefined) {
         const assessment = { page, requestedUrl: requestedUrl ?? page.url(), loginUrl: options.loginUrl, responseStatus, storedLogin };
@@ -176,6 +206,24 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         await options.onAuthOutcome?.(authOutcome);
       }
       const observation = await captureObservation(page, handle);
+      observations.push(observation);
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: recording?.elapsedMs() });
+    }
+
+    for (const step of steps) {
+      await visitStep(step);
+    }
+    if (observations.length === 0 && routeFailures[0]) {
+      throw routeFailures[0].error;
+    }
+    for (const failure of routeFailures) {
+      const observation: CapturedObservation = {
+        url: failure.url,
+        ariaSnapshot: "",
+        documentTitle: "",
+        isBlank: false,
+        consoleErrors: [`route failed to load: ${failure.error.message}`],
+      };
       observations.push(observation);
       await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: recording?.elapsedMs() });
     }
