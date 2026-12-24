@@ -87,11 +87,14 @@ export function redactSensitiveQueryValues(rawUrl: string): string {
   if (!url) {
     return rawUrl;
   }
+  const userinfoChanged = url.username !== "" || url.password !== "";
+  url.username = "";
+  url.password = "";
   const queryChanged = redactParameters(url.searchParams);
   const fragment = fragmentParametersOf(url);
   const fragmentChanged = fragment !== undefined && redactParameters(fragment.parameters);
   if (fragment && fragmentChanged) {
     url.hash = `${fragment.prefix}${fragment.parameters.toString()}`;
   }
-  return queryChanged || fragmentChanged ? url.toString() : rawUrl;
+  return queryChanged || fragmentChanged || userinfoChanged ? url.toString() : rawUrl;
 }

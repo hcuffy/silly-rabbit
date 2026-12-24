@@ -5,6 +5,7 @@ export interface ProfileAuthenticationDeps {
   profileId?: string;
   loginUrl?: string;
   storageStateDirectory?: string;
+  authProfileStorageState?: BrowserStorageState;
 }
 
 export interface LoginStateSources extends ProfileAuthenticationDeps {
@@ -20,6 +21,10 @@ export interface ResolvedLoginState {
 export async function resolveLoginState(deps: LoginStateSources): Promise<ResolvedLoginState | undefined> {
   if (deps.loginCreds) {
     return undefined;
+  }
+
+  if (deps.authProfileStorageState) {
+    return { storageState: deps.authProfileStorageState };
   }
 
   if (deps.profileId && deps.storageStateDirectory) {

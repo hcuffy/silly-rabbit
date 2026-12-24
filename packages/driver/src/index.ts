@@ -14,6 +14,7 @@ export { detectLoginWall } from "./loginWallDetection.js";
 export type { LoginWallDetection, LoginWallDetectionOptions } from "./loginWallDetection.js";
 export {
   deleteLoginState,
+  filterStorageStateToDomains,
   loadLoginState,
   readLoginStateMetadata,
   resolveStorageStateDirectory,

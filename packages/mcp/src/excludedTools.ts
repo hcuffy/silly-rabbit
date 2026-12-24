@@ -23,6 +23,7 @@ export const EXCLUDED_TOOL_NAMES = [
   "crawl_nav_map",
   "get_nav_map",
   "delete_nav_map",
+  "export_run_report",
 ] as const;
 
 export function registerExcludedTools(server: McpServer): void {

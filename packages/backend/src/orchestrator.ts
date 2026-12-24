@@ -3,6 +3,7 @@ import { extractAuthOutcome, getTriggeredBy, launchChromium, type CharterNavConf
 import {
   DEFAULT_RUN_MODE,
   lowerBudgetCap,
+  pickQuickLaunchRunFields,
   type AllowedActions,
   type AuditConfig,
   type Run,
@@ -69,7 +70,7 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps 
   audit?: AuditConfig;
 }
 
-export interface StartRunInput {
+export interface StartRunInput extends Pick<Run, "pillars" | "authProfile"> {
   charter: string;
   mode?: RunMode;
   routes?: RouteScope;
@@ -135,6 +136,7 @@ export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Pr
       triggeredBy: getTriggeredBy(),
       ...(input.routing ? { routing: input.routing } : {}),
       ...(input.allowedActions ? { allowedActions: input.allowedActions } : {}),
+      ...pickQuickLaunchRunFields(input),
       ...cycleFields,
     };
     await deps.runRepo.create(run);

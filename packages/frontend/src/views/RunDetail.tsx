@@ -10,6 +10,7 @@ import { LlmUsagePanel } from "../components/LlmUsagePanel.js";
 import { RunBadges } from "../components/RunBadges.js";
 import { RunId } from "../components/RunId.js";
 import { RunLifecycleControls } from "../components/RunLifecycleControls.js";
+import { RunReportExport } from "../components/RunReportExport.js";
 import { RunStepTimeline } from "../components/RunStepTimeline.js";
 import { RunVideoPlayer } from "../components/RunVideoPlayer.js";
 import { SafetyCheckBanner } from "../components/SafetyCheckBanner.js";
@@ -83,6 +84,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
       </p>
       <RunBadges mode={run.mode} authOutcome={run.authOutcome} />
       <RunLifecycleControls run={run} onDeleted={() => onDeleted?.()} />
+      <RunReportExport runId={run.id} />
       <SafetyCheckBanner run={run} />
       <p>Target: {run.targetBaseUrl}</p>
       {targetStats && (

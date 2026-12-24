@@ -8,6 +8,7 @@ import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
 import { SafetyPauseSchema } from "./safetyPause.js";
 import { PerformanceSummarySchema } from "./performanceSummary.js";
 import { RunStepSchema } from "./runStep.js";
+import { TestPillarSchema } from "./testPillar.js";
 
 export const RUN_STATUSES = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION", "COMPLETED", "FAILED", "CANCELLED"] as const;
 export const RunStatusSchema = z.enum(RUN_STATUSES);
@@ -37,6 +38,8 @@ export const RunSchema = z.object({
   llmUsage: LlmUsageSummarySchema.optional(),
   agent: AgentRunSummarySchema.optional(),
   performanceSummary: PerformanceSummarySchema.optional(),
+  pillars: z.array(TestPillarSchema).optional(),
+  authProfile: z.string().optional(),
   steps: z.array(RunStepSchema).optional(),
 });
 

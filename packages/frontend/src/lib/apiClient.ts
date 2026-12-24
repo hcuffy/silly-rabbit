@@ -1,4 +1,5 @@
 import {
+  AuthProfileNameSchema,
   FeatureDocumentSchema,
   FindingSchema,
   RoutingPreferenceSchema,
@@ -6,6 +7,7 @@ import {
   SessionRecordingSchema,
   SessionRecordingStepSchema,
   SessionReplayRunSchema,
+  TestPillarsSchema,
   TestRunSchema,
   type FeatureDocument,
   type Finding,
@@ -91,6 +93,8 @@ export const CreateRunInputSchema = z
     recordVideo: z.boolean().optional(),
     cycleId: z.string().uuid().optional(),
     routing: RoutingPreferenceSchema.optional(),
+    pillars: TestPillarsSchema.optional(),
+    authProfile: AuthProfileNameSchema.optional(),
   })
   .superRefine((input, context) => {
     if ((input.mode ?? "charter") !== "smoke" && !input.charter) {
