@@ -6,6 +6,7 @@ import { JudgeEvidenceSchema } from "./judgeEvidence.js";
 import { LlmUsageSummarySchema, RoutingPreferenceSchema } from "./llmRouting.js";
 import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
 import { SafetyPauseSchema } from "./safetyPause.js";
+import { PerformanceSummarySchema } from "./performanceSummary.js";
 import { RunStepSchema } from "./runStep.js";
 
 export const RUN_STATUSES = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION", "COMPLETED", "FAILED", "CANCELLED"] as const;
@@ -35,6 +36,7 @@ export const RunSchema = z.object({
   routing: RoutingPreferenceSchema.optional(),
   llmUsage: LlmUsageSummarySchema.optional(),
   agent: AgentRunSummarySchema.optional(),
+  performanceSummary: PerformanceSummarySchema.optional(),
   steps: z.array(RunStepSchema).optional(),
 });
 

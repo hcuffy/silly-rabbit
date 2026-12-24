@@ -1,7 +1,7 @@
 import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
 import type { CapturedObservation } from "@silly-rabbit/engine";
-import { lowerBudgetCap, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
+import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
 import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import type { ResolvedLoginState } from "./profileAuthentication.js";
@@ -29,6 +29,10 @@ export interface RunExplorationInput {
   agent?: AgentExploration;
 }
 
+export function resolveRunAudit(deps: Pick<OrchestratorDeps, "audit">): AuditConfig {
+  return deps.audit ?? resolveAuditConfig(process.env);
+}
+
 export function exploreForRun(input: RunExplorationInput): Promise<CapturedObservation[]> {
   const { run, deps, scope, browser, loginState, agent } = input;
   const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
@@ -48,6 +52,7 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     charterNav: deps.charterNav,
     recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
     agent,
+    audit: resolveRunAudit(deps),
     onObservation: (observation, index, context) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index, context.blockedActions)),
     onBeforeNavigate: (url) => {
       assertAllowedUrl(url, deps.allowedDomains);

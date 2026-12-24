@@ -1,5 +1,5 @@
 import { generateReproSpec } from "@silly-rabbit/driver";
-import type { CapturedObservation } from "@silly-rabbit/engine";
+import { redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
 import type { Baseline, Finding } from "@silly-rabbit/shared";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ export async function attachReproSpecs(findings: Finding[], screens: ScreenInfo[
 
     await mkdir(reproSpecDirectory, { recursive: true });
     const reproSpecPath = join(reproSpecDirectory, `${finding.id}.spec.ts`);
-    await writeFile(reproSpecPath, generateReproSpec({ finding, url }), "utf8");
+    await writeFile(reproSpecPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url) }), "utf8");
     result.push({ ...finding, reproSpecPath });
   }
 

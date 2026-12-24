@@ -44,6 +44,7 @@ export { installNavigationGuard } from "./navigationGuard.js";
 export type { NavigationGuardOptions } from "./navigationGuard.js";
 export { installMockedReplayRoute } from "./mockedReplayRoute.js";
 export { attachCapture, captureObservation } from "./capture.js";
+export { attachAudit, type AuditHandle } from "./audit/auditHandle.js";
 export { buildChromiumLaunchOptions, launchChromium } from "./launchChromium.js";
 export type { ChromiumLaunchOptions } from "./launchChromium.js";
 export type { CaptureHandle } from "./capture.js";

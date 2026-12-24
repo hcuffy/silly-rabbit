@@ -1,13 +1,15 @@
 import type { CapturedObservation, HttpErrorSignal } from "@silly-rabbit/engine";
 import { parseAriaSnapshot } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
+import type { AuditHandle } from "./audit/auditHandle.js";
 
 export interface CaptureHandle {
   reset(): void;
   read(): { consoleErrors: string[]; httpErrors: HttpErrorSignal[] };
+  audit?: AuditHandle;
 }
 
-export function attachCapture(page: Page): CaptureHandle {
+export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
   let consoleErrors: string[] = [];
   let httpErrors: HttpErrorSignal[] = [];
 
@@ -29,6 +31,7 @@ export function attachCapture(page: Page): CaptureHandle {
   });
 
   return {
+    audit,
     reset() {
       consoleErrors = [];
       httpErrors = [];
@@ -45,6 +48,7 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   const tree = parseAriaSnapshot(ariaSnapshot);
   const { consoleErrors, httpErrors } = handle.read();
   const screenshotBuffer = await page.screenshot().catch(() => undefined);
+  const auditCollection = await handle.audit?.collect().catch(() => undefined);
 
   const observation: CapturedObservation = {
     url: page.url(),
@@ -57,6 +61,12 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   }
   if (httpErrors.length > 0) {
     observation.httpErrors = httpErrors;
+  }
+  if (auditCollection && auditCollection.signals.length > 0) {
+    observation.auditSignals = auditCollection.signals;
+  }
+  if (auditCollection?.performanceSample) {
+    observation.performanceSample = auditCollection.performanceSample;
   }
   if (screenshotBuffer) {
     observation.screenshotBuffer = screenshotBuffer;

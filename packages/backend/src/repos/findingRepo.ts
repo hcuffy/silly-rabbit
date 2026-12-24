@@ -25,6 +25,7 @@ export class FindingRepo {
     await this.collection.createIndex({ dedupKey: 1 });
     await this.collection.createIndex({ runId: 1 });
     await this.collection.createIndex({ screenId: 1 });
+    await this.collection.createIndex({ type: 1, "audit.origin": 1 });
   }
 
   async findByDedupKeys(keys: string[]): Promise<Finding[]> {
@@ -40,6 +41,13 @@ export class FindingRepo {
       return [];
     }
     const documents = await this.collection.find({ screenId: { $in: screenIds } }).toArray();
+    return documents.map(fromDocument);
+  }
+
+  async findForScreensAndAuditOrigins(screenIds: string[], origins: string[]): Promise<Finding[]> {
+    const documents = await this.collection
+      .find({ $or: [{ screenId: { $in: screenIds } }, { type: { $in: ["SECURITY", "PERFORMANCE"] }, "audit.origin": { $in: origins } }] })
+      .toArray();
     return documents.map(fromDocument);
   }
 
