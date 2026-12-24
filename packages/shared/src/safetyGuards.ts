@@ -53,6 +53,23 @@ export const DEFAULT_DESTRUCTIVE_PATTERNS: readonly string[] = [
   "terminate",
   "close account",
   "unsubscribe",
+  "logout",
+  "log out",
+  "log-out",
+  "signout",
+  "sign out",
+  "sign-out",
+  "reset all",
+  "reset data",
+  "reset database",
+  "reset account",
+  "factory reset",
+  "erase all",
+  "wipe",
+  "abmelden",
+  "ausloggen",
+  "alle daten zurücksetzen",
+  "werkseinstellungen",
   "löschen",
   "löschung",
   "entfernen",
@@ -110,20 +127,32 @@ export function assertAllowedUrl(url: string, allowedHosts: readonly string[]): 
 }
 
 export function assertNotProductionUrl(url: string, productionUrlPatterns: readonly RegExp[]): void {
-  const host = new URL(url).host.toLowerCase();
-  const matched = productionUrlPatterns.find((pattern) => pattern.test(host));
+  const { host, hostname } = new URL(url);
+  const candidates = [hostname.replace(/\.$/, ""), host].map((candidate) => candidate.toLowerCase());
+  const matched = productionUrlPatterns.find((pattern) => candidates.some((candidate) => pattern.test(candidate)));
   if (matched) {
     throw new SafetyViolation("PROD_URL", `host "${host}" matches a production-url pattern (${matched.source})`);
   }
 }
 
-export function assertNotDestructive(action: ActionDescriptor, destructivePatterns: readonly string[] = DEFAULT_DESTRUCTIVE_PATTERNS): void {
-  if (!ACTIONABLE_ROLES.has(action.role.toLowerCase())) {
-    return;
-  }
+export function buildNavigationAllowedCheck(
+  allowedHosts: readonly string[],
+  productionUrlPatterns: readonly RegExp[],
+): (url: string) => { allowed: true } | { allowed: false; reason: string } {
+  return (url) => {
+    try {
+      assertAllowedUrl(url, allowedHosts);
+      assertNotProductionUrl(url, productionUrlPatterns);
+      return { allowed: true };
+    } catch (error) {
+      return { allowed: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
 
+export function assertNotDestructive(action: ActionDescriptor, destructivePatterns: readonly string[] = DEFAULT_DESTRUCTIVE_PATTERNS): void {
   const accessibleName = normalizeText(action.accessibleName);
-  if (!hasReadableLabel(accessibleName)) {
+  if (ACTIONABLE_ROLES.has(action.role.toLowerCase()) && !hasReadableLabel(accessibleName)) {
     throw new SafetyViolation(
       "DESTRUCTIVE_ACTION",
       `action "${action.accessibleName}" (role: ${action.role}) has no readable accessible name — ` +

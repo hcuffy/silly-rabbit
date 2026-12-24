@@ -1,0 +1,50 @@
+import { assertNotDestructive, type AgentTarget } from "@silly-rabbit/shared";
+import type { Browser, Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { executeActionBatch } from "../../agent/actionExecutor.js";
+import { launchChromium } from "../../launchChromium.js";
+
+describe("executeActionBatch guards the click target whatever role the model claims", () => {
+  let browser: Browser;
+  let page: Page;
+
+  beforeAll(async () => {
+    browser = await launchChromium();
+    page = await browser.newPage();
+  });
+
+  afterAll(async () => {
+    await browser.close();
+  });
+
+  async function clickAndExpectBlocked(target: AgentTarget, markup: string): Promise<void> {
+    await page.setContent(markup);
+
+    const [outcome] = await executeActionBatch(
+      {
+        page,
+        baseUrl: "http://target.local",
+        actionTimeoutMs: 2000,
+        visionAvailable: false,
+        allowedKinds: new Set(["click"]),
+        onBeforeAction: (action) => assertNotDestructive(action),
+      },
+      [{ kind: "click", target }],
+    );
+
+    expect(outcome).toMatchObject({ status: "blocked", guard: "DESTRUCTIVE_ACTION" });
+    expect(await page.evaluate(() => "clicked" in window)).toBe(false);
+  }
+
+  it("blocks a destructive element reached through an innocuous text fragment", async () => {
+    await clickAndExpectBlocked({ by: "text", value: "account" }, `<span onclick="window.clicked = true">Delete account</span>`);
+  });
+
+  it.each([
+    ["img", "Delete account", `<img alt="Delete account" width="20" height="20" onclick="window.clicked = true">`],
+    ["cell", "Logout", `<table><tbody><tr><td onclick="window.clicked = true">Logout</td></tr></tbody></table>`],
+    ["row", "Reset all data", `<table><tbody><tr onclick="window.clicked = true"><td>Reset all data</td></tr></tbody></table>`],
+  ])("blocks role %s named %s", async (role, value, markup) => {
+    await clickAndExpectBlocked({ by: "role", role, value }, markup);
+  });
+});

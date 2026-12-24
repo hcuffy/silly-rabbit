@@ -1,9 +1,9 @@
-import type { NavigationGuardOptions } from "@silly-rabbit/driver";
 import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation, type ActionDescriptor } from "@silly-rabbit/shared";
 
 export { assertAllowedUrl, assertNotProductionUrl, SafetyViolation, type ActionDescriptor };
 export {
   assertNotDestructive,
+  buildNavigationAllowedCheck,
   DEFAULT_DESTRUCTIVE_PATTERNS,
   parseAllowedDomains,
   parseProductionUrlPatterns,
@@ -29,19 +29,4 @@ export function assertRollbackDeleteAllowed(action: ActionDescriptor, verifiedMa
     `rollback delete click on "${action.accessibleName}" (role: ${action.role}) was not verified against ` +
       "this run's marker/field match — refusing",
   );
-}
-
-export function buildNavigationAllowedCheck(
-  allowedDomains: readonly string[],
-  productionUrlPatterns: readonly RegExp[],
-): NavigationGuardOptions["isNavigationAllowed"] {
-  return (url) => {
-    try {
-      assertAllowedUrl(url, allowedDomains);
-      assertNotProductionUrl(url, productionUrlPatterns);
-      return { allowed: true };
-    } catch (error) {
-      return { allowed: false, reason: error instanceof Error ? error.message : String(error) };
-    }
-  };
 }

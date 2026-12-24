@@ -77,9 +77,12 @@ describe("assertNotDestructive — every interactive role is guarded", () => {
     );
   });
 
-  it.each(["heading", "textbox", "row", "cell", "combobox", "paragraph"])("non-interactive/other role %j is not guarded", (role) => {
-    expect(() => assertNotDestructive({ role, accessibleName: "Delete" })).not.toThrow();
-  });
+  it.each(["img", "generic", "heading", "textbox", "row", "cell", "combobox", "paragraph"])(
+    "a destructive name is refused even when the caller claims role %j",
+    (role) => {
+      expect(() => assertNotDestructive({ role, accessibleName: "Delete account" })).toThrow(SafetyViolation);
+    },
+  );
 
   it("allows safe names across the newly guarded roles", () => {
     for (const role of ["menuitem", "option", "tab", "switch", "checkbox", "listitem"]) {
@@ -104,5 +107,18 @@ describe("assertNotDestructive — unnamed and icon-only controls are refused co
 
   it("an icon-font glyph followed by a real safe label is allowed", () => {
     expect(() => assertNotDestructive({ role: "link", accessibleName: "\uE939 Locations" })).not.toThrow();
+  });
+});
+
+describe("assertNotDestructive — logout and reset controls", () => {
+  it.each(["Logout", "Log out", "Log-out", "Sign out", "Sign-out", "SignOut", "Reset all data", "Reset database", "Factory reset", "Abmelden"])(
+    "refuses %j",
+    (accessibleName) => {
+      expect(() => assertNotDestructive({ role: "button", accessibleName })).toThrow(SafetyViolation);
+    },
+  );
+
+  it.each(["Log in", "Sign in", "Reset filters", "Blog output"])("still allows %j", (accessibleName) => {
+    expect(() => assertNotDestructive({ role: "link", accessibleName })).not.toThrow();
   });
 });

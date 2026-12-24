@@ -21,6 +21,7 @@ import {
   assertAllowedUrl,
   assertNotDestructive,
   assertNotProductionUrl,
+  buildNavigationAllowedCheck,
   DEFAULT_DESTRUCTIVE_PATTERNS,
   type ActionDescriptor,
 } from "@silly-rabbit/shared";
@@ -161,6 +162,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
             assertNotProductionUrl(url, productionUrlPatterns);
           }
         : undefined,
+      isNavigationAllowed: applyNavigationGuards ? buildNavigationAllowedCheck(allowedDomains, productionUrlPatterns) : undefined,
       onBeforeAction: applyNavigationGuards ? (action: ActionDescriptor) => assertNotDestructive(action, DEFAULT_DESTRUCTIVE_PATTERNS) : undefined,
     });
 
