@@ -1,6 +1,5 @@
 import { useNavigate } from "react-router";
-import { NewExplorerRunForm } from "./NewExplorerRunForm.js";
-import { NewRunForm } from "./NewRunForm.js";
+import { AdvancedRuns } from "./AdvancedRuns.js";
 import { QuickLaunchPanel } from "./QuickLaunchPanel.js";
 
 export function HomePage() {
@@ -8,14 +7,9 @@ export function HomePage() {
   const onCreated = (runId: string): void => void navigate(`/runs/${runId}`);
 
   return (
-    <>
-      <div className="new-run-row">
-        <QuickLaunchPanel onCreated={onCreated} />
-      </div>
-      <div className="new-run-row">
-        <NewRunForm onCreated={onCreated} />
-        <NewExplorerRunForm onCreated={onCreated} />
-      </div>
-    </>
+    <div className="home-page">
+      <QuickLaunchPanel onCreated={onCreated} />
+      <AdvancedRuns onCreated={onCreated} />
+    </div>
   );
 }

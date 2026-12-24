@@ -7,9 +7,10 @@ interface RoutingSelectProps {
   id?: string;
   value: RoutingPreference;
   onChange: (value: RoutingPreference) => void;
+  showReadinessNotes?: boolean;
 }
 
-export function RoutingSelect({ id = "routing", value, onChange }: RoutingSelectProps) {
+export function RoutingSelect({ id = "routing", value, onChange, showReadinessNotes = true }: RoutingSelectProps) {
   const statusQuery = useProvidersStatus();
   const status = statusQuery.data;
   const configured = new Set(status?.configuredProviderIds ?? []);
@@ -35,11 +36,13 @@ export function RoutingSelect({ id = "routing", value, onChange }: RoutingSelect
           </option>
         ))}
       </select>
-      {statusQuery.isError && <p className="field-note">Provider status is unavailable; the server will route automatically.</p>}
-      {status && status.configuredProviderIds.length === 0 && (
+      {showReadinessNotes && statusQuery.isError && (
+        <p className="field-note">Provider status is unavailable; the server will route automatically.</p>
+      )}
+      {showReadinessNotes && status && status.configuredProviderIds.length === 0 && (
         <p className="field-note">No LLM provider is configured on the server. Smoke runs work without one; agent runs and judging need one.</p>
       )}
-      {recommendedDefault && value === "auto" && (
+      {showReadinessNotes && recommendedDefault && value === "auto" && (
         <p className="field-note">
           Routine steps start on {recommendedDefault.model} ({PROVIDER_LABELS[recommendedDefault.providerId]}).
         </p>

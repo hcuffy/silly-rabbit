@@ -66,25 +66,95 @@ describe("QuickLaunchPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows compact provider status pills without any key material", async () => {
+  it("collapses a ready provider setup into one status bar, with the detail pills behind a toggle and no key material", async () => {
     stubFetch();
     renderPanel();
 
-    const pills = await screen.findByRole("list", { name: "Provider status" });
+    const card = await screen.findByRole("region", { name: "Provider readiness" });
+    expect(await within(card).findByText("Ready · cheapest model: claude-cli:haiku")).toBeInTheDocument();
+    expect(within(card).queryByRole("list", { name: "Provider status" })).not.toBeInTheDocument();
+
+    await userEvent.click(within(card).getByRole("button", { name: "Details" }));
+
+    const pills = within(card).getByRole("list", { name: "Provider status" });
     expect(within(pills).getByText("Claude Login: Ready")).toBeInTheDocument();
     expect(within(pills).getByText("API keys: Anthropic, OpenAI")).toBeInTheDocument();
-    expect(within(pills).getByText("Cheapest default: claude-cli:haiku")).toBeInTheDocument();
     expect(within(pills).getByText("Video judge: Ready")).toBeInTheDocument();
   });
 
-  it("says plainly when nothing is configured", async () => {
+  it("says plainly what to set when nothing is configured, without hiding it behind a toggle", async () => {
     stubFetch({ status: EMPTY_STATUS });
     renderPanel();
 
-    const pills = await screen.findByRole("list", { name: "Provider status" });
+    const card = await screen.findByRole("region", { name: "Provider readiness" });
+    expect(await within(card).findByText(/No AI provider ready/)).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
+    const pills = within(card).getByRole("list", { name: "Provider status" });
     expect(within(pills).getByText("Claude Login: Not enabled")).toBeInTheDocument();
     expect(within(pills).getByText("API keys: None")).toBeInTheDocument();
-    expect(within(pills).getByText("Video judge: Unavailable")).toBeInTheDocument();
+    expect(within(card).getByText(/CLAUDE_CLI_ENABLED=true/)).toBeInTheDocument();
+    expect(within(card).getByText(/ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY/)).toBeInTheDocument();
+  });
+
+  it("is a hero card: auto-focuses the URL field and offers one Start audit action", () => {
+    stubFetch();
+    renderPanel();
+
+    expect(screen.getByLabelText(/Target URL/)).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Audit any URL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start audit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run Audit" })).not.toBeInTheDocument();
+  });
+
+  it("summarizes what will run under the URL field and keeps it in step with the choices", async () => {
+    stubFetch();
+    renderPanel();
+
+    const summary = await screen.findByText(
+      /Smoke audit · UI\/UX, Security, Features, Performance · provider: Auto \(cheapest first\), starting on claude-cli:haiku/,
+    );
+
+    await userEvent.type(screen.getByLabelText(/Test goal/), "Add an item to the cart");
+    expect(summary).toHaveTextContent(/^Agent run toward your goal/);
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Security" }));
+    await userEvent.selectOptions(screen.getByLabelText("AI provider"), "anthropic");
+    expect(summary).toHaveTextContent("Agent run toward your goal · UI/UX, Features, Performance · provider: Anthropic (API key)");
+  });
+
+  it("shows a visible one-line description under each pillar instead of a tooltip", () => {
+    stubFetch();
+    renderPanel();
+
+    expect(screen.getByRole("checkbox", { name: "Security" })).toHaveAccessibleDescription("Passive header, cookie and information-leak checks.");
+    expect(screen.getByText("TTFB, FCP, LCP, CLS, slow requests and heavy assets.")).toBeVisible();
+  });
+
+  it("disables the Features pillar with an inline reason when no provider is ready, and never sends it", async () => {
+    const fetchMock = stubFetch({ status: EMPTY_STATUS });
+    renderPanel();
+
+    const features = await screen.findByRole("checkbox", { name: "Features" });
+    await waitFor(() => expect(features).toBeDisabled());
+    expect(features).not.toBeChecked();
+    expect(screen.getByText("Needs Claude login or an API key")).toBeVisible();
+    expect(screen.getByLabelText(/Test goal/)).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Security" })).toBeEnabled();
+
+    await userEvent.type(screen.getByLabelText(/Target URL/), "https://app.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
+
+    await waitFor(() => expect(postedBody(fetchMock).pillars).toEqual(["uiux", "security", "performance"]));
+    expect(postedBody(fetchMock).mode).toBe("smoke");
+  });
+
+  it("keeps Features enabled when a provider is ready", async () => {
+    stubFetch();
+    renderPanel();
+
+    await screen.findByText(/Ready · cheapest model/);
+    expect(screen.getByRole("checkbox", { name: "Features" })).toBeEnabled();
+    expect(screen.queryByText("Needs Claude login or an API key")).not.toBeInTheDocument();
   });
 
   it("defaults to all four pillars and Auto routing", () => {
@@ -100,7 +170,7 @@ describe("QuickLaunchPanel", () => {
   it("requires a URL with an inline alert and does not call the server", async () => {
     const fetchMock = stubFetch();
     renderPanel();
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Target URL is required.");
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
@@ -110,7 +180,7 @@ describe("QuickLaunchPanel", () => {
     stubFetch();
     renderPanel();
     await userEvent.type(screen.getByLabelText(/Target URL/), "ftp://files.example.com");
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only http:// and https:// URLs can be tested.");
   });
@@ -122,7 +192,7 @@ describe("QuickLaunchPanel", () => {
     for (const label of ["UI/UX", "Security", "Features", "Performance"]) {
       await userEvent.click(screen.getByRole("checkbox", { name: label }));
     }
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Pick at least one pillar.");
   });
@@ -132,7 +202,7 @@ describe("QuickLaunchPanel", () => {
     const onCreated = renderPanel();
     await userEvent.type(screen.getByLabelText(/Target URL/), "https://app.example.com");
     await userEvent.type(screen.getByLabelText(/Test goal/), "Add an item to the cart");
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("run-1"));
     expect(postedBody(fetchMock)).toEqual({
@@ -151,7 +221,7 @@ describe("QuickLaunchPanel", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Features" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "UI/UX" }));
     expect(screen.getByLabelText(/Test goal/)).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(postedBody(fetchMock).mode).toBe("smoke"));
     expect(postedBody(fetchMock)).toEqual({
@@ -166,6 +236,7 @@ describe("QuickLaunchPanel", () => {
     const fetchMock = stubFetch({ authProfiles: ["work-login", "staging.admin"] });
     renderPanel();
     const select = await screen.findByLabelText("Saved login");
+    await screen.findByRole("option", { name: "work-login" });
     expect(
       within(select)
         .getAllByRole("option")
@@ -174,23 +245,36 @@ describe("QuickLaunchPanel", () => {
 
     await userEvent.type(screen.getByLabelText(/Target URL/), "https://app.example.com");
     await userEvent.selectOptions(select, "work-login");
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(postedBody(fetchMock).authProfile).toBe("work-login"));
   });
 
-  it("hides the saved login picker when no profiles exist", async () => {
+  it("always shows the saved login picker, disabled with an explanation when no logins exist", async () => {
     stubFetch({ authProfiles: [] });
     renderPanel();
-    await screen.findByRole("list", { name: "Provider status" });
-    expect(screen.queryByLabelText("Saved login")).not.toBeInTheDocument();
+
+    const select = await screen.findByLabelText("Saved login");
+    await waitFor(() => expect(select).toBeDisabled());
+    expect(within(select).getByRole("option", { name: "— no saved logins yet —" })).toBeInTheDocument();
+    expect(screen.getByText(/STORAGE_STATE_DIR/)).toBeInTheDocument();
+    expect(screen.getByText(/Capture Login on a target profile stays tied to that profile/)).toBeInTheDocument();
+  });
+
+  it("does not repeat the provider readiness notes inside the routing selector", async () => {
+    stubFetch({ status: EMPTY_STATUS });
+    renderPanel();
+
+    await screen.findByText(/No AI provider ready/);
+    expect(screen.queryByText(/No LLM provider is configured on the server/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Routine steps start on/)).not.toBeInTheDocument();
   });
 
   it("surfaces a server rejection such as a disallowed domain", async () => {
     stubFetch({ runResponse: jsonResponse({ error: "host not-allowed.example.org is not on the allowlist" }, 400) });
     renderPanel();
     await userEvent.type(screen.getByLabelText(/Target URL/), "https://not-allowed.example.org");
-    await userEvent.click(screen.getByRole("button", { name: "Run Audit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("not-allowed.example.org is not on the allowlist");
   });

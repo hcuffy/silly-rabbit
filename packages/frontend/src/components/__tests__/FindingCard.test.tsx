@@ -46,9 +46,10 @@ describe("FindingCard (frontend-spec §5)", () => {
       </ul>,
     );
 
-    expect(screen.getByText("STATE_DIVERGENCE")).toBeInTheDocument();
-    expect(screen.getByText("REGRESSION")).toBeInTheDocument();
-    expect(screen.getByText("HIGH")).toBeInTheDocument();
+    expect(screen.getByText("State divergence")).toBeInTheDocument();
+    expect(screen.queryByText("STATE_DIVERGENCE")).not.toBeInTheDocument();
+    expect(screen.getByText("Regression")).toBeInTheDocument();
+    expect(screen.getByText("High")).toBeInTheDocument();
     expect(screen.getByText("confidence 90%")).toBeInTheDocument();
     expect(screen.getByText("button removed")).toBeInTheDocument();
   });
@@ -85,20 +86,20 @@ describe("FindingCard (frontend-spec §5)", () => {
     expect(screen.getByText("network down")).toBeInTheDocument();
   });
 
-  it("shows a DISMISSED status badge only when the finding's status is DISMISSED", () => {
+  it("shows a Dismissed status badge only when the finding's status is DISMISSED", () => {
     const { rerender } = renderWithClient(
       <ul>
         <FindingCard finding={makeFinding({ status: "NEW" })} />
       </ul>,
     );
-    expect(screen.queryByText("DISMISSED")).not.toBeInTheDocument();
+    expect(screen.queryByText("Dismissed")).not.toBeInTheDocument();
 
     rerender(
       <ul>
         <FindingCard finding={makeFinding({ status: "DISMISSED" })} />
       </ul>,
     );
-    expect(screen.getByText("DISMISSED")).toBeInTheDocument();
+    expect(screen.getByText("Dismissed")).toBeInTheDocument();
   });
 
   it("applies the active class only when isActive is true", () => {
@@ -174,14 +175,14 @@ describe("FindingCard (frontend-spec §5)", () => {
     expect(await screen.findByText("pixel diff 42.7%")).toBeInTheDocument();
   });
 
-  it("renders EvidenceDiff only when both ariaSnapshot and ariaSnapshotBefore are present, else falls back to the single-blob summary", () => {
+  it("renders EvidenceDiff only when both ariaSnapshot and ariaSnapshotBefore are present, else falls back to the single snapshot", () => {
     const { container, rerender } = renderWithClient(
       <ul>
         <FindingCard finding={makeFinding({ evidence: { ariaSnapshot: '- heading "Locations"' } })} />
       </ul>,
     );
     expect(container.querySelector(".evidence-diff")).toBeNull();
-    expect(screen.getByText(/aria: - heading "Locations"/)).toBeInTheDocument();
+    expect(screen.getByText('- heading "Locations"')).toBeInTheDocument();
 
     rerender(
       <ul>
@@ -193,7 +194,7 @@ describe("FindingCard (frontend-spec §5)", () => {
       </ul>,
     );
     expect(container.querySelector(".evidence-diff")).not.toBeNull();
-    expect(screen.queryByText(/^aria: /)).not.toBeInTheDocument();
+    expect(screen.queryByText('- heading "Locations"', { selector: "pre" })).not.toBeInTheDocument();
   });
 
   it("shows a download-repro link only when reproSpecPath is present", () => {

@@ -105,7 +105,9 @@ describe("RunDetail — security and performance audit", () => {
     renderRunDetail(AUDITED_RUN);
 
     const panel = await screen.findByRole("region", { name: "Security and performance summary" });
-    expect(within(panel).getByText(/Security: 2 finding\(s\) · 0 high · 1 medium · 1 low/)).toBeInTheDocument();
+    expect(within(panel).getByText("Security: 2 open finding(s)")).toBeInTheDocument();
+    const chips = within(within(panel).getByRole("list", { name: "Security findings by severity" })).getAllByRole("listitem");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Critical 0", "High 0", "Medium 1", "Low 1"]);
     expect(within(panel).getByText("1,234 ms")).toBeInTheDocument();
     expect(within(panel).getByText("3,100 ms")).toBeInTheDocument();
     expect(within(panel).getByText("0.123")).toBeInTheDocument();
@@ -116,7 +118,7 @@ describe("RunDetail — security and performance audit", () => {
     renderRunDetail(AUDITED_RUN);
 
     expect(await screen.findByText("Content-Security-Policy header is missing on https://dev.example")).toBeInTheDocument();
-    expect(screen.getByText("csp-missing")).toBeInTheDocument();
+    expect(screen.getByText("Missing Content-Security-Policy")).toBeInTheDocument();
   });
 
   it("filters findings by category with counts on each button", async () => {
@@ -125,14 +127,15 @@ describe("RunDetail — security and performance audit", () => {
 
     await screen.findByRole("button", { name: "Security (2)" });
     expect(screen.getByRole("button", { name: "Performance (1)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "All (3)" })).toHaveAttribute("aria-pressed", "true");
+    const categoryGroup = screen.getByRole("group", { name: "Filter findings by category" });
+    expect(within(categoryGroup).getByRole("button", { name: "All (3)" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Performance (1)" }));
     expect(screen.getByText("GET /api/slow took 3100 ms")).toBeInTheDocument();
     expect(screen.queryByText("X-Powered-By header discloses Express")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Other (0)" }));
-    expect(screen.getByText("No findings in this category.")).toBeInTheDocument();
+    expect(screen.getByText("No findings match these filters.")).toBeInTheDocument();
   });
 
   it("counts only NEW and RECURRING security findings in the summary", async () => {
@@ -163,7 +166,9 @@ describe("RunDetail — security and performance audit", () => {
     renderRunDetail({ ...AUDITED_RUN, findings: [...AUDITED_RUN.findings, resolved, dismissed, recurring] });
 
     const panel = await screen.findByRole("region", { name: "Security and performance summary" });
-    expect(within(panel).getByText(/Security: 3 finding\(s\) · 0 high · 2 medium · 1 low/)).toBeInTheDocument();
+    expect(within(panel).getByText("Security: 3 open finding(s)")).toBeInTheDocument();
+    const chips = within(within(panel).getByRole("list", { name: "Security findings by severity" })).getAllByRole("listitem");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Critical 0", "High 0", "Medium 2", "Low 1"]);
   });
 
   it("omits the audit panel when a run has neither security findings nor a performance summary", async () => {
