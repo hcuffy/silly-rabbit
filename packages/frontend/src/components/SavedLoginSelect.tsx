@@ -30,8 +30,8 @@ export function SavedLoginSelect({ id, value, onChange }: SavedLoginSelectProps)
       </select>
       {isEmpty && (
         <p className="field-note saved-login__empty">
-          Save a Playwright storageState file, for example <code>work-login.json</code>, in <code>STORAGE_STATE_DIR</code> to see it here. A login
-          captured with Capture Login on a target profile stays tied to that profile and is not listed.
+          Use Capture new login to sign in once and save it here, or add a storageState file such as <code>work-login.json</code> to{" "}
+          <code>STORAGE_STATE_DIR</code>.
         </p>
       )}
     </div>

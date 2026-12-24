@@ -1746,3 +1746,35 @@ input[type="checkbox"]:focus-visible,
     overflow-x: auto;
   }
 }
+
+.capture-new-login {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.capture-new-login__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.capture-new-login__fields > p {
+  margin: 0;
+}
+
+.capture-new-login__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.capture-new-login__result {
+  margin: 0;
+  color: var(--accent);
+}

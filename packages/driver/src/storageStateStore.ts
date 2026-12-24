@@ -1,8 +1,8 @@
-import { StorageStateMetadataSchema, type StorageStateMetadata } from "@silly-rabbit/shared";
+import { AuthProfileNameSchema, StorageStateMetadataSchema, type StorageStateMetadata } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { access, chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import type { BrowserContext } from "playwright";
 import { z } from "zod";
 
@@ -106,6 +106,34 @@ export function filterStorageStateToDomains(storageState: BrowserStorageState, a
   };
 }
 
+async function writePrivateFileAtomically(directory: string, finalPath: string, contents: string): Promise<void> {
+  await mkdir(directory, { recursive: true, mode: DIRECTORY_MODE });
+  await chmod(directory, DIRECTORY_MODE);
+  const temporaryPath = `${finalPath}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporaryPath, contents, { mode: FILE_MODE, flag: "wx" });
+    await chmod(temporaryPath, FILE_MODE);
+    await rename(temporaryPath, finalPath);
+  } catch (error) {
+    await rm(temporaryPath, { force: true });
+    throw error;
+  }
+}
+
+export function storageStatePathForAuthProfile(directory: string, name: string): string {
+  const parsedName = AuthProfileNameSchema.parse(name);
+  const root = resolve(directory);
+  const candidate = resolve(root, `${parsedName}.json`);
+  if (!candidate.startsWith(`${root}${sep}`)) {
+    throw new Error("auth profile path escapes the storage state directory");
+  }
+  return candidate;
+}
+
+export async function saveAuthProfileStorageState(directory: string, name: string, storageState: BrowserStorageState): Promise<void> {
+  await writePrivateFileAtomically(directory, storageStatePathForAuthProfile(directory, name), JSON.stringify(storageState));
+}
+
 export async function saveLoginState(directory: string, profileId: string, input: SaveLoginStateInput): Promise<StorageStateMetadata> {
   const finalPath = storageStatePathForProfile(directory, profileId);
   const state: StoredLoginState = { profileId, capturedAt: new Date(), ...input };
@@ -119,17 +147,7 @@ export async function saveLoginState(directory: string, profileId: string, input
   };
   StoredLoginStateFileSchema.parse(file);
 
-  await mkdir(directory, { recursive: true, mode: DIRECTORY_MODE });
-  await chmod(directory, DIRECTORY_MODE);
-  const temporaryPath = `${finalPath}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporaryPath, JSON.stringify(file), { mode: FILE_MODE, flag: "wx" });
-    await chmod(temporaryPath, FILE_MODE);
-    await rename(temporaryPath, finalPath);
-  } catch (error) {
-    await rm(temporaryPath, { force: true });
-    throw error;
-  }
+  await writePrivateFileAtomically(directory, finalPath, JSON.stringify(file));
   return summarize(state);
 }
 

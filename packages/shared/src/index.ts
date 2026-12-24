@@ -8,6 +8,7 @@ export * from "./schemas/finding.js";
 export * from "./schemas/performanceSummary.js";
 export * from "./schemas/run.js";
 export * from "./schemas/testPillar.js";
+export * from "./schemas/authProfileCapture.js";
 export * from "./schemas/authProfileName.js";
 export * from "./schemas/runMode.js";
 export * from "./schemas/runStep.js";

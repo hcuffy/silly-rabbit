@@ -6,6 +6,7 @@ import {
   type TestPillar,
 } from "@silly-rabbit/shared";
 import { useState, type FormEvent } from "react";
+import { CaptureNewLogin } from "../components/CaptureNewLogin.js";
 import { FieldHint } from "../components/FieldHint.js";
 import { PillarToggles } from "../components/PillarToggles.js";
 import { ProviderReadinessCard } from "../components/ProviderReadinessCard.js";
@@ -122,7 +123,10 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
         <div>
           <RoutingSelect id="quickLaunchRouting" value={routing} onChange={setRouting} showReadinessNotes={false} />
         </div>
-        <SavedLoginSelect id="quickLaunchAuthProfile" value={authProfile} onChange={setAuthProfile} />
+        <div>
+          <SavedLoginSelect id="quickLaunchAuthProfile" value={authProfile} onChange={setAuthProfile} />
+          <CaptureNewLogin targetUrl={targetUrl} onCaptured={setAuthProfile} />
+        </div>
       </div>
       {validationError && (
         <p className="form-error" role="alert">

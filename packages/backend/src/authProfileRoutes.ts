@@ -1,14 +1,109 @@
-import type { AuthProfileList } from "@silly-rabbit/shared";
-import type { FastifyInstance } from "fastify";
+import { AuthProfileCaptureRequestSchema, AuthProfileNameSchema, type AuthProfileCaptureView, type AuthProfileList } from "@silly-rabbit/shared";
+import type { FastifyInstance, FastifyReply } from "fastify";
+import type { AppDeps } from "./app.js";
 import { listAuthProfileNames } from "./authProfileStore.js";
+import {
+  authProfileCaptureKey,
+  cancelProfileLoginCapture,
+  confirmProfileLoginCapture,
+  getProfileLoginCapture,
+  LoginCaptureConflictError,
+  LoginCaptureNotFoundError,
+  startProfileLoginCapture,
+  type LoginCaptureView,
+} from "./loginCaptureRegistry.js";
+import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "./safety.js";
 
-interface AuthProfileRouteDeps {
-  storageStateDirectory?: string;
+type AuthProfileRouteDeps = Pick<AppDeps, "storageStateDirectory" | "allowedDomains" | "productionUrlPatterns" | "loginCaptureHeadless">;
+
+interface CaptureParameters {
+  name: string;
+  captureId: string;
+}
+
+function toCaptureView(view: LoginCaptureView, name: string): AuthProfileCaptureView {
+  return { captureId: view.captureId, name, status: view.status, loginUrl: view.loginUrl };
+}
+
+function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
+  if (error instanceof LoginCaptureNotFoundError) {
+    return reply.status(404).send({ error: error.message });
+  }
+  if (error instanceof LoginCaptureConflictError) {
+    return reply.status(409).send({ error: error.message });
+  }
+  if (error instanceof SafetyViolation) {
+    return reply.status(403).send({ error: error.message });
+  }
+  throw error;
+}
+
+async function runCaptureAction(
+  reply: FastifyReply,
+  parameters: CaptureParameters,
+  action: (name: string, captureId: string) => Promise<unknown>,
+): Promise<unknown> {
+  const name = AuthProfileNameSchema.safeParse(parameters.name);
+  if (!name.success) {
+    return reply.status(400).send({ error: "auth profile name is not valid" });
+  }
+  try {
+    return await action(name.data, parameters.captureId);
+  } catch (error) {
+    return sendKnownError(reply, error);
+  }
 }
 
 export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfileRouteDeps): void {
+  const { storageStateDirectory } = deps;
+
   app.get("/auth-profiles", async (): Promise<AuthProfileList> => {
-    const { storageStateDirectory } = deps;
     return { names: storageStateDirectory ? await listAuthProfileNames(storageStateDirectory) : [] };
   });
+
+  if (!storageStateDirectory) {
+    return;
+  }
+
+  app.post("/auth-profiles/capture", async (request, reply) => {
+    const parsed = AuthProfileCaptureRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid capture request." });
+    }
+    const { name, targetUrl } = parsed.data;
+    try {
+      assertAllowedUrl(targetUrl, deps.allowedDomains);
+      assertNotProductionUrl(targetUrl, deps.productionUrlPatterns);
+      const capture = await startProfileLoginCapture({
+        authProfileName: name,
+        loginUrl: targetUrl,
+        allowedDomains: deps.allowedDomains,
+        targetOrigin: new URL(targetUrl).origin,
+        storageStateDirectory,
+        headless: deps.loginCaptureHeadless,
+      });
+      return reply.status(202).send(toCaptureView(capture, name));
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.get<{ Params: CaptureParameters }>("/auth-profiles/:name/capture/:captureId", (request, reply) =>
+    runCaptureAction(reply, request.params, (name, captureId) =>
+      Promise.resolve(toCaptureView(getProfileLoginCapture(authProfileCaptureKey(name), captureId), name)),
+    ),
+  );
+
+  app.post<{ Params: CaptureParameters }>("/auth-profiles/:name/capture/:captureId/confirm", (request, reply) =>
+    runCaptureAction(reply, request.params, async (name, captureId) =>
+      toCaptureView(await confirmProfileLoginCapture(authProfileCaptureKey(name), captureId), name),
+    ),
+  );
+
+  app.delete<{ Params: CaptureParameters }>("/auth-profiles/:name/capture/:captureId", (request, reply) =>
+    runCaptureAction(reply, request.params, async (name, captureId) => {
+      await cancelProfileLoginCapture(authProfileCaptureKey(name), captureId);
+      return reply.status(204).send();
+    }),
+  );
 }

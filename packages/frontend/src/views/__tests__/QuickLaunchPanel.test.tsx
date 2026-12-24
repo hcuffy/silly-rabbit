@@ -258,7 +258,7 @@ describe("QuickLaunchPanel", () => {
     await waitFor(() => expect(select).toBeDisabled());
     expect(within(select).getByRole("option", { name: "— no saved logins yet —" })).toBeInTheDocument();
     expect(screen.getByText(/STORAGE_STATE_DIR/)).toBeInTheDocument();
-    expect(screen.getByText(/Capture Login on a target profile stays tied to that profile/)).toBeInTheDocument();
+    expect(screen.getByText(/Use Capture new login to sign in once and save it here/)).toBeInTheDocument();
   });
 
   it("does not repeat the provider readiness notes inside the routing selector", async () => {
