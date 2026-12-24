@@ -58,6 +58,38 @@ describe("explore — Playwright video recording", () => {
     expect(await readdir(join(directory, "nested"))).toEqual(["run.webm"]);
   });
 
+  it("reports a nondecreasing videoOffsetMs per observation when recording, and none when not", async () => {
+    const recordedOffsets: (number | undefined)[] = [];
+    await explore({
+      charter: "smoke check",
+      mode: "smoke",
+      routes: { include: ["/a", "/b"], exclude: [] },
+      baseUrl,
+      browser,
+      recordVideo: { destinationPath: join(await mkdtemp(join(tmpdir(), "silly-rabbit-video-test-")), "offsets.webm") },
+      onObservation: (_observation, _index, context) => {
+        recordedOffsets.push(context.videoOffsetMs);
+      },
+    });
+    const unrecordedOffsets: (number | undefined)[] = [];
+    await explore({
+      charter: "smoke check",
+      mode: "smoke",
+      routes: { include: ["/a"], exclude: [] },
+      baseUrl,
+      browser,
+      onObservation: (_observation, _index, context) => {
+        unrecordedOffsets.push(context.videoOffsetMs);
+      },
+    });
+
+    expect(recordedOffsets.length).toBeGreaterThanOrEqual(2);
+    expect(recordedOffsets.every((offset) => Number.isInteger(offset) && (offset ?? -1) >= 0)).toBe(true);
+    expect(recordedOffsets).toEqual([...recordedOffsets].sort((first, second) => (first ?? 0) - (second ?? 0)));
+    expect(unrecordedOffsets.length).toBeGreaterThan(0);
+    expect(unrecordedOffsets.every((offset) => offset === undefined)).toBe(true);
+  });
+
   it("still saves the video when exploration throws", async () => {
     const directory = await mkdtemp(join(tmpdir(), "silly-rabbit-video-test-"));
     const destinationPath = join(directory, "failed.webm");

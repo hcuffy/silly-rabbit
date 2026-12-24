@@ -53,7 +53,7 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
     agent,
     audit: resolveRunAudit(deps),
-    onObservation: (observation, index, context) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index, context.blockedActions)),
+    onObservation: (observation, index, context) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index, context)),
     onBeforeNavigate: (url) => {
       assertAllowedUrl(url, deps.allowedDomains);
       assertNotProductionUrl(url, deps.productionUrlPatterns);

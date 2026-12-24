@@ -51,6 +51,18 @@ describe("RunRepo.appendStep", () => {
     expect(stored?.stepsUsed).toBe(2);
   });
 
+  it("persists videoOffsetMs on a step and reads it back, leaving legacy steps without it untouched", async () => {
+    const run = makeRun("RUNNING");
+    await runRepo.create(run);
+    await runRepo.appendStep(run.id, { ...makeStep(0), videoOffsetMs: 14_250 });
+    await runRepo.appendStep(run.id, makeStep(1));
+
+    const stored = await runRepo.get(run.id);
+
+    expect(stored?.steps?.[0]?.videoOffsetMs).toBe(14_250);
+    expect(stored?.steps?.[1]).not.toHaveProperty("videoOffsetMs");
+  });
+
   it("ignores steps for a run that was cancelled or already finished", async () => {
     const cancelled = makeRun("RUNNING");
     await runRepo.create(cancelled);

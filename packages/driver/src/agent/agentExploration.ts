@@ -25,6 +25,7 @@ export interface AgentExplorationInput {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
+  readVideoOffsetMs?: () => number | undefined;
 }
 
 export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
@@ -54,6 +55,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
     onBeforeNavigate: input.onBeforeNavigate,
     onBeforeAction: input.onBeforeAction,
     onObservation: input.onObservation,
+    readVideoOffsetMs: input.readVideoOffsetMs,
   });
   await input.agent.drive(session);
   return session.observations();

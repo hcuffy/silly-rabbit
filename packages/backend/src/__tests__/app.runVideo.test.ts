@@ -126,6 +126,19 @@ describe("run video recording — real chromium, real Mongo, real files", () => 
     expect([...response.rawPayload.subarray(0, 4)]).toEqual(EBML_MAGIC);
   });
 
+  it("stamps each recorded step with a video offset measured from when recording started, and serves it through GET /runs/:id", async () => {
+    const run = await startSmokeRun();
+    const stepOffset = run.steps?.[0]?.videoOffsetMs;
+    const wallClockMs = (run.finishedAt?.getTime() ?? 0) - run.startedAt.getTime();
+
+    expect(Number.isInteger(stepOffset)).toBe(true);
+    expect(stepOffset).toBeGreaterThanOrEqual(0);
+    expect(stepOffset).toBeLessThanOrEqual(wallClockMs);
+
+    const detail = await injectAuthed({ method: "GET", url: `/runs/${run.id}` });
+    expect(detail.json<{ steps: { videoOffsetMs?: number }[] }>().steps[0]?.videoOffsetMs).toBe(stepOffset);
+  });
+
   it("serves 206 partial content for byte ranges, and 416 for unsatisfiable ones", async () => {
     const run = await startSmokeRun();
     const full = (await injectAuthed({ method: "GET", url: `/runs/${run.id}/video` })).rawPayload;
@@ -154,6 +167,8 @@ describe("run video recording — real chromium, real Mongo, real files", () => 
     const run = await startSmokeRun({ recordVideo: false });
 
     expect(run.hasVideo).toBeUndefined();
+    expect(run.steps?.[0]).toBeDefined();
+    expect(run.steps?.[0]).not.toHaveProperty("videoOffsetMs");
     expect(await readdir(videoDirectory)).toEqual(before);
     expect((await injectAuthed({ method: "GET", url: `/runs/${run.id}/video` })).statusCode).toBe(404);
   });

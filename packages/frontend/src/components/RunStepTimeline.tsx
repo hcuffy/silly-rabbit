@@ -1,5 +1,6 @@
 import type { Run, RunStep } from "@silly-rabbit/shared";
 import { formatDateTime } from "../lib/formatDateTime.js";
+import { formatVideoOffset } from "../lib/formatVideoOffset.js";
 import { isTerminalStatus } from "../lib/queries.js";
 
 function describeErrors(step: RunStep): string | undefined {
@@ -13,7 +14,30 @@ function describeErrors(step: RunStep): string | undefined {
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-export function RunStepTimeline({ steps, status }: { steps: RunStep[]; status: Run["status"] }) {
+interface RunStepTimelineProps {
+  steps: RunStep[];
+  status: Run["status"];
+  onSeek?: (step: RunStep) => void;
+  activeStepIndex?: number;
+}
+
+function StepSummary({ step, errors, seekOffsetMs }: { step: RunStep; errors: string | undefined; seekOffsetMs: number | undefined }) {
+  return (
+    <>
+      <span className="run-timeline__index">{step.index + 1}</span>
+      <span className="run-timeline__body">
+        <span className="run-timeline__title">{step.title || step.url}</span>
+        <span className="run-timeline__meta">
+          {step.url} · {formatDateTime(step.observedAt)}
+          {errors && <strong className="run-timeline__errors"> · {errors}</strong>}
+        </span>
+      </span>
+      {seekOffsetMs !== undefined && <span className="run-timeline__offset">{formatVideoOffset(seekOffsetMs)}</span>}
+    </>
+  );
+}
+
+export function RunStepTimeline({ steps, status, onSeek, activeStepIndex }: RunStepTimelineProps) {
   const isLive = !isTerminalStatus(status);
 
   return (
@@ -23,25 +47,33 @@ export function RunStepTimeline({ steps, status }: { steps: RunStep[]; status: R
       <ol className="run-timeline__list" aria-live="polite">
         {steps.map((step) => {
           const errors = describeErrors(step);
+          const seekOffsetMs = onSeek ? step.videoOffsetMs : undefined;
+          const isActive = step.index === activeStepIndex;
           return (
-            <li key={step.index} className="run-timeline__step">
-              <span className="run-timeline__index">{step.index + 1}</span>
-              <span className="run-timeline__body">
-                <span className="run-timeline__title">{step.title || step.url}</span>
-                <span className="run-timeline__meta">
-                  {step.url} · {formatDateTime(step.observedAt)}
-                  {errors && <strong className="run-timeline__errors"> · {errors}</strong>}
-                </span>
-                {step.blockedActions && step.blockedActions.length > 0 && (
-                  <ul className="run-timeline__blocked" aria-label={`Blocked actions on step ${step.index + 1}`}>
-                    {step.blockedActions.map((blocked) => (
-                      <li key={`${blocked.description}-${blocked.reason}`}>
-                        Blocked {blocked.description}: {blocked.reason}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </span>
+            <li key={step.index} className={`run-timeline__step${isActive ? " run-timeline__step--active" : ""}`}>
+              {onSeek && seekOffsetMs !== undefined ? (
+                <button
+                  type="button"
+                  className="run-timeline__main run-timeline__seek"
+                  aria-current={isActive ? "step" : undefined}
+                  aria-label={`Step ${step.index + 1}, ${step.title || step.url}. Jump to ${formatVideoOffset(seekOffsetMs)} in the recording`}
+                  onClick={() => onSeek(step)}>
+                  <StepSummary step={step} errors={errors} seekOffsetMs={seekOffsetMs} />
+                </button>
+              ) : (
+                <div className="run-timeline__main">
+                  <StepSummary step={step} errors={errors} seekOffsetMs={undefined} />
+                </div>
+              )}
+              {step.blockedActions && step.blockedActions.length > 0 && (
+                <ul className="run-timeline__blocked" aria-label={`Blocked actions on step ${step.index + 1}`}>
+                  {step.blockedActions.map((blocked) => (
+                    <li key={`${blocked.description}-${blocked.reason}`}>
+                      Blocked {blocked.description}: {blocked.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           );
         })}

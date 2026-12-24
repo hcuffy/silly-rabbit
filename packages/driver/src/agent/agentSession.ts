@@ -27,6 +27,7 @@ const NETWORK_SETTLE_TIMEOUT_MS = 3000;
 
 export interface ObservationContext {
   blockedActions: BlockedActionRecord[];
+  videoOffsetMs?: number;
 }
 
 export interface AgentSessionOptions {
@@ -40,6 +41,7 @@ export interface AgentSessionOptions {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
+  readVideoOffsetMs?: () => number | undefined;
 }
 
 export interface DriverAgentSession extends AgentPageSession {
@@ -110,7 +112,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
       recorded.push(observation);
       const blockedActions = pendingBlockedActions;
       pendingBlockedActions = [];
-      await options.onObservation?.(observation, recorded.length - 1, { blockedActions });
+      await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs: options.readVideoOffsetMs?.() });
       return observation;
     },
 

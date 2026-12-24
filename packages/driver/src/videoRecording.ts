@@ -13,12 +13,14 @@ export interface VideoRecordingRequest {
 export interface VideoRecording {
   contextOptions: Pick<BrowserContextOptions, "recordVideo">;
   trackPage: (page: Page) => void;
+  elapsedMs: () => number | undefined;
   finalize: () => Promise<boolean>;
 }
 
 export async function startVideoRecording(request: VideoRecordingRequest): Promise<VideoRecording> {
   const stagingDirectory = await mkdtemp(join(tmpdir(), "silly-rabbit-video-"));
   let trackedPage: Page | undefined;
+  let recordingStartedAt: number | undefined;
 
   async function saveTrackedVideo(): Promise<boolean> {
     const video = trackedPage?.video();
@@ -46,7 +48,9 @@ export async function startVideoRecording(request: VideoRecordingRequest): Promi
     contextOptions: { recordVideo: { dir: stagingDirectory, size: VIDEO_SIZE } },
     trackPage: (page) => {
       trackedPage = page;
+      recordingStartedAt = Date.now();
     },
+    elapsedMs: () => (recordingStartedAt === undefined ? undefined : Math.max(0, Math.round(Date.now() - recordingStartedAt))),
     finalize: async () => {
       try {
         const saved = await saveTrackedVideo().catch(() => false);
