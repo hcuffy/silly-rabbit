@@ -13,9 +13,5 @@ export function isMainFrameNavigation(page: Page, request: Request): boolean {
 }
 
 export function pageUrlOf(page: Page, request: Request): string {
-  if (isMainFrameNavigation(page, request)) {
-    return request.url();
-  }
-  const frameUrl = frameOf(request)?.url() ?? "";
-  return frameUrl.startsWith("http") ? frameUrl : page.url();
+  return isMainFrameNavigation(page, request) ? request.url() : page.url();
 }

@@ -58,6 +58,12 @@ export async function startAuditTargetServer(): Promise<AuditTargetServer> {
         response.writeHead(200, { "content-type": "application/javascript" });
         response.end("/* slow */");
       });
+    } else if (pathname === "/embed") {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(`<!doctype html><h1>Embed</h1><iframe src="${new URL(request.url ?? "/", "http://localhost").searchParams.get("src")}"></iframe>`);
+    } else if (pathname === "/frame") {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end('<!doctype html><h1>Frame</h1><script src="/big.js"></script>');
     } else if (pathname === "/api/chunked-boom") {
       response.writeHead(500, { "content-type": "text/plain" });
       response.write(NODE_STACK_TRACE);

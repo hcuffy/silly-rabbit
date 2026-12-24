@@ -12,7 +12,7 @@ import {
   type CookieFlags,
 } from "@silly-rabbit/engine";
 import type { Page, Response } from "playwright";
-import { frameOf, isMainFrameNavigation, pageUrlOf } from "./requestContext.js";
+import { isMainFrameNavigation, pageUrlOf } from "./requestContext.js";
 import { createSignalCollector } from "./signalCollector.js";
 
 export interface SecurityObserver {
@@ -60,10 +60,7 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
       }
       return;
     }
-    const documentUrl = frameOf(request)?.url();
-    if (documentUrl) {
-      collector.record(evaluateMixedContent(documentUrl, request.url()));
-    }
+    collector.record(evaluateMixedContent(page.url(), request.url()));
   });
 
   const collectCookieSignals = async (): Promise<void> => {
