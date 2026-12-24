@@ -25,14 +25,12 @@ describe("resolveAuditConfig", () => {
     expect(config).toMatchObject({ slowRequestMs: 500, maxAssetBytes: 2048, slowTtfbMs: 300, poorLcpMs: 1800, poorCls: 0.05 });
   });
 
-  it("falls back to the default for blank, non-numeric or non-positive values", () => {
-    const config = resolveAuditConfig({ PERF_SLOW_REQUEST_MS: "", PERF_MAX_ASSET_BYTES: "abc", PERF_SLOW_TTFB_MS: "-5", PERF_POOR_CLS: "0" });
-    expect(config).toMatchObject({
-      slowRequestMs: DEFAULT_AUDIT_CONFIG.slowRequestMs,
-      maxAssetBytes: DEFAULT_AUDIT_CONFIG.maxAssetBytes,
-      slowTtfbMs: DEFAULT_AUDIT_CONFIG.slowTtfbMs,
-      poorCls: DEFAULT_AUDIT_CONFIG.poorCls,
-    });
+  it("falls back to the default for blank values", () => {
+    expect(resolveAuditConfig({ PERF_SLOW_REQUEST_MS: "" })).toMatchObject({ slowRequestMs: DEFAULT_AUDIT_CONFIG.slowRequestMs });
+  });
+
+  it.each(["abc", "-5", "0", "500MB", "Infinity"])("rejects the threshold %s naming the variable", (raw) => {
+    expect(() => resolveAuditConfig({ PERF_MAX_ASSET_BYTES: raw })).toThrow(/PERF_MAX_ASSET_BYTES/);
   });
 
   it("lets each auditor be switched off independently", () => {

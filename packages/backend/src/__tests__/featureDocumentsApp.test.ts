@@ -1,5 +1,4 @@
-import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
-import type { Learning, ResearchInventory, TestRun } from "@silly-rabbit/shared";
+import type { AnthropicLike, AnthropicMessageResponse, RoutedLlm } from "@silly-rabbit/engine";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,6 +17,7 @@ import { FindingRepo } from "../repos/findingRepo.js";
 import { LearningRepo } from "../repos/learningRepo.js";
 import { RunRepo } from "../repos/runRepo.js";
 import { TestRunRepo } from "../repos/testRunRepo.js";
+import { makeLearning, makeTestRun } from "./featureDocumentFixtures.js";
 
 function textJudgeClient(text = "# Locations\n\nGenerated doc content."): AnthropicLike {
   const response: AnthropicMessageResponse = {
@@ -25,54 +25,6 @@ function textJudgeClient(text = "# Locations\n\nGenerated doc content."): Anthro
     usage: { input_tokens: 100, output_tokens: 50 },
   };
   return { messages: { create: () => Promise.resolve(response) } };
-}
-
-function makeResearch(overrides: Partial<ResearchInventory> = {}): ResearchInventory {
-  return {
-    featureId: "locations",
-    sectionUrl: "https://dev.rabbit.example/fleet/locations",
-    sectionHeading: "Locations",
-    detectedLanguage: "en",
-    elements: [{ kind: "input", accessibleName: "Search", role: "textbox" }],
-    entityFields: ["Name"],
-    ariaSnapshotMasked: "- table",
-    capturedAt: new Date(),
-    ...overrides,
-  };
-}
-
-function makeTestRun(overrides: Partial<TestRun> = {}): TestRun {
-  return {
-    id: randomUUID(),
-    featureId: "locations",
-    runId: "run-1",
-    research: makeResearch(),
-    testPlan: [],
-    checkOutcomes: [],
-    findingIds: [],
-    startedAt: new Date(),
-    finishedAt: new Date(),
-    status: "COMPLETED",
-    ...overrides,
-  };
-}
-
-function makeLearning(overrides: Partial<Learning> = {}): Learning {
-  const now = new Date();
-  return {
-    id: randomUUID(),
-    featureId: "locations",
-    learningType: "confirmed_issue",
-    description: "the name field silently accepts an empty value",
-    source: "run_verdict",
-    firstSeenRunId: "run-1",
-    lastConfirmedRunId: "run-1",
-    status: "active",
-    dedupKey: "dedup-1",
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
 }
 
 async function withTestApp(
@@ -164,6 +116,29 @@ describe("Feature docs (feature-docs-spec) — self-writing per-feature docs", (
 
       const persisted = await deps.featureDocumentRepo.findLatestByFeatureId(testRun.featureId);
       expect(persisted?.id).toBe(body.id);
+    });
+  });
+
+  it("generates the doc through the configured LLM runtime, not the raw Anthropic client", async () => {
+    const rawClient = (): AnthropicLike => {
+      throw new Error("the raw client must not be used when an LLM runtime is configured");
+    };
+    await withTestApp(rawClient, async (app, deps, sessionCookie) => {
+      deps.llmRuntime = {
+        status: () => Promise.reject(new Error("unused")),
+        createRouted: () =>
+          Promise.resolve({
+            clientFactory: () => textJudgeClient("routed doc"),
+            pricing: {},
+            judgeModels: { standard: "claude-sonnet-4-6", escalation: "claude-opus-4-8" },
+          } as unknown as RoutedLlm),
+      };
+      const testRun = makeTestRun();
+      await deps.testRunRepo.create(testRun);
+
+      const response = await app.inject({ method: "POST", url: `/features/${testRun.featureId}/docs`, headers: { cookie: sessionCookie } });
+
+      expect(response.json<{ content: string }>().content).toBe("routed doc");
     });
   });
 

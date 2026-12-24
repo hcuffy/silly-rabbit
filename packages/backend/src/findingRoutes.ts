@@ -1,6 +1,6 @@
 import { computePixelDiffScore } from "@silly-rabbit/driver";
-import { recordFeedback } from "@silly-rabbit/explorer";
-import { computeFindingStats, computeJudgeAccuracy } from "@silly-rabbit/shared";
+import { recordFeedback, undoFeedback } from "@silly-rabbit/explorer";
+import { computeFindingStats, computeJudgeAccuracy, FindingSchema } from "@silly-rabbit/shared";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -8,6 +8,12 @@ import type { AppDeps } from "./app.js";
 
 const FeedbackBodySchema = z.object({
   verdict: z.enum(["confirmed_issue", "intended_behavior", "dismiss"]),
+});
+
+const UndoFeedbackBodySchema = z.object({
+  verdict: z.enum(["confirmed_issue", "intended_behavior", "dismiss"]),
+  previousStatus: FindingSchema.shape.status,
+  previousHumanVerdict: FindingSchema.shape.humanVerdict,
 });
 
 const TargetStatsQuerySchema = z.object({
@@ -89,6 +95,21 @@ export function registerFindingRoutes(app: FastifyInstance, deps: AppDeps): void
     }
 
     await recordFeedback({ finding, featureId: finding.featureId ?? "", verdict }, deps.learningRepo, deps.findingRepo);
+    return reply.status(204).send();
+  });
+
+  app.post<{ Params: { id: string } }>("/findings/:id/feedback/undo", async (request, reply) => {
+    const parsedBody = UndoFeedbackBodySchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      return reply.status(400).send({ error: "invalid request body", details: parsedBody.error.flatten() });
+    }
+
+    const finding = await deps.findingRepo.get(request.params.id);
+    if (!finding) {
+      return reply.status(404).send({ error: "finding not found" });
+    }
+
+    await undoFeedback({ finding, ...parsedBody.data }, deps.learningRepo, deps.findingRepo);
     return reply.status(204).send();
   });
 }

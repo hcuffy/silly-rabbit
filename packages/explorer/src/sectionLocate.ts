@@ -4,11 +4,13 @@ import type { NavMap, NavMapEntry } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { escapeRegExp, matchSectionWithLlm, normalizeLabelForLlmMatchComparison, type SectionCandidate } from "./sectionLocateLlmFallback.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export interface SectionLocateOptions {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   llmClientFactory?: () => AnthropicLike;
+  llmModel?: string;
   navMap?: NavMap;
   onNavMapEntryVerified?: (entry: NavMapEntry) => Promise<void> | void;
   onNavMapEntryStale?: (entry: NavMapEntry) => Promise<void> | void;
@@ -142,14 +144,14 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
     const sectionUrl = new URL(href, page.url()).toString();
     await options.onBeforeNavigate?.(sectionUrl);
     await locator.click();
-    await page.waitForLoadState("networkidle");
+    await settlePage(page);
     return { sectionUrl, matchedLabel, matchSource, llmConfidence };
   }
 
   const action: ActionDescriptor = { role, accessibleName: matchedLabel };
   await options.onBeforeAction?.(action);
   await locator.click();
-  await page.waitForLoadState("networkidle");
+  await settlePage(page);
 
   return { sectionUrl: page.url(), matchedLabel, matchSource, llmConfidence };
 }
@@ -182,6 +184,7 @@ async function resolveViaLiveTiers(page: Page, sectionDescription: string, optio
 
   const llmResult = await matchSectionWithLlm(sectionDescription, candidates, {
     clientFactory: options.llmClientFactory,
+    model: options.llmModel,
   });
   console.log(
     `sectionLocate LLM fallback: description="${sectionDescription}" ` +

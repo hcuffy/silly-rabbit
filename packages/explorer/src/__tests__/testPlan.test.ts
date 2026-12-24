@@ -70,19 +70,17 @@ describe("buildTestPlan (explorer-spec §7)", () => {
     expect(plan[1]?.assumption).toBe("second");
   });
 
-  it("a malformed tool response (missing required field) degrades to an empty plan, never throws (§7 step 3/§11.4)", async () => {
+  it("a malformed tool response (missing required field) fails planning with a clear error", async () => {
     const client = fakeClient(toolUseResponse({ hypotheses: [hypothesisCard({ happyPathCheck: { action: "submit" } })] }));
-    const plan = await buildTestPlan(research(), [], { clientFactory: () => client });
-    expect(plan).toEqual([]);
+    await expect(buildTestPlan(research(), [], { clientFactory: () => client })).rejects.toThrow(/test planning failed/);
   });
 
-  it("a refused/empty response degrades to an empty plan, never throws", async () => {
+  it("a refused/empty response fails planning with a clear error", async () => {
     const client = fakeClient({ content: [], usage: { input_tokens: 50, output_tokens: 0 } });
-    const plan = await buildTestPlan(research(), [], { clientFactory: () => client });
-    expect(plan).toEqual([]);
+    await expect(buildTestPlan(research(), [], { clientFactory: () => client })).rejects.toThrow(/test planning failed/);
   });
 
-  it("an infra/network failure degrades to an empty plan, never throws", async () => {
+  it("an infra/network failure fails planning with its cause", async () => {
     const client: AnthropicLike = {
       messages: {
         create: () => {
@@ -90,8 +88,7 @@ describe("buildTestPlan (explorer-spec §7)", () => {
         },
       },
     };
-    const plan = await buildTestPlan(research(), [], { clientFactory: () => client });
-    expect(plan).toEqual([]);
+    await expect(buildTestPlan(research(), [], { clientFactory: () => client })).rejects.toThrow(/test planning failed/);
   });
 
   it("truncates to the default cap of 8 rather than re-prompting (§13.4)", async () => {

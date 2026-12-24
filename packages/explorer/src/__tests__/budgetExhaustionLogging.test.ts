@@ -28,15 +28,11 @@ describe("BudgetExhaustedError is reported as a budget skip, never as a missing 
     vi.restoreAllMocks();
   });
 
-  it("buildTestPlan returns no hypotheses and logs the budget cap", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("buildTestPlan fails with the budget cap as its reason", async () => {
+    const planning = buildTestPlan(research, [], { clientFactory: () => budgetExhaustedClient });
 
-    const plan = await buildTestPlan(research, [], { clientFactory: () => budgetExhaustedClient });
-
-    expect(plan).toEqual([]);
-    const message = String(logged.mock.calls[0]?.[0]);
-    expect(message).toContain("LLM call cap reached");
-    expect(message).not.toContain("ANTHROPIC_API_KEY");
+    await expect(planning).rejects.toThrow("LLM call cap reached");
+    await expect(planning).rejects.not.toThrow("provider");
   });
 
   it("matchSectionWithLlm returns a zero-confidence no-match and logs the budget cap", async () => {

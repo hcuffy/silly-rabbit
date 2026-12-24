@@ -1,7 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createDefaultLlmRuntime, DEFAULT_LOCAL_STORE_PATH, runCharterAgainstLocalStore } from "@silly-rabbit/driver";
 import type { AnthropicLike, LlmRuntime } from "@silly-rabbit/engine";
-import { parseAllowedDomains, parseProductionUrlPatterns } from "@silly-rabbit/shared";
+import {
+  parseAllowedDomains,
+  parseProductionUrlPatterns,
+  resolveAuditConfig,
+  readNonNegativeInteger,
+  readNonNegativeNumber,
+} from "@silly-rabbit/shared";
 import { registerCharterTools, type CharterToolDeps } from "./charterTools.js";
 import { registerExcludedTools } from "./excludedTools.js";
 import { type CharterJobInput, type CharterJobResult, RunJobRegistry } from "./runJobs.js";
@@ -50,10 +56,11 @@ export function createEphemeralServer(options: EphemeralServerOptions = {}): Mcp
 }
 
 export function createEphemeralServerFromEnvironment(): McpServer {
+  resolveAuditConfig(process.env);
   return createEphemeralServer({
     allowedDomains: parseAllowedDomains(process.env.ALLOWED_DOMAINS),
     productionUrlPatterns: parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS),
-    maxLlmCalls: Number(process.env.MAX_LLM_CALLS ?? 25),
-    maxUsdPerRun: Number(process.env.MAX_USD_PER_RUN ?? 1.0),
+    maxLlmCalls: readNonNegativeInteger(process.env, "MAX_LLM_CALLS", 25),
+    maxUsdPerRun: readNonNegativeNumber(process.env, "MAX_USD_PER_RUN", 1.0),
   });
 }

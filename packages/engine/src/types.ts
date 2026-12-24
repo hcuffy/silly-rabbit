@@ -16,6 +16,7 @@ export interface CapturedObservation {
   consoleErrors?: string[];
   httpErrors?: HttpErrorSignal[];
   isBlank?: boolean;
+  loadFailed?: boolean;
   screenshotBuffer?: Buffer;
   auditSignals?: AuditSignal[];
   performanceSample?: PagePerformanceSample;

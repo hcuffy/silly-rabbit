@@ -20,7 +20,7 @@ export { rollback } from "./rollback.js";
 export type { RollbackLocator, RollbackOptions, RollbackResult } from "./rollback.js";
 export { buildRunContext, refreshLearningConfirmations } from "./learningContext.js";
 export type { LearningRepoLike } from "./learningContext.js";
-export { injectLearning, recordFeedback } from "./feedback.js";
+export { injectLearning, recordFeedback, undoFeedback } from "./feedback.js";
 export type { FeedbackVerdict, FindingRepoLike, InjectLearningInput, RecordFeedbackInput } from "./feedback.js";
 export { detectDrift } from "./drift.js";
 export type { DriftFlag } from "./drift.js";

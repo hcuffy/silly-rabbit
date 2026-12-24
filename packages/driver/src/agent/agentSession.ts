@@ -21,9 +21,9 @@ import { captureObservation, type CaptureHandle } from "../capture.js";
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
+import { settlePage } from "../settlePage.js";
 
 export const DEFAULT_ACTION_TIMEOUT_MS = 5000;
-const NETWORK_SETTLE_TIMEOUT_MS = 3000;
 
 export interface ObservationContext {
   blockedActions: BlockedActionRecord[];
@@ -92,7 +92,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           .filter((outcome) => outcome.status === "blocked")
           .map((outcome) => ({ kind: outcome.kind, description: outcome.description, reason: outcome.detail ?? "blocked" })),
       );
-      await page.waitForLoadState("networkidle", { timeout: NETWORK_SETTLE_TIMEOUT_MS }).catch(() => undefined);
+      await settlePage(page);
       const afterAria = await readAria(page);
       const transition = compareStates(
         before,
@@ -107,7 +107,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     },
 
     async recordObservation(): Promise<CapturedObservation> {
-      await page.waitForLoadState("networkidle", { timeout: NETWORK_SETTLE_TIMEOUT_MS }).catch(() => undefined);
+      await settlePage(page);
       const observation = await captureObservation(page, capture);
       recorded.push(observation);
       const blockedActions = pendingBlockedActions;

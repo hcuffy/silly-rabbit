@@ -177,6 +177,7 @@ describe("cascadeDelete — mid-crash safety (delete-cancel-spec.md §8, non-ato
         delete: () => {
           throw new Error("simulated crash right before the final parent delete");
         },
+        get: (id: string) => sessionRecordingRepo.get(id),
       } as unknown as SessionRecordingRepo;
 
       await expect(

@@ -18,12 +18,19 @@ import { RunRepo } from "../repos/runRepo.js";
 import { SessionRecordingRepo } from "../repos/sessionRecordingRepo.js";
 import { SessionReplayRunRepo } from "../repos/sessionReplayRunRepo.js";
 import { TestRunRepo } from "../repos/testRunRepo.js";
+import { SKIPPED_TEST_PLAN } from "./skippedTestPlan.js";
 
 const BASE_URL = "https://nav-map-tier-zero.test";
 
 function testPlanResponse(): AnthropicMessageResponse {
   return {
-    content: [{ type: "tool_use", name: "submit_test_plan", input: { hypotheses: [] } }],
+    content: [
+      {
+        type: "tool_use",
+        name: "submit_test_plan",
+        input: SKIPPED_TEST_PLAN,
+      },
+    ],
     usage: { input_tokens: 40, output_tokens: 5 },
   };
 }

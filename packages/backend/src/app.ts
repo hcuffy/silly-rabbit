@@ -36,6 +36,7 @@ export type AppDeps = OrchestratorDeps &
     activeTargetProfileRepo?: ActiveTargetProfileRepo;
     navMapRepo?: NavMapRepo;
     runConfigDirectory?: string;
+    sessionCaptureDirectory?: string;
     activeCycleRepo?: ActiveCycleRepo;
     loginCaptureHeadless?: boolean;
     corsOrigins: string[];

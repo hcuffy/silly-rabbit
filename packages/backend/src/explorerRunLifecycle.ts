@@ -4,17 +4,19 @@ import {
   getTriggeredBy,
   installNavigationGuard,
   launchChromium,
-  type ActionDescriptor,
   type LoginCreds,
 } from "@silly-rabbit/driver";
-import { locateSection, sweepNavMapEntries, trackClientUsage } from "@silly-rabbit/explorer";
-import { EXPLORER_CHARTER_PREFIX, type NavMap, type NavMapEntry, type Run } from "@silly-rabbit/shared";
+import { locateSection, trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
+import { EXPLORER_CHARTER_PREFIX, type Run } from "@silly-rabbit/shared";
+import type { LlmRuntime } from "@silly-rabbit/engine";
 import { randomUUID } from "node:crypto";
-import type { Browser, BrowserContext, Page } from "playwright";
+import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { runExplorerTestRun, type ExplorerOrchestratorDeps } from "./explorerOrchestrator.js";
+import { sweepAndPersistNavMap } from "./navMapSweep.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
+import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
@@ -29,6 +31,7 @@ export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps, Prof
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
   navMapRepo?: NavMapRepo;
+  llmRuntime?: LlmRuntime;
   cycleRepo?: CycleRepo;
 }
 
@@ -105,38 +108,20 @@ export async function startExplorerRun(input: StartExplorerRunInput, deps: Explo
   }
 }
 
-interface NavMapSweepAfterRunInput {
-  page: Page;
-  navMap: NavMap;
-  navMapRepo: NavMapRepo;
-  usedEntry: NavMapEntry | undefined;
-  onBeforeNavigate: (url: string) => Promise<void> | void;
-  onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+interface RunFailure {
+  error: unknown;
+  usage: UsageTotals | undefined;
 }
 
-async function sweepAndPersistNavMap(input: NavMapSweepAfterRunInput): Promise<void> {
-  const updated = await sweepNavMapEntries(input.page, input.navMap, {
-    excludeEntry: input.usedEntry,
-    onBeforeNavigate: input.onBeforeNavigate,
-    onBeforeAction: input.onBeforeAction,
-  });
-  for (const entry of updated) {
-    await input.navMapRepo.updateEntryVerification(input.navMap.baseUrl, entry.role, entry.label, {
-      isStale: entry.isStale,
-      lastVerifiedAt: entry.lastVerifiedAt,
-      lastRelabeledAt: entry.lastRelabeledAt,
-      pageStructure: entry.pageStructure,
-    });
-  }
-}
-
-async function runFailed(run: Run, deps: ExplorerRunLifecycleDeps, error: unknown): Promise<void> {
+async function runFailed(run: Run, deps: ExplorerRunLifecycleDeps, failure: RunFailure): Promise<void> {
+  const { error, usage } = failure;
   try {
     await deps.runRepo.updateStatus(run.id, {
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),
       authOutcome: extractAuthOutcome(error),
+      ...(usage ? { llmCallsUsed: usage.llmCallsUsed, costUsd: usage.costUsd } : {}),
     });
   } catch (updateError) {
     console.error("explorerRunLifecycle: failed to persist FAILED status for run", run.id, updateError);
@@ -146,6 +131,7 @@ async function runFailed(run: Run, deps: ExplorerRunLifecycleDeps, error: unknow
 async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: ExplorerRunLifecycleDeps): Promise<void> {
   const registryEntry: CancellationEntry = { cancelRequested: false };
   explorerCancellationRegistry.set(run.id, registryEntry);
+  let usage: UsageTotals | undefined;
   try {
     await deps.runRepo.markRunning(run.id);
 
@@ -193,10 +179,13 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       });
       await deps.runRepo.updateStatus(run.id, { authOutcome });
 
-      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
+      const routed = await resolveRoutedLlm(deps, undefined);
+      const judge = buildJudgeOptions(deps, routed);
+      const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(judge.clientFactory, judge.modelPricing, {
         maxLlmCalls: deps.maxLlmCalls,
         maxUsdPerRun: deps.maxUsdPerRun,
       });
+      usage = totals;
       const navMap = (await deps.navMapRepo?.getByBaseUrl(run.targetBaseUrl)) ?? undefined;
       const navMapRepo = deps.navMapRepo;
 
@@ -204,6 +193,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         onBeforeNavigate,
         onBeforeAction: deps.onBeforeAction,
         llmClientFactory: trackedJudgeClientFactory,
+        llmModel: judge.sonnetModel,
         navMap,
         onNavMapEntryVerified: navMapRepo
           ? (entry) =>
@@ -231,7 +221,13 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
 
       const testRun = await runExplorerTestRun(
         { page, featureId: input.featureId, runId: run.id, runStartedAt: run.startedAt },
-        { ...deps, judgeClientFactory: trackedJudgeClientFactory, isCancelled: () => registryEntry.cancelRequested },
+        {
+          ...deps,
+          judgeClientFactory: trackedJudgeClientFactory,
+          testPlanModel: judge.sonnetModel ?? deps.testPlanModel,
+          outcomeJudgeModel: judge.sonnetModel ?? deps.outcomeJudgeModel,
+          isCancelled: () => registryEntry.cancelRequested,
+        },
       );
 
       await deps.runRepo.updateStatus(run.id, {
@@ -257,7 +253,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
     if (registryEntry.cancelRequested) {
       return;
     } // CANCELLED already written by cancelExplorerRun(), not a real failure
-    await runFailed(run, deps, error);
+    await runFailed(run, deps, { error, usage });
   } finally {
     explorerCancellationRegistry.delete(run.id);
   }

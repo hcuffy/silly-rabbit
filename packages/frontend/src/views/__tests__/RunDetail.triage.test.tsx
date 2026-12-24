@@ -107,6 +107,30 @@ describe("RunDetail — click and keyboard triage", () => {
 
     expect(feedbackCalls(fetchMock)).toEqual([]);
   });
+
+  it("offers to undo a dismissal and sends the previous state back", async () => {
+    const user = userEvent.setup();
+    const fetchMock = renderRunDetail(makeRunDetail({ findings: [makeFinding(FINDING_A)] }));
+
+    await user.click(await screen.findByRole("button", { name: "Dismiss" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+    await waitFor(() => {
+      const undoCall = (fetchMock.mock.calls as [string, RequestInit | undefined][]).find(([url]) => url.endsWith("/feedback/undo"));
+      expect(JSON.parse(undoCall?.[1]?.body as string)).toEqual({ verdict: "dismiss", previousStatus: "NEW" });
+    });
+  });
+
+  it("surfaces a failed triage instead of swallowing it", async () => {
+    const user = userEvent.setup();
+    const fetchMock = renderRunDetail(makeRunDetail({ findings: [makeFinding(FINDING_A)] }));
+    const dismiss = await screen.findByRole("button", { name: "Dismiss" });
+    fetchMock.mockReturnValueOnce(Promise.resolve(new Response(JSON.stringify({ error: "database is down" }), { status: 500 })));
+
+    await user.click(dismiss);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Failed to save triage/);
+  });
 });
 
 describe("RunDetail — severity and status filters", () => {

@@ -13,7 +13,7 @@ function fakeClient(response: AnthropicMessageResponse): AnthropicLike {
 const BASE_INPUT = {
   description: "Submit a valid location",
   expectedOutcome: "the location appears in the table",
-  ariaSnapshotMasked: '- heading "<TEXT>" [level=1]\n- table',
+  ariaSnapshot: '- heading "<TEXT>" [level=1]\n- table',
 };
 
 describe("judgeOutcome (explorer-spec §8.2) — distinct from runJudge, own tool/prompt", () => {
@@ -88,7 +88,7 @@ describe("judgeOutcome — payload bounding and budget exhaustion", () => {
 
   it("collapses long runs of identical rows before sending, and says so in the prompt", async () => {
     const { client, prompts } = promptCapturingClient();
-    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: largeTable(2_000) }, { clientFactory: () => client });
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshot: largeTable(2_000) }, { clientFactory: () => client });
 
     const prompt = prompts[0] ?? "";
     expect(prompt).toContain("...1997 more rows");
@@ -101,7 +101,7 @@ describe("judgeOutcome — payload bounding and budget exhaustion", () => {
     const { client, prompts } = promptCapturingClient();
     const smallList = ["- list:", ...Array.from({ length: 10 }, (_, index) => `  - listitem "Customer ${index}"`)].join("\n");
 
-    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: smallList }, { clientFactory: () => client });
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshot: smallList }, { clientFactory: () => client });
 
     const prompt = prompts[0] ?? "";
     expect(prompt).toContain(smallList);
@@ -116,7 +116,7 @@ describe("judgeOutcome — payload bounding and budget exhaustion", () => {
       "\n",
     );
 
-    await judgeOutcome({ ...BASE_INPUT, ariaSnapshotMasked: distinctLines }, { clientFactory: () => client, maxPayloadCharacters: 3_000 });
+    await judgeOutcome({ ...BASE_INPUT, ariaSnapshot: distinctLines }, { clientFactory: () => client, maxPayloadCharacters: 3_000 });
 
     const prompt = prompts[0] ?? "";
     expect(prompt).toContain("[TRUNCATED: kept the first");

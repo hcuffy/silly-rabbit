@@ -9,7 +9,7 @@ export async function persistAppMap(screens: ScreenInfo[], baseUrl: string, appM
   const now = new Date();
 
   const discovered: AppMapScreen[] = [];
-  for (const screen of screens) {
+  for (const screen of screens.filter((candidate) => !candidate.observation.loadFailed)) {
     if (knownScreenIds.has(screen.screenId)) {
       continue;
     }

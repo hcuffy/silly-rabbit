@@ -5,6 +5,7 @@ import {
   DEFAULT_DESTRUCTIVE_PATTERNS,
   parseAllowedDomains,
   parseProductionUrlPatterns,
+  readPositiveNumber,
   SafetyViolation,
   type ActionDescriptor,
   type NetworkCapture,
@@ -12,7 +13,7 @@ import {
 } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { launchChromium } from "./launchChromium.js";
 import { closeMongo, connectMongo } from "./runStore.js";
@@ -81,6 +82,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   assertAllowedUrl(target, allowedDomains);
   assertNotProductionUrl(target, productionUrlPatterns);
 
+  const captureStorage: SessionCaptureStorageOptions = {
+    captureDirectory: resolve(process.env.SESSION_CAPTURE_DIR || DEFAULT_SESSION_CAPTURE_DIR),
+    captureStorageCapBytes: readPositiveNumber(process.env, "SESSION_CAPTURE_STORAGE_CAP_MB", DEFAULT_SESSION_CAPTURE_STORAGE_CAP_MB) * BYTES_PER_MB,
+  };
+
   const sessionId = randomUUID();
   const recordedAt = new Date();
 
@@ -98,10 +104,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     const rawNetworkCaptures = capture.getNetworkCaptures();
     console.log(`[record-session] recording ended — ${steps.length} step(s), ${rawNetworkCaptures.length} network response(s) captured.`);
 
-    const captureStorage: SessionCaptureStorageOptions = {
-      captureDirectory: process.env.SESSION_CAPTURE_DIR ?? DEFAULT_SESSION_CAPTURE_DIR,
-      captureStorageCapBytes: Number(process.env.SESSION_CAPTURE_STORAGE_CAP_MB ?? DEFAULT_SESSION_CAPTURE_STORAGE_CAP_MB) * BYTES_PER_MB,
-    };
     const networkCaptures = await persistNetworkCaptures(sessionId, rawNetworkCaptures, captureStorage);
 
     const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);

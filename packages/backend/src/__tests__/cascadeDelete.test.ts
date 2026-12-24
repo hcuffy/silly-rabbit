@@ -1,6 +1,6 @@
 import type { Finding, Run, SessionRecording, SessionReplayRun, TestRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import { access, mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -204,4 +204,42 @@ describe("cascadeDelete (delete-cancel-spec.md §5, phase 1) — real Mongo + re
       expect(await fileExists(unrelatedFinding.screenshotPath as string)).toBe(true);
     },
   );
+
+  it("removes the recording's session-captures directory from disk", async () => {
+    const sessionId = randomUUID();
+    const sessionDirectory = join(screenshotDirectory, "captures", sessionId);
+    await mkdir(sessionDirectory, { recursive: true });
+    const bodyPath = join(sessionDirectory, "0.json");
+    await writeFile(bodyPath, "{}");
+    await sessionRecordingRepo.create({
+      sessionId,
+      targetBaseUrl: "http://mock.local",
+      recordedAt: new Date(),
+      steps: [],
+      networkCaptures: [{ url: "http://mock.local/api", method: "GET", status: 200, bodyPath, timestampOffsetMs: 0 }],
+    });
+
+    await deleteSessionRecordingCascade(sessionId, { sessionRecordingRepo, sessionReplayRunRepo, findingRepo });
+
+    expect(await fileExists(sessionDirectory)).toBe(false);
+  });
+
+  it.each(["..", "../escape"])("never removes outside the capture directory for a recording id of %s", async (sessionId) => {
+    const root = await mkdtemp(join(tmpdir(), "silly-rabbit-traversal-"));
+    const sessionCaptureDirectory = join(root, "captures");
+    const sentinels = [join(root, "keep.txt"), join(root, "escape", "keep.txt")];
+    await mkdir(sessionCaptureDirectory);
+    await mkdir(join(root, "escape"));
+    await Promise.all(sentinels.map((sentinel) => writeFile(sentinel, "keep")));
+    const unsafeRecordingRepo = { get: () => Promise.resolve(null), delete: () => Promise.resolve(true) } as unknown as SessionRecordingRepo;
+
+    await deleteSessionRecordingCascade(sessionId, {
+      sessionRecordingRepo: unsafeRecordingRepo,
+      sessionReplayRunRepo,
+      findingRepo,
+      sessionCaptureDirectory,
+    });
+
+    expect(await Promise.all(sentinels.map(fileExists))).toEqual([true, true]);
+  });
 });

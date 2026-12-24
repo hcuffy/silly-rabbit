@@ -1,3 +1,4 @@
+import { isUnsupportedScriptedCharter, UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE } from "@silly-rabbit/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -61,6 +62,9 @@ export function registerMcpTools(server: McpServer, deps: McpToolDeps): void {
       const mode = arguments_.mode ?? "charter";
       if (mode !== "smoke" && arguments_.charter === undefined) {
         return errorResult(`charter is required when mode is ${mode}`);
+      }
+      if (isUnsupportedScriptedCharter(mode, arguments_.charter)) {
+        return errorResult(UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE);
       }
       const routingProblem = await describeRoutingProblem(deps, { mode, routing: arguments_.routing });
       if (routingProblem) {

@@ -2,7 +2,8 @@ import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import { createDefaultLlmRuntime, resolveStorageStateDirectory, type ActionDescriptor, type LoginCreds } from "@silly-rabbit/driver";
-import { parseJudgeVideoMaxBytes } from "@silly-rabbit/shared";
+import { parseJudgeVideoMaxBytes, readNonNegativeInteger, readNonNegativeNumber } from "@silly-rabbit/shared";
+import { readOptionalPositiveInteger, readPositiveInteger, readPositiveNumber, resolveAuditConfig } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { buildApp } from "./app.js";
 import { closeAllLoginCaptures } from "./loginCaptureRegistry.js";
@@ -51,8 +52,6 @@ function parseLoginCreds(environment: NodeJS.ProcessEnv): LoginCreds | undefined
     TARGET_PASSWORD_SELECTOR,
     TARGET_SUBMIT_SELECTOR,
     TARGET_NEXT_SELECTOR,
-    TIMEOUT_MS,
-    LOGIN_READY_TIMEOUT_MS,
   } = environment;
   if (!TARGET_LOGIN_URL || !TARGET_EMAIL || !TARGET_PASSWORD || !TARGET_EMAIL_SELECTOR || !TARGET_PASSWORD_SELECTOR || !TARGET_SUBMIT_SELECTOR) {
     return undefined;
@@ -65,8 +64,8 @@ function parseLoginCreds(environment: NodeJS.ProcessEnv): LoginCreds | undefined
     passwordSelector: TARGET_PASSWORD_SELECTOR,
     submitSelector: TARGET_SUBMIT_SELECTOR,
     nextSelector: TARGET_NEXT_SELECTOR || undefined,
-    timeoutMs: TIMEOUT_MS ? Number(TIMEOUT_MS) : undefined,
-    loginReadyTimeoutMs: LOGIN_READY_TIMEOUT_MS ? Number(LOGIN_READY_TIMEOUT_MS) : undefined,
+    timeoutMs: readOptionalPositiveInteger(environment, "TIMEOUT_MS"),
+    loginReadyTimeoutMs: readOptionalPositiveInteger(environment, "LOGIN_READY_TIMEOUT_MS"),
   };
 }
 
@@ -95,16 +94,18 @@ function parseCookieSameSite(environmentValue: string | undefined): "lax" | "non
 async function main(): Promise<void> {
   assertRunModelsPriced();
   const mongoUri = process.env.MONGO_URI ?? "mongodb://localhost:27017/silly-rabbit";
-  const port = Number(process.env.PORT ?? 8000);
+  const port = readPositiveInteger(process.env, "PORT", 8000);
   const reproSpecDirectory = process.env.REPRO_SPEC_DIR ?? "./repro-specs";
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const videoDirectory = process.env.RUN_VIDEO_DIR ?? "./run-videos";
-  const screenshotStorageCapBytes = Number(process.env.SCREENSHOT_STORAGE_CAP_MB ?? DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
-  const maxLlmCalls = Number(process.env.MAX_LLM_CALLS ?? 50);
-  const maxUsdPerRun = Number(process.env.MAX_USD_PER_RUN ?? 1.0);
-  const maxSteps = Number(process.env.MAX_STEPS ?? 200);
-  const maxAgentTurns = Number(process.env.MAX_AGENT_TURNS ?? 15);
-  const maxConcurrentRuns = Number(process.env.MAX_CONCURRENT_RUNS ?? 3);
+  const screenshotStorageCapBytes = readPositiveNumber(process.env, "SCREENSHOT_STORAGE_CAP_MB", DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
+  const maxLlmCalls = readNonNegativeInteger(process.env, "MAX_LLM_CALLS", 50);
+  const maxUsdPerRun = readNonNegativeNumber(process.env, "MAX_USD_PER_RUN", 1.0);
+  const maxSteps = readPositiveInteger(process.env, "MAX_STEPS", 200);
+  const maxAgentTurns = readPositiveInteger(process.env, "MAX_AGENT_TURNS", 15);
+  const maxConcurrentRuns = readPositiveInteger(process.env, "MAX_CONCURRENT_RUNS", 3);
+  resolveAuditConfig(process.env);
+  const sessionCaptureDirectory = process.env.SESSION_CAPTURE_DIR || undefined;
   const judgeVideoMaxBytes = parseJudgeVideoMaxBytes(process.env.JUDGE_VIDEO_MAX_BYTES);
   const safetyConfirmTimeoutMs = parseSafetyConfirmTimeoutMs(process.env.SAFETY_CONFIRM_TIMEOUT_MS);
   const loginCreds = parseLoginCreds(process.env);
@@ -186,6 +187,7 @@ async function main(): Promise<void> {
     maxUsdPerRun,
     maxSteps,
     maxConcurrentRuns,
+    sessionCaptureDirectory,
     loginCreds,
     storageState,
     storageStateDirectory,

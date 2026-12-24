@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 import { assessPageAuthentication, navigateForAuthentication, type StoredLoginApplied } from "../authentication.js";
 import type { CaptureHandle } from "../capture.js";
 import { createAgentSession, type ObservationContext } from "./agentSession.js";
+import { settlePage } from "../settlePage.js";
 
 export interface AgentExploration {
   drive: (session: AgentPageSession) => Promise<void>;
@@ -32,7 +33,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
   const { page, baseUrl, storedLogin } = input;
   await input.onBeforeNavigate?.(baseUrl);
   const response = await navigateForAuthentication({ page, url: baseUrl, storedLogin });
-  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await settlePage(page);
   if (!input.authAssessed) {
     const outcome = await assessPageAuthentication({
       page,

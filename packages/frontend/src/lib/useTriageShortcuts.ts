@@ -14,13 +14,15 @@ function isTextInputFocused(): boolean {
   if (!(activeElement instanceof HTMLElement)) {
     return false;
   }
-  return activeElement.tagName === "INPUT" || activeElement.tagName === "TEXTAREA" || activeElement.isContentEditable;
+  const isFormField = ["INPUT", "TEXTAREA", "SELECT"].includes(activeElement.tagName);
+  const editable = activeElement.getAttribute("contenteditable");
+  return isFormField || activeElement.isContentEditable || editable === "" || editable === "true";
 }
 
 export function useTriageShortcuts({ findings, activeIndex, onNavigate, onFeedback }: UseTriageShortcutsOptions): void {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
-      if (isTextInputFocused()) {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || isTextInputFocused()) {
         return;
       }
       const activeFinding = findings[activeIndex];

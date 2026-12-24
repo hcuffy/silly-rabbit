@@ -6,6 +6,7 @@ import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { researchSection } from "./research.js";
 import { collectCandidateNodes } from "./sectionLocate.js";
 import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export interface NavMapCrawlOptions {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -66,7 +67,7 @@ export async function visitEntry(page: Page, entry: { role: string; label: strin
   }
   await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label });
   await locator.click();
-  await page.waitForLoadState("networkidle");
+  await settlePage(page);
   return true;
 }
 
@@ -114,21 +115,28 @@ export async function crawlNavMap(page: Page, options: NavMapCrawlOptions = {}):
       break;
     }
 
-    if (page.url() !== current.originUrl) {
-      await options.onBeforeNavigate?.(current.originUrl);
-      await page.goto(current.originUrl);
-      await page.waitForLoadState("networkidle");
+    try {
+      if (page.url() !== current.originUrl) {
+        await options.onBeforeNavigate?.(current.originUrl);
+        await page.goto(current.originUrl);
+        await settlePage(page);
+      }
+
+      const visited = await visitUnlessDestructive(page, current, options);
+      if (!visited) {
+        continue;
+      }
+
+      current.normalizedUrl = normalizeUrl(page.url());
+      current.pageStructure = await capturePageStructure(page, current.label);
+
+      registerCandidates(await collectVisibleCandidates(page), current.label, page.url());
+    } catch (error) {
+      if (error instanceof SafetyViolation || page.isClosed()) {
+        throw error;
+      }
+      console.error(`navMapCrawl: entry "${current.label}" skipped: ${error instanceof Error ? error.message : String(error)}`);
     }
-
-    const visited = await visitUnlessDestructive(page, current, options);
-    if (!visited) {
-      continue;
-    }
-
-    current.normalizedUrl = normalizeUrl(page.url());
-    current.pageStructure = await capturePageStructure(page, current.label);
-
-    registerCandidates(await collectVisibleCandidates(page), current.label, page.url());
   }
 
   return [...known.values()].map((draft) =>

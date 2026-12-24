@@ -1,4 +1,4 @@
-import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
+import type { AnthropicLike, AnthropicMessageResponse, RoutedLlm } from "@silly-rabbit/engine";
 import { installMockTarget, type MockSeed } from "@silly-rabbit/driver";
 import type { Run, TestRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
@@ -19,6 +19,7 @@ import { FindingRepo } from "../repos/findingRepo.js";
 import { LearningRepo } from "../repos/learningRepo.js";
 import { RunRepo } from "../repos/runRepo.js";
 import { TestRunRepo } from "../repos/testRunRepo.js";
+import { SKIPPED_TEST_PLAN } from "./skippedTestPlan.js";
 
 const MOCK_BASE_URL = "http://mock.local";
 const LIST_PATH = "/fleet/auth/platform/locations";
@@ -29,7 +30,13 @@ function seedFor(overrides: Partial<MockSeed> = {}): MockSeed {
 
 function emptyTestPlanResponse(): AnthropicMessageResponse {
   return {
-    content: [{ type: "tool_use", name: "submit_test_plan", input: { hypotheses: [] } }],
+    content: [
+      {
+        type: "tool_use",
+        name: "submit_test_plan",
+        input: SKIPPED_TEST_PLAN,
+      },
+    ],
     usage: { input_tokens: 100, output_tokens: 50 },
   };
 }
@@ -122,6 +129,46 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
     expect(body).not.toHaveProperty("stack");
   });
 
+  it("fails the run instead of completing it when planning produces zero checks, using the configured LLM runtime", async () => {
+    const zeroCheckClient: AnthropicLike = {
+      messages: {
+        create: () =>
+          Promise.resolve({
+            content: [{ type: "tool_use", name: "submit_test_plan", input: { hypotheses: [] } }],
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+      },
+    };
+    const routedApp = buildApp({
+      ...deps,
+      judgeClientFactory: () => {
+        throw new Error("the raw client must not be used when an LLM runtime is configured");
+      },
+      llmRuntime: {
+        status: () => Promise.reject(new Error("unused")),
+        createRouted: () =>
+          Promise.resolve({
+            clientFactory: () => zeroCheckClient,
+            pricing: {},
+            judgeModels: { standard: "claude-sonnet-4-6", escalation: "claude-opus-4-8" },
+          } as unknown as RoutedLlm),
+      },
+    });
+
+    const created = await routedApp.inject({
+      method: "POST",
+      url: "/explorer/runs",
+      headers: { cookie: sessionCookie },
+      payload: { featureId: "locations", sectionDescription: "warehouse", targetBaseUrl: `${MOCK_BASE_URL}${LIST_PATH}` },
+    });
+    const run = await waitUntilTerminal(routedApp, created.json<ExplorerRunResponseBody>().runId, sessionCookie);
+    await routedApp.close();
+
+    expect(run.status).toBe("FAILED");
+    expect(run.error).toMatch(/zero checks/);
+    expect(run).toMatchObject({ llmCallsUsed: 1 });
+  }, 30_000);
+
   it("GET /explorer/runs/:id 404s for an unknown run", async () => {
     const response = await injectAuthed({ method: "GET", url: `/explorer/runs/${randomUUID()}` });
     expect(response.statusCode).toBe(404);
@@ -147,8 +194,8 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
       const body = getResponse.json<Run & { testRun: TestRun; findings: unknown[] }>();
       expect(body.testRun.featureId).toBe("locations");
       expect(body.testRun.runId).toBe(runId);
-      expect(body.testRun.testPlan).toEqual([]);
-      expect(body.findings).toEqual([]);
+      expect(body.testRun.testPlan).toHaveLength(1);
+      expect(body.findings).toHaveLength(2);
     },
     15_000,
   );

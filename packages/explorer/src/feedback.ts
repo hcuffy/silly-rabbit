@@ -51,6 +51,33 @@ export async function recordFeedback(
   await findingRepo.upsert(updatedFinding);
 }
 
+export interface UndoFeedbackInput {
+  finding: Finding;
+  verdict: FeedbackVerdict;
+  previousStatus: Finding["status"];
+  previousHumanVerdict?: Finding["humanVerdict"];
+}
+
+export interface TriageRestoreRepoLike {
+  restoreTriage(id: string, triage: Pick<Finding, "status" | "humanVerdict">): Promise<void>;
+}
+
+export async function undoFeedback(
+  input: UndoFeedbackInput,
+  learningRepo: Pick<LearningRepoLike, "findByDedupKey" | "upsert">,
+  findingRepo: TriageRestoreRepoLike,
+): Promise<void> {
+  const { finding, verdict, previousStatus, previousHumanVerdict } = input;
+  if (verdict !== "dismiss" && finding.featureId) {
+    const learning = await learningRepo.findByDedupKey(finding.featureId, finding.dedupKey);
+    if (learning) {
+      const restored = previousHumanVerdict ? { ...learning, learningType: previousHumanVerdict } : { ...learning, status: "resolved" as const };
+      await learningRepo.upsert(LearningSchema.parse({ ...restored, updatedAt: new Date() }));
+    }
+  }
+  await findingRepo.restoreTriage(finding.id, { status: previousStatus, humanVerdict: previousHumanVerdict });
+}
+
 export interface InjectLearningInput {
   featureId: string;
   description: string;

@@ -11,6 +11,7 @@ export * from "./mask.js";
 export * from "./oracle.js";
 export * from "./payloadCeiling.js";
 export * from "./preflight.js";
+export * from "./redactReadableSnapshot.js";
 export * from "./runner.js";
 export * from "./screenId.js";
 export * from "./types.js";

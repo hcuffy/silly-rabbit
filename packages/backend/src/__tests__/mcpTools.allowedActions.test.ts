@@ -110,7 +110,7 @@ describe("MCP trigger_charter_run — allowedActions", () => {
     const before = (await runRepo.list({ limit: 100, offset: 0 })).total;
     const result = await client.callTool({
       name: "trigger_charter_run",
-      arguments: { mode, charter: "x", targetBaseUrl: MOCK_BASE_URL, allowedActions: { kinds: ["click"] } },
+      arguments: { mode, charter: "test the locations flow", targetBaseUrl: MOCK_BASE_URL, allowedActions: { kinds: ["click"] } },
     });
 
     expect(result.isError).toBe(true);

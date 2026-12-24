@@ -1,3 +1,4 @@
+import type { JudgeRunOptions } from "@silly-rabbit/engine";
 import { installMockedReplayRoute, installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import {
@@ -21,6 +22,7 @@ export interface SessionReplayOrchestratorDeps {
   findingRepo: FindingRepo;
   sessionReplayRunRepo: SessionReplayRunRepo;
   judgeClientFactory: () => AnthropicLike;
+  judgeOptions?: JudgeRunOptions;
   usageTotals?: UsageTotals;
   allowedDomains: string[];
   productionUrlPatterns: RegExp[];
@@ -84,7 +86,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       step,
       runId,
       charter,
-      judge: { clientFactory: deps.judgeClientFactory },
+      judge: { ...deps.judgeOptions, clientFactory: deps.judgeClientFactory },
       getBaseline,
       getExistingFinding,
       onBeforeNavigate: deps.onBeforeNavigate,

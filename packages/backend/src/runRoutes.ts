@@ -1,3 +1,4 @@
+import { isUnsupportedScriptedCharter, UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE } from "@silly-rabbit/shared";
 import type { ResolvedRunRequest } from "@silly-rabbit/format";
 import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
 import {
@@ -50,6 +51,9 @@ const CreateRunBodySchema = z
     if (mode !== "smoke" && body.charter === undefined) {
       context.addIssue({ code: "custom", path: ["charter"], message: `charter is required when mode is ${mode}` });
     }
+    if (isUnsupportedScriptedCharter(mode, body.charter)) {
+      context.addIssue({ code: "custom", path: ["charter"], message: UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE });
+    }
   });
 
 const CreateRunFromConfigBodySchema = z.object({
@@ -69,6 +73,9 @@ async function startResolvedRequest(request: ResolvedRunRequest, cycleId: string
   const routingProblem = await describeRoutingProblem(deps, { mode: request.mode });
   if (routingProblem) {
     throw new RunRequestRejectedError(routingProblem);
+  }
+  if (isUnsupportedScriptedCharter(request.mode, request.charter)) {
+    throw new RunRequestRejectedError(UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE);
   }
   let targetBaseUrl = request.target;
   let effectiveDeps: AppDeps;

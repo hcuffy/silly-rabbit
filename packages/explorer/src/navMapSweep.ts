@@ -3,6 +3,7 @@ import type { NavMap, NavMapEntry, NavMapPageStructure } from "@silly-rabbit/sha
 import type { Page } from "playwright";
 import { capturePageStructure, visitEntry } from "./navMapCrawl.js";
 import { corroboratesSameDestination } from "./sectionLocate.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export const DEFAULT_NAV_MAP_SWEEP_BATCH_SIZE = 5;
 
@@ -31,7 +32,7 @@ async function tryCorroborateViaDestination(page: Page, entry: NavMapEntry, opti
 
   await options.onBeforeNavigate?.(entry.normalizedUrl);
   await page.goto(entry.normalizedUrl);
-  await page.waitForLoadState("networkidle");
+  await settlePage(page);
 
   const freshStructure = await capturePageStructure(page, entry.label);
   const corroborated = await corroboratesSameDestination(page, entry, {

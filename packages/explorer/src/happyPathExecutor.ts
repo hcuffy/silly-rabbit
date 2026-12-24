@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
 import { buildDedupSignature } from "./dedupSignature.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
+import { readPasswordValues } from "./passwordValues.js";
+import { settlePage } from "@silly-rabbit/driver";
 
 export type PlaywrightRole = Parameters<Page["getByRole"]>[0];
 
@@ -189,6 +191,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     }
   }
 
+  const typedPasswords = await readPasswordValues(page);
   const beforeScreenshotBuffer = await page.screenshot().catch(() => undefined);
 
   await performResolvedActionClick(page, buttonResolution, {
@@ -196,8 +199,9 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     onBeforeAction: input.onBeforeAction,
   });
 
-  await page.waitForLoadState("networkidle");
+  await settlePage(page);
   const observation = await captureObservation(page, handle);
+  const secrets = [...typedPasswords, ...(await readPasswordValues(page))];
   const { screenId } = deriveScreenId({
     url: observation.url,
     ariaSnapshot: observation.ariaSnapshot,
@@ -209,8 +213,9 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     {
       description: check.description,
       expectedOutcome: check.expectedOutcome,
-      ariaSnapshotMasked,
+      ariaSnapshot: observation.ariaSnapshot,
       consoleErrors: observation.consoleErrors,
+      secrets,
     },
     input.judge,
   );
