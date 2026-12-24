@@ -64,8 +64,11 @@ describe("executeActionBatch guards the click target whatever role the model cla
     await clickAndExpectBlocked(target, `<div onclick="window.clicked = true">${markup}</div>`);
   });
 
-  it("refuses a click target with no readable name at all", async () => {
-    await clickAndExpectBlocked({ by: "role", role: "button", value: "" }, `<button onclick="window.clicked = true"></button>`);
+  it("refuses a click target whose only name the guard cannot read", async () => {
+    await clickAndExpectBlocked(
+      { by: "role", role: "button", value: "account" },
+      `<style>button::before { content: "account"; }</style><button onclick="window.clicked = true"></button>`,
+    );
   });
 
   it.each([
