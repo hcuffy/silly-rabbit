@@ -20,7 +20,8 @@ export interface GuardTarget {
 function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): GuardTarget {
   const interactive =
     'button, a[href], summary, input[type="submit"], input[type="button"], input[type="image"], input[type="reset"], ' +
-    '[role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]';
+    '[role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], ' +
+    '[role="treeitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="listitem"]';
   const buttonLike =
     'button, a[href], summary, input[type="submit"], input[type="button"], input[type="image"], input[type="reset"], ' +
     '[role="button"], [role="link"], [role="menuitem"]';
@@ -47,6 +48,13 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
   const isButtonInput = (target: Element): boolean =>
     target instanceof HTMLInputElement && ["submit", "button", "reset", "image"].includes(target.type.toLowerCase());
 
+  const descendantNames = (target: Element): Array<string | null> =>
+    Array.from(target.querySelectorAll("[aria-label], [alt], [title]")).flatMap((descendant) => [
+      descendant.getAttribute("aria-label"),
+      descendant.getAttribute("alt"),
+      descendant.getAttribute("title"),
+    ]);
+
   const labelOf = (target: Element): string =>
     distinctText([
       target.getAttribute("aria-label"),
@@ -55,6 +63,7 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
       target.textContent,
       spacedText(target),
       target.getAttribute("title"),
+      ...descendantNames(target),
     ]);
 
   const referencedText = (target: Element): string =>

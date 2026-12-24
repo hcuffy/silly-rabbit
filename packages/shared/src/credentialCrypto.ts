@@ -1,6 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { resolvePersistedSecret } from "./secretFile.js";
 
 const ALGORITHM = "aes-256-gcm";
 const KEY_BYTES = 32;
@@ -22,19 +21,7 @@ export async function resolveCredentialEncryptionKey(environment: NodeJS.Process
     return fromEnvironment;
   }
 
-  try {
-    const existing = (await readFile(path, "utf8")).trim();
-    if (existing) {
-      return existing;
-    }
-  } catch {
-    /* empty */
-  }
-
-  const generated = randomBytes(KEY_BYTES).toString("hex");
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, generated, "utf8");
-  return generated;
+  return resolvePersistedSecret(path, KEY_BYTES);
 }
 
 export function encryptCredential(plaintext: string, keyHex: string): string {

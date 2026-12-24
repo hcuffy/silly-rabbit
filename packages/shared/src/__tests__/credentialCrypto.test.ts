@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -80,5 +80,59 @@ describe("encryptCredential/decryptCredential (AES-256-GCM via node:crypto)", ()
     const encrypted = encryptCredential("hunter2", "2".repeat(64));
 
     expect(() => decryptCredential(encrypted, "3".repeat(64))).toThrow();
+  });
+});
+
+describe("credential encryption key file permissions", () => {
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "silly-rabbit-secret-mode-"));
+  });
+
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  async function readMode(path: string): Promise<number> {
+    return (await stat(path)).mode & 0o777;
+  }
+
+  it("writes the file 0600 inside a 0700 directory and leaves no temporary file", async () => {
+    const parent = join(directory, "state");
+
+    await resolveCredentialEncryptionKey({}, join(parent, "secret"));
+
+    expect(await readMode(join(parent, "secret"))).toBe(0o600);
+    expect(await readMode(parent)).toBe(0o700);
+    expect(await readdir(parent)).toEqual(["secret"]);
+  });
+
+  it("leaves the mode of an existing directory alone", async () => {
+    await chmod(directory, 0o755);
+
+    await resolveCredentialEncryptionKey({}, join(directory, "secret"));
+
+    expect(await readMode(directory)).toBe(0o755);
+  });
+
+  it("rejects an unreadable key file instead of replacing it", async () => {
+    const path = join(directory, "secret");
+    await writeFile(path, "existing", "utf8");
+    await chmod(path, 0o000);
+
+    await expect(resolveCredentialEncryptionKey({}, path)).rejects.toThrow("EACCES");
+
+    await chmod(path, 0o600);
+    expect(await readFile(path, "utf8")).toBe("existing");
+  });
+
+  it("tightens a previously world-readable file", async () => {
+    const path = join(directory, "secret");
+    await writeFile(path, "existing", "utf8");
+    await chmod(path, 0o644);
+
+    expect(await resolveCredentialEncryptionKey({}, path)).toBe("existing");
+    expect(await readMode(path)).toBe(0o600);
   });
 });

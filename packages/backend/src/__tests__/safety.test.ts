@@ -84,8 +84,8 @@ describe("assertNotDestructive (safety-spec §5)", () => {
     expect(() => assertNotDestructive({ role: "button", accessibleName: "View details" })).not.toThrow();
   });
 
-  it("only guards actionable roles (button/link) — a heading is never a mutating action", () => {
-    expect(() => assertNotDestructive({ role: "heading", accessibleName: "Delete confirmation" })).not.toThrow();
+  it("refuses a destructive name on any clicked role, so a mislabelled role cannot bypass the guard", () => {
+    expect(() => assertNotDestructive({ role: "heading", accessibleName: "Delete confirmation" })).toThrow(SafetyViolation);
   });
 
   it("accepts a custom pattern list, defaulting to DEFAULT_DESTRUCTIVE_PATTERNS", () => {

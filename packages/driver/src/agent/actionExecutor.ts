@@ -30,7 +30,8 @@ export interface ActionContext {
 async function guardLocator(context: ActionContext, descriptor: ActionDescriptor, locator: Locator): Promise<void> {
   await context.onBeforeAction?.(descriptor);
   const target = await readLocatorGuardTarget(locator, "element");
-  for (const label of target.labels) {
+  const readLabels = [...new Set([...target.labels, target.name])].filter((label) => label.length > 0);
+  for (const label of readLabels.length > 0 ? readLabels : [""]) {
     if (label !== descriptor.accessibleName) {
       await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
     }
@@ -89,8 +90,7 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
   switch (action.kind) {
     case "click": {
       const locator = await resolveTarget(page, action.target, actionTimeoutMs);
-      const role = action.target.by === "role" ? (action.target.role ?? GUARDED_CONTROL_ROLE) : GUARDED_CONTROL_ROLE;
-      await guardLocator(context, { role, accessibleName: action.target.value }, locator);
+      await guardLocator(context, { role: GUARDED_CONTROL_ROLE, accessibleName: action.target.value }, locator);
       await locator.click({ timeout: actionTimeoutMs });
       return;
     }
