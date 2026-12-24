@@ -127,18 +127,17 @@ async function executeSessionReplayRun(
   const registryEntry: CancellationEntry = { cancelRequested: false };
   sessionReplayCancellationRegistry.set(run.id, registryEntry);
 
-  const browser = await launchChromium();
-  if (registryEntry.cancelRequested) {
-    await browser.close();
-    sessionReplayCancellationRegistry.delete(run.id);
-    return; // cancelled during launch — CANCELLED already written by cancelSessionReplayRun()
-  }
-  registryEntry.browser = browser;
+  let browser: Browser | undefined;
   const { clientFactory: trackedJudgeClientFactory, totals } = trackClientUsage(deps.judgeClientFactory, undefined, {
     maxLlmCalls: deps.maxLlmCalls,
     maxUsdPerRun: deps.maxUsdPerRun,
   });
   try {
+    browser = await launchChromium();
+    if (registryEntry.cancelRequested) {
+      return; // cancelled during launch — CANCELLED already written by cancelSessionReplayRun()
+    }
+    registryEntry.browser = browser;
     const loginState = await resolveLoginState(deps);
     const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
     if (deps.installRoutes) {
@@ -194,7 +193,7 @@ async function executeSessionReplayRun(
     });
   } finally {
     try {
-      await browser.close();
+      await browser?.close();
     } finally {
       await persistUsage(run.id, totals, deps);
       sessionReplayCancellationRegistry.delete(run.id);

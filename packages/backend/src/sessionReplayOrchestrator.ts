@@ -1,6 +1,12 @@
 import { installMockedReplayRoute, installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
-import { buildStepFailureFinding, executeSessionReplayStep, type SessionReplayStepResult, type UsageTotals } from "@silly-rabbit/explorer";
+import {
+  buildStepFailureFinding,
+  executeSessionReplayStep,
+  reconcileReplayFinding,
+  type SessionReplayStepResult,
+  type UsageTotals,
+} from "@silly-rabbit/explorer";
 import type { Finding, SessionRecording } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
@@ -90,7 +96,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       result = await executeSessionReplayStep(stepInput);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      result = { status: "error", findings: [buildStepFailureFinding(stepInput, `execution error: ${message}`)] };
+      const failure = buildStepFailureFinding(stepInput, `execution error: ${message}`);
+      result = { status: "error", findings: [reconcileReplayFinding(failure, await getExistingFinding(failure.dedupKey))] };
     }
 
     if (result.status === "executed") {
@@ -105,9 +112,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       await deps.baselineRepo.upsert(result.newBaseline);
     }
     for (const finding of result.findings) {
-      const findingWithReplayMode: Finding = { ...finding, replayMode };
-      await deps.findingRepo.upsert(findingWithReplayMode);
-      findings.push(findingWithReplayMode);
+      const findingWithReplayMode: Finding = finding.status === "DISMISSED" ? finding : { ...finding, replayMode };
+      findings.push(await deps.findingRepo.upsert(findingWithReplayMode));
     }
 
     await deps.sessionReplayRunRepo.update(runId, {

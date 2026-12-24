@@ -2,6 +2,7 @@ import {
   computeDedupKey,
   deriveFingerprint,
   deriveScreenId,
+  recurFinding,
   runJudge,
   runOracle,
   type FindingDraft,
@@ -61,6 +62,13 @@ export function buildStepFailureFinding(input: SessionReplayStepInput, reason: s
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function reconcileReplayFinding(observed: Finding, existing: Finding | undefined): Finding {
+  if (!existing) {
+    return observed;
+  }
+  return recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
 }
 
 async function resolveReplayLocator(page: Page, step: SessionRecordingStep): Promise<Locator | undefined> {
@@ -156,8 +164,8 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   for (const draft of drafts) {
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
-    if (existing && (existing.status === "NEW" || existing.status === "RECURRING")) {
-      findings.push({ ...existing, status: "RECURRING", verdict: "KNOWN", runId, updatedAt: now, origin: "session-replay" });
+    if (existing) {
+      findings.push(recurFinding(existing, { runId, seenAt: now, evidence: draft.evidence }));
       continue;
     }
 
@@ -197,6 +205,13 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   return { status: "executed", newBaseline, findings };
 }
 
+async function reconcileStepFailure(input: SessionReplayStepInput, result: SessionReplayStepResult): Promise<SessionReplayStepResult> {
+  const findings = await Promise.all(
+    result.findings.map(async (finding) => reconcileReplayFinding(finding, await input.getExistingFinding(finding.dedupKey))),
+  );
+  return { ...result, findings };
+}
+
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
   const handle = attachCapture(input.page);
   handle.reset();
@@ -204,11 +219,11 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
   try {
     const driftOrError = await performStepAction(input);
     if (driftOrError) {
-      return driftOrError;
+      return reconcileStepFailure(input, driftOrError);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { status: "error", findings: [buildStepFailureFinding(input, `execution error: ${message}`)] };
+    return reconcileStepFailure(input, { status: "error", findings: [buildStepFailureFinding(input, `execution error: ${message}`)] });
   }
 
   await input.page.waitForLoadState("networkidle");

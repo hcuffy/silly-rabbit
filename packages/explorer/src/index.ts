@@ -30,6 +30,6 @@ export { trackClientUsage } from "./usageTracking.js";
 export type { TrackedClientFactory, UsageTotals } from "./usageTracking.js";
 export { generateFeatureDocument } from "./featureDocumentGenerator.js";
 export type { FeatureDocumentGeneratorOptions, FeatureDocumentGenerationResult } from "./featureDocumentGenerator.js";
-export { buildStepFailureFinding, executeSessionReplayStep } from "./sessionReplayExecutor.js";
+export { buildStepFailureFinding, executeSessionReplayStep, reconcileReplayFinding } from "./sessionReplayExecutor.js";
 export type { SessionReplayStepInput, SessionReplayStepResult } from "./sessionReplayExecutor.js";
 export * from "./agent/index.js";

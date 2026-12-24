@@ -214,12 +214,13 @@ describe("runEngineLoop audit findings are stable across visit order and auditor
     );
     expect(first.findings[0]?.audit?.origin).toBe("https://app.example.com");
 
+    const elsewhere = await runEngineLoop(
+      loopInput({ runId: "run-2", observations: [screenObservation("https://app.example.com/settings")], existingFindings: first.findings }),
+    );
+    expect(elsewhere.findings).toEqual([]);
+
     const second = await runEngineLoop(
-      loopInput({
-        runId: "run-2",
-        observations: [screenObservation("https://app.example.com/settings")],
-        existingFindings: first.findings,
-      }),
+      loopInput({ runId: "run-3", observations: [screenObservation("https://app.example.com/home")], existingFindings: first.findings }),
     );
 
     expect(second.findings).toHaveLength(1);

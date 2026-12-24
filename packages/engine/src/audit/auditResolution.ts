@@ -1,5 +1,6 @@
 import type { AuditConfig, Finding } from "@silly-rabbit/shared";
 import { isAuditFindingType } from "../dedup.js";
+import { addOccurrence } from "../recurrence.js";
 
 export type AuditCategoryToggles = Pick<AuditConfig, "securityEnabled" | "performanceEnabled">;
 
@@ -7,6 +8,7 @@ export interface StaleAuditFindingsInput {
   existingFindings: readonly Finding[];
   seenDedupKeys: ReadonlySet<string>;
   visitedOrigins: ReadonlySet<string>;
+  visitedScreenIds: ReadonlySet<string>;
   audit: AuditCategoryToggles | undefined;
   runId: string;
   now: Date;
@@ -20,7 +22,7 @@ function isCategoryEnabled(type: Finding["type"], audit: AuditCategoryToggles | 
 }
 
 export function resolveStaleAuditFindings(input: StaleAuditFindingsInput): Finding[] {
-  const { existingFindings, seenDedupKeys, visitedOrigins, audit, runId, now } = input;
+  const { existingFindings, seenDedupKeys, visitedOrigins, visitedScreenIds, audit, runId, now } = input;
   return existingFindings
     .filter(
       (prior) =>
@@ -28,8 +30,9 @@ export function resolveStaleAuditFindings(input: StaleAuditFindingsInput): Findi
         (prior.status === "NEW" || prior.status === "RECURRING") &&
         prior.audit !== undefined &&
         visitedOrigins.has(prior.audit.origin) &&
+        visitedScreenIds.has(prior.screenId) &&
         isCategoryEnabled(prior.type, audit) &&
         !seenDedupKeys.has(prior.dedupKey),
     )
-    .map((prior) => ({ ...prior, status: "RESOLVED" as const, runId, updatedAt: now }));
+    .map((prior) => ({ ...addOccurrence(prior, runId), status: "RESOLVED" as const, updatedAt: now }));
 }

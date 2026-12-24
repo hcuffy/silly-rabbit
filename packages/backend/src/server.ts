@@ -34,6 +34,7 @@ import {
 } from "./safety.js";
 import { parseSafetyConfirmTimeoutMs } from "./safetyConfirmation.js";
 import { resolveSessionSecret } from "./sessionSecret.js";
+import { failStaleRuns } from "./staleRuns.js";
 
 const SHUTDOWN_RUN_DRAIN_TIMEOUT_MS = 10_000;
 const BYTES_PER_MB = 1024 * 1024;
@@ -151,6 +152,7 @@ async function main(): Promise<void> {
   await navMapRepo.ensureIndexes();
   await cycleRepo.ensureIndexes();
   await cycleRepo.ensureDefaultCycle();
+  await failStaleRuns({ runRepo, sessionReplayRunRepo, testRunRepo });
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());

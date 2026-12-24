@@ -5,6 +5,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { enforceScreenshotStorageCap } from "./screenshotRetention.js";
 
+export const BASELINE_SCREENSHOT_PREFIX = "baseline-";
+
 export interface ScreenInfo {
   observation: CapturedObservation;
   screenId: string;
@@ -22,7 +24,7 @@ export async function attachReproSpecs(findings: Finding[], screens: ScreenInfo[
   const result: Finding[] = [];
 
   for (const finding of findings) {
-    if (finding.verdict !== "REGRESSION") {
+    if (finding.verdict !== "REGRESSION" || finding.status === "DISMISSED") {
       result.push(finding);
       continue;
     }
@@ -66,7 +68,7 @@ export async function attachScreenshots(findings: Finding[], screens: ScreenInfo
   const result: Finding[] = [];
   for (const finding of findings) {
     const buffer = bufferByScreenId.get(finding.screenId);
-    if (!buffer) {
+    if (!buffer || finding.status === "DISMISSED") {
       result.push(finding);
       continue;
     }
@@ -94,7 +96,7 @@ export async function attachBaselineScreenshots(
       result.push(baseline);
       continue;
     }
-    const fileName = `baseline-${baseline.screenId}.png`;
+    const fileName = `${BASELINE_SCREENSHOT_PREFIX}${baseline.screenId}.png`;
     const baselineScreenshotPath = await writeScreenshotFile(fileName, buffer, storage);
     result.push({ ...baseline, baselineScreenshotPath });
   }

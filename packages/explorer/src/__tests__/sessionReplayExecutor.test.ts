@@ -1,8 +1,8 @@
-import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
+import { runEngineLoop, type AnthropicLike, type AnthropicMessageResponse } from "@silly-rabbit/engine";
 import type { Baseline, Finding, SessionRecordingStep } from "@silly-rabbit/shared";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { executeSessionReplayStep, type SessionReplayStepInput } from "../sessionReplayExecutor.js";
+import { executeSessionReplayStep, reconcileReplayFinding, type SessionReplayStepInput } from "../sessionReplayExecutor.js";
 
 const RUN_ID = "run-1";
 const CHARTER = "session-replay: test-session";
@@ -162,6 +162,77 @@ describe("executeSessionReplayStep (session-replay-spec — replay execution, li
       expect(result.findings[0]?.reasoning).toContain("no longer resolves");
     },
   );
+
+  it("a charter finding sighted by replay still resolves on a clean charter revisit", async () => {
+    page = await browser.newPage();
+    await page.setContent(`<html><body><h1>Locations</h1></body></html>`);
+    const step: SessionRecordingStep = {
+      action: "click",
+      selectorStrategy: "role",
+      role: "button",
+      accessibleName: "Gone",
+      timestampOffsetMs: 0,
+    };
+    const observation = { url: "https://dev.rabbit.example/locations", ariaSnapshot: '- heading "Locations" [level=1]' };
+    const charterRun = {
+      charter: CHARTER,
+      observations: [observation],
+      existingBaselines: [],
+      existingFindings: [],
+      judge: { clientFactory: throwingJudgeClient },
+    };
+    const first = await runEngineLoop({
+      ...charterRun,
+      runId: "charter-1",
+      observations: [{ ...observation, consoleErrors: ["TypeError: x is undefined"] }],
+    });
+    const charterFinding = first.findings[0]!;
+    const replayed = await executeSessionReplayStep(baseInput(page, step));
+
+    const sighted = reconcileReplayFinding({ ...replayed.findings[0]!, dedupKey: charterFinding.dedupKey }, charterFinding);
+    const revisit = await runEngineLoop({ ...charterRun, runId: "charter-2", existingFindings: [sighted] });
+
+    expect(revisit.findings[0]).toMatchObject({ id: charterFinding.id, status: "RESOLVED" });
+  });
+
+  it("a replayed oracle finding keeps the origin it was first recorded with", async () => {
+    page = await browser.newPage();
+    await page.setContent(`<html><body><h1>Locations</h1><button onclick="console.error('boom')">Break</button></body></html>`);
+    const step: SessionRecordingStep = {
+      action: "click",
+      selectorStrategy: "role",
+      role: "button",
+      accessibleName: "Break",
+      timestampOffsetMs: 0,
+    };
+    const first = await executeSessionReplayStep(baseInput(page, step));
+    const existing: Finding = { ...first.findings[0]!, origin: "charter" };
+
+    const result = await executeSessionReplayStep(baseInput(page, step, { runId: "run-2", getExistingFinding: () => Promise.resolve(existing) }));
+
+    expect(result.findings[0]?.origin).toBe("charter");
+  });
+
+  it.each([
+    { status: "DISMISSED" as const, expected: { status: "DISMISSED" } },
+    { status: "RESOLVED" as const, expected: { status: "NEW", verdict: "REGRESSION" } },
+  ])("a recurring $status finding keeps its identity", async ({ status, expected }) => {
+    page = await browser.newPage();
+    await page.setContent(`<html><body><h1>Locations</h1></body></html>`);
+    const step: SessionRecordingStep = {
+      action: "click",
+      selectorStrategy: "role",
+      role: "button",
+      accessibleName: "Gone",
+      timestampOffsetMs: 0,
+    };
+    const first = await executeSessionReplayStep(baseInput(page, step));
+    const existing: Finding = { ...first.findings[0]!, status };
+
+    const result = await executeSessionReplayStep(baseInput(page, step, { runId: "run-2", getExistingFinding: () => Promise.resolve(existing) }));
+
+    expect(result.findings[0]).toMatchObject({ ...expected, id: existing.id, runId: RUN_ID, runIds: [RUN_ID, "run-2"] });
+  });
 });
 
 async function learnBaselineFor(page: Page): Promise<{ screenId: string; fingerprint: string; ariaSnapshotMasked: string }> {

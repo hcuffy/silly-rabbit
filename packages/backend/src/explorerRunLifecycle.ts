@@ -231,7 +231,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
 
       const testRun = await runExplorerTestRun(
         { page, featureId: input.featureId, runId: run.id, runStartedAt: run.startedAt },
-        { ...deps, judgeClientFactory: trackedJudgeClientFactory },
+        { ...deps, judgeClientFactory: trackedJudgeClientFactory, isCancelled: () => registryEntry.cancelRequested },
       );
 
       await deps.runRepo.updateStatus(run.id, {

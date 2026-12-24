@@ -62,7 +62,7 @@ describe("FindingRepo — hardDelete (delete-cancel-spec.md, phase 1) — distin
     },
   );
 
-  it("deleteByRunIds() bulk-removes every finding for the given run ids, leaves others untouched", async () => {
+  it("releaseRuns() bulk-removes every finding for the given run ids, leaves others untouched", async () => {
     const repo = new FindingRepo(connection.db);
     const runIdToDelete = `run-${randomUUID()}`;
     const otherRunId = `run-${randomUUID()}`;
@@ -71,14 +71,14 @@ describe("FindingRepo — hardDelete (delete-cancel-spec.md, phase 1) — distin
     await repo.upsert(target);
     await repo.upsert(other);
 
-    await repo.deleteByRunIds([runIdToDelete]);
+    await repo.releaseRuns([runIdToDelete]);
 
     expect(await repo.get(target.id)).toBeNull();
     expect(await repo.get(other.id)).not.toBeNull();
   });
 
-  it("deleteByRunIds() with an empty array is a no-op, does not throw", async () => {
+  it("releaseRuns() with an empty array is a no-op, does not throw", async () => {
     const repo = new FindingRepo(connection.db);
-    await expect(repo.deleteByRunIds([])).resolves.toBeUndefined();
+    await expect(repo.releaseRuns([])).resolves.toEqual([]);
   });
 });

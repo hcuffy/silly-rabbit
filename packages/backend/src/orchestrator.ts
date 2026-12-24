@@ -19,6 +19,7 @@ import { assertRunConfig } from "./runConfig.js";
 import { buildRunJudgeVideoSource } from "./runJudgeVideo.js";
 import { requestSafetyConfirmation } from "./safetyConfirmation.js";
 import { settleSafetyGate } from "./safetyGate.js";
+import { stopExploration } from "./stopExploration.js";
 import { persistAppMap } from "./persistAppMap.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import type { AppMapRepo } from "./repos/appMapRepo.js";
@@ -108,9 +109,7 @@ export async function cancelRun(id: string, deps: OrchestratorDeps): Promise<boo
   if (entry) {
     entry.cancelRequested = true;
     settleSafetyGate(id, "cancelled");
-    if (entry.browser) {
-      await entry.browser.close();
-    }
+    await stopExploration(entry.browser);
     if (entry.jobSettled) {
       await entry.jobSettled.catch(() => {});
     }

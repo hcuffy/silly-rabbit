@@ -1,4 +1,7 @@
+import { findingRunIds, type Finding } from "@silly-rabbit/shared";
 import { unlink } from "node:fs/promises";
+import { basename } from "node:path";
+import { BASELINE_SCREENSHOT_PREFIX } from "./runArtifacts.js";
 import { InvalidRunVideoIdError, runVideoPath } from "./runVideoStore.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
@@ -18,7 +21,25 @@ async function unlinkIfPresent(path: string | undefined): Promise<void> {
 }
 
 async function unlinkFindingFiles(finding: { screenshotPath?: string; beforeScreenshotPath?: string; reproSpecPath?: string }): Promise<void> {
-  await Promise.all([unlinkIfPresent(finding.screenshotPath), unlinkIfPresent(finding.beforeScreenshotPath), unlinkIfPresent(finding.reproSpecPath)]);
+  const { screenshotPath, beforeScreenshotPath, reproSpecPath } = finding;
+  const isSharedBaseline = beforeScreenshotPath !== undefined && basename(beforeScreenshotPath).startsWith(BASELINE_SCREENSHOT_PREFIX);
+  await Promise.all([
+    unlinkIfPresent(screenshotPath),
+    unlinkIfPresent(isSharedBaseline ? undefined : beforeScreenshotPath),
+    unlinkIfPresent(reproSpecPath),
+  ]);
+}
+
+async function findExclusiveFindings(runIds: string[], findingRepo: FindingRepo): Promise<Finding[]> {
+  const findings = await findingRepo.findByRunIds(runIds);
+  const deleted = new Set(runIds);
+  return findings.filter((finding) => findingRunIds(finding).every((runId) => deleted.has(runId)));
+}
+
+async function releaseFindings(runIds: string[], findingRepo: FindingRepo): Promise<number> {
+  const orphaned = await findingRepo.releaseRuns(runIds);
+  await Promise.all(orphaned.map(unlinkFindingFiles));
+  return orphaned.length;
 }
 
 async function unlinkRunVideo(videoDirectory: string | undefined, runId: string): Promise<void> {
@@ -53,7 +74,7 @@ export interface RunCascadePreview {
 }
 
 export async function previewRunCascade(runId: string, deps: RunCascadeDeps): Promise<RunCascadePreview> {
-  const findings = await deps.findingRepo.findByRunIds([runId]);
+  const findings = await findExclusiveFindings([runId], deps.findingRepo);
   const testRun = await deps.testRunRepo.getByRunId(runId);
   return {
     findingCount: findings.length,
@@ -77,9 +98,7 @@ export function deleteRunCascade(runId: string, deps: RunCascadeDeps): Promise<R
 }
 
 async function performRunCascadeDelete(runId: string, deps: RunCascadeDeps): Promise<RunCascadeResult> {
-  const findings = await deps.findingRepo.findByRunIds([runId]);
-  await Promise.all(findings.map(unlinkFindingFiles));
-  await deps.findingRepo.deleteByRunIds([runId]);
+  const deletedFindings = await releaseFindings([runId], deps.findingRepo);
 
   const testRun = await deps.testRunRepo.getByRunId(runId);
   if (testRun) {
@@ -89,7 +108,7 @@ async function performRunCascadeDelete(runId: string, deps: RunCascadeDeps): Pro
   await deps.runRepo.delete(runId);
   await unlinkRunVideo(deps.videoDirectory, runId);
 
-  return { deletedFindings: findings.length, deletedTestRun: testRun !== null };
+  return { deletedFindings, deletedTestRun: testRun !== null };
 }
 
 export interface SessionReplayRunCascadeDeps {
@@ -110,7 +129,7 @@ export async function previewSessionReplayRunCascade(
   sessionReplayRunId: string,
   deps: SessionReplayRunCascadeDeps,
 ): Promise<SessionReplayRunCascadePreview> {
-  const findings = await deps.findingRepo.findByRunIds([sessionReplayRunId]);
+  const findings = await findExclusiveFindings([sessionReplayRunId], deps.findingRepo);
   return {
     findingCount: findings.length,
     findingsWithScreenshots: findings.filter((finding) => finding.screenshotPath !== undefined || finding.beforeScreenshotPath !== undefined).length,
@@ -135,12 +154,10 @@ async function performSessionReplayRunCascadeDelete(
   sessionReplayRunId: string,
   deps: SessionReplayRunCascadeDeps,
 ): Promise<SessionReplayRunCascadeResult> {
-  const findings = await deps.findingRepo.findByRunIds([sessionReplayRunId]);
-  await Promise.all(findings.map(unlinkFindingFiles));
-  await deps.findingRepo.deleteByRunIds([sessionReplayRunId]);
+  const deletedFindings = await releaseFindings([sessionReplayRunId], deps.findingRepo);
   await deps.sessionReplayRunRepo.delete(sessionReplayRunId);
 
-  return { deletedFindings: findings.length };
+  return { deletedFindings };
 }
 
 export interface SessionRecordingCascadeDeps extends SessionReplayRunCascadeDeps {
@@ -159,10 +176,11 @@ export interface SessionRecordingCascadePreview {
 
 export async function previewSessionRecordingCascade(sessionId: string, deps: SessionRecordingCascadeDeps): Promise<SessionRecordingCascadePreview> {
   const replayRuns = await deps.sessionReplayRunRepo.findBySessionId(sessionId);
-  const previews = await Promise.all(replayRuns.map((run) => previewSessionReplayRunCascade(run.id, deps)));
+  const replayRunIds = replayRuns.map((run) => run.id);
+  const findings = await findExclusiveFindings(replayRunIds, deps.findingRepo);
   return {
     sessionReplayRunCount: replayRuns.length,
-    findingCount: previews.reduce((sum, preview) => sum + preview.findingCount, 0),
+    findingCount: findings.length,
   };
 }
 
@@ -184,15 +202,13 @@ async function performSessionRecordingCascadeDelete(sessionId: string, deps: Ses
   const replayRuns = await deps.sessionReplayRunRepo.findBySessionId(sessionId);
   const replayRunIds = replayRuns.map((run) => run.id);
 
-  const findings = await deps.findingRepo.findByRunIds(replayRunIds);
-  await Promise.all(findings.map(unlinkFindingFiles));
-  await deps.findingRepo.deleteByRunIds(replayRunIds);
+  const deletedFindings = await releaseFindings(replayRunIds, deps.findingRepo);
   await deps.sessionReplayRunRepo.deleteByIds(replayRunIds);
   await deps.sessionRecordingRepo.delete(sessionId);
 
   return {
     deletedSessionReplayRuns: replayRuns.length,
-    deletedFindings: findings.length,
+    deletedFindings,
   };
 }
 
