@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "fix": "eslint . --fix",
-    "test": "pnpm -r run test",
+    "test": "tsc -b && pnpm -r run test",
     "format": "prettier --write .",
     "dev": "concurrently -n backend,frontend -c blue,green \"pnpm --filter backend dev\" \"pnpm --filter frontend dev\"",
     "db:up": "docker compose up -d mongo",
