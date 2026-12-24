@@ -16,8 +16,10 @@ const CATEGORY_HEADINGS: Record<ReportCategory, string> = {
 const TIMESTAMP_FORMAT = "YYYY-MM-DD HH:mm:ss [UTC]";
 const SECONDS_PER_MINUTE = 60;
 
+const MARKDOWN_SPECIAL_CHARACTERS = /[\\`*_[\]()!#|<>~&]/g;
+
 function escapeText(text: string): string {
-  return text.replaceAll(/\s+/g, " ").replaceAll(/[|<>`]/g, (character) => `\\${character}`);
+  return text.replaceAll(/\s+/g, " ").replaceAll(MARKDOWN_SPECIAL_CHARACTERS, (character) => `\\${character}`);
 }
 
 function inlineCode(text: string): string {
@@ -26,6 +28,10 @@ function inlineCode(text: string): string {
   const fence = "`".repeat(longestRun + 1);
   const padding = flattened.startsWith("`") || flattened.endsWith("`") ? " " : "";
   return `${fence}${padding}${flattened}${padding}${fence}`;
+}
+
+function tableCode(text: string): string {
+  return inlineCode(text.replaceAll("|", "\\|"));
 }
 
 function formatTimestamp(iso: string): string {
@@ -44,8 +50,8 @@ function table(headers: readonly string[], rows: readonly (readonly string[])[])
 
 function runSection(run: ReportRunMetadata): string[] {
   const rows: string[][] = [
-    ["Run", inlineCode(run.id)],
-    ["Target", inlineCode(run.targetUrl)],
+    ["Run", tableCode(run.id)],
+    ["Target", tableCode(run.targetUrl)],
     ["Mode", run.mode],
     ["Status", run.status],
     ["Pillars", run.pillars ? run.pillars.map((pillar) => TEST_PILLAR_LABELS[pillar]).join(", ") : "not recorded"],
@@ -57,11 +63,11 @@ function runSection(run: ReportRunMetadata): string[] {
     ["Cost", `$${run.costUsd.toFixed(4)}`],
     [
       "Judge evidence",
-      run.judgeEvidence ? `${run.judgeEvidence.mode}${run.judgeEvidence.model ? ` (${run.judgeEvidence.model})` : ""}` : "not recorded",
+      run.judgeEvidence ? `${run.judgeEvidence.mode}${run.judgeEvidence.model ? ` (${escapeText(run.judgeEvidence.model)})` : ""}` : "not recorded",
     ],
   ];
   if (run.authProfile) {
-    rows.push(["Auth profile", inlineCode(run.authProfile)]);
+    rows.push(["Auth profile", tableCode(run.authProfile)]);
   }
   if (run.error) {
     rows.push(["Error", escapeText(run.error)]);
@@ -74,7 +80,7 @@ function modelsSection(run: ReportRunMetadata): string[] {
     return [];
   }
   const rows = run.models.map((entry) => [
-    inlineCode(entry.model),
+    tableCode(entry.model),
     entry.providerId,
     String(entry.calls),
     String(entry.inputTokens),

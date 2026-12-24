@@ -9,7 +9,17 @@ export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export type ReportSeverity = (typeof REPORT_SEVERITIES)[number];
 
 const MAX_EVIDENCE_ITEMS = 10;
-const URL_IN_TEXT_PATTERN = /https?:\/\/[^\s"'<>`]+/gi;
+const MAX_TEXT_LENGTH = 2000;
+const URL_IN_TEXT_PATTERN = /\b(?:https?|wss?|ftp):\/\/[^\s"'<>`]+/gi;
+const URL_USERINFO_PATTERN = /\b((?:https?|wss?|ftp):\/\/)[^\s/@?#]*@/gi;
+const ALLOWED_CONTROL_CODES: ReadonlySet<number> = new Set([9, 10, 13]);
+const DELETE_CODE = 127;
+const FIRST_PRINTABLE_CODE = 32;
+const AUTHORIZATION_HEADER_PATTERN = /\b(proxy-authorization|authorization)(["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|token)\s+)?[^\s"',;]+/gi;
+const COOKIE_HEADER_PATTERN = /\b(set-cookie|cookie)(["']?\s*:\s*["']?)(?=[^\s=;"']+=)[^\r\n"']*/gi;
+const BEARER_TOKEN_PATTERN = /\bbearer\s+(?=[\w~+/=.-]*[\d._~+/=-])[\w~+/=.-]{8,}/gi;
+const JWT_PATTERN = /\beyJ[\w-]*\.[\w-]+\.[\w-]*/g;
+const REDACTED = "[redacted]";
 
 export interface ReportNetworkError {
   method?: string;
@@ -75,6 +85,29 @@ export function redactUrlsInText(text: string): string {
   return text.replace(URL_IN_TEXT_PATTERN, (candidate) => redactSensitiveQueryValues(candidate));
 }
 
+export function redactCredentialsInText(text: string): string {
+  return text
+    .replace(AUTHORIZATION_HEADER_PATTERN, `$1$2${REDACTED}`)
+    .replace(COOKIE_HEADER_PATTERN, `$1$2${REDACTED}`)
+    .replace(BEARER_TOKEN_PATTERN, `Bearer ${REDACTED}`)
+    .replace(JWT_PATTERN, "[redacted-jwt]");
+}
+
+function isAllowedCharacter(character: string): boolean {
+  const code = character.codePointAt(0) ?? FIRST_PRINTABLE_CODE;
+  return ALLOWED_CONTROL_CODES.has(code) || (code >= FIRST_PRINTABLE_CODE && code !== DELETE_CODE);
+}
+
+export function stripControlCharacters(text: string): string {
+  return [...text].filter(isAllowedCharacter).join("");
+}
+
+export function sanitizeReportText(text: string): string {
+  const bounded = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}…` : text;
+  const withoutControlCharacters = stripControlCharacters(bounded);
+  return redactCredentialsInText(redactUrlsInText(withoutControlCharacters.replace(URL_USERINFO_PATTERN, "$1")));
+}
+
 export function categoryOfFinding(type: Finding["type"]): ReportCategory {
   if (type === "SECURITY" || type === "PERFORMANCE") {
     return type;
@@ -83,7 +116,7 @@ export function categoryOfFinding(type: Finding["type"]): ReportCategory {
 }
 
 function summaryOf(finding: Finding): string {
-  return redactUrlsInText(finding.audit?.summary ?? finding.explanation ?? finding.reasoning ?? finding.type);
+  return sanitizeReportText(finding.audit?.summary ?? finding.explanation ?? finding.reasoning ?? finding.type);
 }
 
 function toReportFinding(finding: Finding): ReportFinding {
@@ -93,13 +126,13 @@ function toReportFinding(finding: Finding): ReportFinding {
     type: finding.type,
     severity: finding.severity ?? "UNRATED",
     status: finding.status,
-    ...(finding.audit ? { rule: finding.audit.rule, origin: redactSensitiveQueryValues(finding.audit.origin) } : {}),
+    ...(finding.audit ? { rule: sanitizeReportText(finding.audit.rule), origin: sanitizeReportText(finding.audit.origin) } : {}),
     summary: summaryOf(finding),
-    screenId: redactUrlsInText(finding.screenId),
-    consoleMessages: (finding.evidence.consoleMessages ?? []).slice(0, MAX_EVIDENCE_ITEMS).map(redactUrlsInText),
+    screenId: sanitizeReportText(finding.screenId),
+    consoleMessages: (finding.evidence.consoleMessages ?? []).slice(0, MAX_EVIDENCE_ITEMS).map(sanitizeReportText),
     networkErrors: (finding.evidence.networkErrors ?? []).slice(0, MAX_EVIDENCE_ITEMS).map((networkError) => ({
-      ...(networkError.method ? { method: networkError.method } : {}),
-      url: redactSensitiveQueryValues(networkError.url),
+      ...(networkError.method ? { method: sanitizeReportText(networkError.method) } : {}),
+      url: sanitizeReportText(networkError.url),
       status: networkError.status,
     })),
   };
@@ -118,14 +151,18 @@ function countByStatus(findings: readonly Finding[], status: Finding["status"]):
   return findings.filter((finding) => finding.status === status).length;
 }
 
+function sanitizeJudgeEvidence(evidence: JudgeEvidence): JudgeEvidence {
+  return { ...evidence, ...(evidence.model ? { model: sanitizeReportText(evidence.model) } : {}) };
+}
+
 function buildRunMetadata(run: Run): ReportRunMetadata {
   const started = dayjs(run.startedAt);
   return {
     id: run.id,
     mode: run.mode,
     status: run.status,
-    targetUrl: redactSensitiveQueryValues(run.targetBaseUrl),
-    charter: redactUrlsInText(run.charter),
+    targetUrl: sanitizeReportText(run.targetBaseUrl),
+    charter: sanitizeReportText(run.charter),
     ...(run.pillars ? { pillars: run.pillars } : {}),
     ...(run.authProfile ? { authProfile: run.authProfile } : {}),
     startedAt: started.toISOString(),
@@ -134,9 +171,9 @@ function buildRunMetadata(run: Run): ReportRunMetadata {
     llmCallsUsed: run.llmCallsUsed,
     costUsd: run.costUsd,
     ...(run.routing ? { routing: run.routing } : {}),
-    models: run.llmUsage?.entries ?? [],
-    ...(run.judgeEvidence ? { judgeEvidence: run.judgeEvidence } : {}),
-    ...(run.error ? { error: redactUrlsInText(run.error) } : {}),
+    models: (run.llmUsage?.entries ?? []).map((entry) => ({ ...entry, model: sanitizeReportText(entry.model) })),
+    ...(run.judgeEvidence ? { judgeEvidence: sanitizeJudgeEvidence(run.judgeEvidence) } : {}),
+    ...(run.error ? { error: sanitizeReportText(run.error) } : {}),
   };
 }
 

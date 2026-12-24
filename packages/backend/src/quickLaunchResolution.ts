@@ -1,8 +1,21 @@
+import { filterStorageStateToDomains } from "@silly-rabbit/driver";
 import { resolvePillarAudit, type TestPillar } from "@silly-rabbit/shared";
-import type { AppDeps } from "./app.js";
-import { assertValidAuthProfileFile, AuthProfileError, resolveAuthProfilePath } from "./authProfileStore.js";
+import type { OrchestratorDeps } from "./orchestrator.js";
+import { AuthProfileError, readAuthProfileStorageState, resolveAuthProfilePath } from "./authProfileStore.js";
 import { resolveRunAudit } from "./runExploration.js";
 import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "./safety.js";
+
+export type QuickLaunchDeps = Pick<
+  OrchestratorDeps,
+  | "allowedDomains"
+  | "productionUrlPatterns"
+  | "storageStateDirectory"
+  | "audit"
+  | "loginCreds"
+  | "profileId"
+  | "storageState"
+  | "authProfileStorageState"
+>;
 
 export class QuickLaunchRejectedError extends Error {
   constructor(message: string) {
@@ -17,14 +30,14 @@ export interface QuickLaunchOptions {
   authProfile?: string;
 }
 
-async function withAuthProfile(deps: AppDeps, authProfile: string): Promise<AppDeps> {
+async function withAuthProfile<Deps extends QuickLaunchDeps>(deps: Deps, authProfile: string): Promise<Deps> {
   if (!deps.storageStateDirectory) {
     throw new QuickLaunchRejectedError("auth profiles are not configured on this server (set STORAGE_STATE_DIR)");
   }
   try {
     const path = await resolveAuthProfilePath(deps.storageStateDirectory, authProfile);
-    await assertValidAuthProfileFile(path);
-    return { ...deps, loginCreds: undefined, profileId: undefined, storageState: path };
+    const storageState = filterStorageStateToDomains(await readAuthProfileStorageState(path), deps.allowedDomains);
+    return { ...deps, loginCreds: undefined, profileId: undefined, storageState: undefined, authProfileStorageState: storageState };
   } catch (error) {
     if (error instanceof AuthProfileError) {
       throw new QuickLaunchRejectedError(error.message);
@@ -33,7 +46,7 @@ async function withAuthProfile(deps: AppDeps, authProfile: string): Promise<AppD
   }
 }
 
-function assertTargetAllowed(targetBaseUrl: string, deps: AppDeps): void {
+function assertTargetAllowed(targetBaseUrl: string, deps: QuickLaunchDeps): void {
   try {
     assertAllowedUrl(targetBaseUrl, deps.allowedDomains);
     assertNotProductionUrl(targetBaseUrl, deps.productionUrlPatterns);
@@ -45,8 +58,8 @@ function assertTargetAllowed(targetBaseUrl: string, deps: AppDeps): void {
   }
 }
 
-export async function applyQuickLaunchOptions(deps: AppDeps, options: QuickLaunchOptions): Promise<AppDeps> {
+export async function applyQuickLaunchOptions<Deps extends QuickLaunchDeps>(deps: Deps, options: QuickLaunchOptions): Promise<Deps> {
   assertTargetAllowed(options.targetBaseUrl, deps);
-  const withPillars: AppDeps = options.pillars ? { ...deps, audit: resolvePillarAudit(options.pillars, resolveRunAudit(deps)) } : deps;
+  const withPillars: Deps = options.pillars ? { ...deps, audit: resolvePillarAudit(options.pillars, resolveRunAudit(deps)) } : deps;
   return options.authProfile ? withAuthProfile(withPillars, options.authProfile) : withPillars;
 }

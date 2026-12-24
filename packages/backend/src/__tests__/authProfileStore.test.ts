@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { assertValidAuthProfileFile, AuthProfileError, listAuthProfileNames, resolveAuthProfilePath } from "../authProfileStore.js";
+import { AuthProfileError, listAuthProfileNames, readAuthProfileStorageState, resolveAuthProfilePath } from "../authProfileStore.js";
 
 const VALID_STORAGE_STATE = JSON.stringify({
   cookies: [{ name: "session", value: "cookie-secret-value-123", domain: "app.example.com", path: "/" }],
@@ -80,18 +80,38 @@ describe("auth profile store", () => {
     });
   });
 
-  describe("assertValidAuthProfileFile", () => {
-    it("accepts a Playwright storage state and rejects other content without echoing it", async () => {
+  describe("readAuthProfileStorageState", () => {
+    it("reads a Playwright storage state, filling cookie defaults", async () => {
       await writeFile(join(directory, "good.json"), VALID_STORAGE_STATE);
+      const state = await readAuthProfileStorageState(join(directory, "good.json"));
+      expect(state.cookies).toEqual([
+        {
+          name: "session",
+          value: "cookie-secret-value-123",
+          domain: "app.example.com",
+          path: "/",
+          expires: -1,
+          httpOnly: false,
+          secure: false,
+          sameSite: "Lax",
+        },
+      ]);
+    });
+
+    it("rejects other content without echoing it", async () => {
       await writeFile(join(directory, "bad.json"), JSON.stringify({ cookies: "cookie-secret-value-123" }));
       await writeFile(join(directory, "garbage.json"), "{ nope");
 
-      await expect(assertValidAuthProfileFile(join(directory, "good.json"))).resolves.toBeUndefined();
       for (const file of ["bad.json", "garbage.json", "absent.json"]) {
-        const rejection = assertValidAuthProfileFile(join(directory, file));
+        const rejection = readAuthProfileStorageState(join(directory, file));
         await expect(rejection).rejects.toBeInstanceOf(AuthProfileError);
         await expect(rejection).rejects.not.toThrow(/cookie-secret-value-123/);
       }
+    });
+
+    it("refuses to follow a symlink swapped in after resolution", async () => {
+      await symlink(join(outside, "stolen.json"), join(directory, "swapped.json"));
+      await expect(readAuthProfileStorageState(join(directory, "swapped.json"))).rejects.toBeInstanceOf(AuthProfileError);
     });
   });
 });

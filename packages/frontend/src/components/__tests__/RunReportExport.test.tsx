@@ -49,7 +49,8 @@ describe("RunReportExport", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain(`/runs/${RUN_ID}/report?format=${format}`);
     expect(init.credentials).toBe("include");
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:report");
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:report"), { timeout: 3000 });
   });
 
   it("shows the server error and downloads nothing when the export fails", async () => {

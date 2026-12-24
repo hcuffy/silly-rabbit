@@ -4,6 +4,8 @@ export const REPORT_FORMATS = ["markdown", "json"] as const;
 
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
+const OBJECT_URL_REVOKE_DELAY_MS = 1000;
+
 const REPORT_FILE_EXTENSIONS: Record<ReportFormat, string> = { markdown: "md", json: "json" };
 
 export function reportFileName(runId: string, format: ReportFormat): string {
@@ -19,5 +21,5 @@ export async function downloadRunReport(runId: string, format: ReportFormat): Pr
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(objectUrl);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), OBJECT_URL_REVOKE_DELAY_MS);
 }

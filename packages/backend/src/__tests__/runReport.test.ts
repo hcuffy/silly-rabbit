@@ -1,6 +1,6 @@
 import type { Finding, Run } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
-import { buildRunReport, redactUrlsInText } from "../runReportData.js";
+import { buildRunReport, redactUrlsInText, sanitizeReportText, stripControlCharacters } from "../runReportData.js";
 import { renderRunReportMarkdown } from "../runReportMarkdown.js";
 
 const SECRET = "tok-report-secret-98765";
@@ -154,5 +154,106 @@ describe("run report", () => {
 
   it("redactUrlsInText leaves text without urls untouched", () => {
     expect(redactUrlsInText("plain message")).toBe("plain message");
+  });
+});
+
+describe("run report — credential and markdown hardening", () => {
+  const userinfoRun = makeRun({
+    targetBaseUrl: "https://admin:hunter2@staging.example.com/?token=secret",
+    charter: "open https://admin:hunter2@staging.example.com/app?token=secret and look",
+    error: "navigation to https://admin:hunter2@staging.example.com/x failed",
+  });
+  const userinfoFindings = [
+    makeFinding({
+      type: "HTTP_ERROR",
+      explanation: "request to https://admin:hunter2@api.example.com/v1?token=secret returned 500",
+      audit: {
+        rule: "r",
+        summary: "see https://admin:hunter2@staging.example.com/?token=secret",
+        origin: "https://admin:hunter2@staging.example.com",
+      },
+      screenId: "https://admin:hunter2@staging.example.com/?token=secret",
+      evidence: {
+        consoleMessages: ["fetch https://admin:hunter2@staging.example.com/?token=secret failed"],
+        networkErrors: [{ method: "GET", url: "https://admin:hunter2@staging.example.com/?token=secret", status: 502 }],
+      },
+    }),
+  ];
+
+  it("leaves no userinfo or token anywhere in the markdown or json report", () => {
+    const report = buildRunReport(userinfoRun, userinfoFindings, GENERATED_AT);
+    for (const output of [renderRunReportMarkdown(report), JSON.stringify(report)]) {
+      expect(output).not.toMatch(/admin|hunter2|secret/);
+      expect(output).toContain("staging.example.com");
+    }
+  });
+
+  it("masks authorization headers, bearer tokens, jwts and cookie headers in evidence text", () => {
+    const findings = [
+      makeFinding({
+        type: "CONSOLE_ERROR",
+        explanation: "sent Authorization: Bearer eyJabc.def.ghi and Cookie: sid=123; theme=dark",
+        evidence: {
+          consoleMessages: [
+            "Authorization: Bearer eyJabc.def.ghi",
+            "Cookie: sid=123",
+            "Set-Cookie: sid=456; HttpOnly",
+            "retry with Bearer abc123def456ghi",
+            'headers {"Authorization":"Basic dXNlcjpwYXNz"}',
+            "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln leaked",
+          ],
+        },
+      }),
+    ];
+    const report = buildRunReport(makeRun(), findings, GENERATED_AT);
+    for (const output of [renderRunReportMarkdown(report), JSON.stringify(report)]) {
+      expect(output).not.toMatch(/eyJ|sid=|dXNlcjpwYXNz|abc123def456ghi|theme=dark/);
+      expect(output).toContain("Authorization: [redacted]");
+      expect(output).toContain("Cookie: [redacted]");
+    }
+  });
+
+  it("does not mask ordinary prose that merely mentions cookies or bearer", () => {
+    expect(sanitizeReportText("Cookie 'sid' is missing HttpOnly; bearer authentication is required")).toBe(
+      "Cookie 'sid' is missing HttpOnly; bearer authentication is required",
+    );
+  });
+
+  it("strips control characters and bounds very long text", () => {
+    const report = buildRunReport(makeRun(), [makeFinding({ explanation: `bad\u0000\u0007\u001b[31m text\ttab ${"x".repeat(5000)}` })], GENERATED_AT);
+    const summary = report.findings.active[0]?.findings[0]?.summary ?? "";
+    expect(stripControlCharacters(summary)).toBe(summary);
+    expect(summary).toContain("text\ttab");
+    expect(summary.length).toBeLessThanOrEqual(2001);
+  });
+
+  it("cannot inject images or links through finding summaries", () => {
+    const findings = [makeFinding({ explanation: "![x](https://tracker.example/p.png) and [login](https://evil.example) \\ *bold* _it_ # h" })];
+    const markdown = renderRunReportMarkdown(buildRunReport(makeRun(), findings, GENERATED_AT));
+    expect(markdown).not.toContain("![x](");
+    expect(markdown).not.toContain("[login](");
+    expect(markdown).toContain("\\!\\[x\\]\\(https://tracker.example/p.png\\)");
+    expect(markdown).toContain("\\[login\\]\\(https://evil.example\\)");
+    expect(markdown).toContain("\\\\ \\*bold\\* \\_it\\_ \\# h");
+  });
+
+  it("keeps pipes inside code cells from splitting table rows", () => {
+    const run = makeRun({
+      llmUsage: {
+        routing: "auto",
+        entries: [{ providerId: "xai", model: "weird|model", calls: 1, inputTokens: 1, outputTokens: 1, costUsd: 0 }],
+        totalInputTokens: 1,
+        totalOutputTokens: 1,
+      },
+      targetBaseUrl: "https://app.example.com/a|b",
+      error: "bad | cell",
+    });
+    const markdown = renderRunReportMarkdown(buildRunReport(run, [], GENERATED_AT));
+    expect(markdown).toContain("`weird\\|model`");
+    expect(markdown).toContain("a\\|b");
+    expect(markdown).toContain("bad \\| cell");
+    for (const row of markdown.split("\n").filter((line) => line.startsWith("| Target") || line.startsWith("| Error"))) {
+      expect(row.replaceAll("\\|", "").split("|").length).toBe(4);
+    }
   });
 });
