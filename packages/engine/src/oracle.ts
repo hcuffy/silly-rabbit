@@ -30,5 +30,16 @@ export function runOracle(observation: CapturedObservation, screenId: string): F
     drafts.push({ screenId, type: "BLANK_SCREEN", evidence: {}, maskedSignature: "" });
   }
 
+  for (const signal of observation.auditSignals ?? []) {
+    drafts.push({
+      screenId,
+      type: signal.category,
+      evidence: {},
+      maskedSignature: signal.signature,
+      severity: signal.severity,
+      audit: { rule: signal.rule, summary: signal.summary },
+    });
+  }
+
   return drafts;
 }

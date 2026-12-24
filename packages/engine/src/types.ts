@@ -1,4 +1,5 @@
-import type { Baseline, Finding, JudgeEvidence, RunMode } from "@silly-rabbit/shared";
+import type { Baseline, Finding, JudgeEvidence, PerformanceSummary, RunMode } from "@silly-rabbit/shared";
+import type { AuditSignal, PagePerformanceSample } from "./audit/auditSignal.js";
 import type { JudgeRunOptions } from "./judge.js";
 
 export interface HttpErrorSignal {
@@ -15,6 +16,8 @@ export interface CapturedObservation {
   httpErrors?: HttpErrorSignal[];
   isBlank?: boolean;
   screenshotBuffer?: Buffer;
+  auditSignals?: AuditSignal[];
+  performanceSample?: PagePerformanceSample;
 }
 
 export interface FindingDraft {
@@ -23,6 +26,8 @@ export interface FindingDraft {
   evidence: Finding["evidence"];
   maskedSignature: string;
   beforeScreenshotPath?: string;
+  severity?: Finding["severity"];
+  audit?: Finding["audit"];
 }
 
 export interface EngineLoopInput {
@@ -43,4 +48,5 @@ export interface EngineLoopOutput {
   llmCallsUsed: number;
   costUsd: number;
   judgeEvidence?: JudgeEvidence;
+  performanceSummary?: PerformanceSummary;
 }

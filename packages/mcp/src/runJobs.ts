@@ -1,4 +1,4 @@
-import type { Finding, LlmUsageSummary, RunMode } from "@silly-rabbit/shared";
+import type { Finding, LlmUsageSummary, PerformanceSummary, RunMode } from "@silly-rabbit/shared";
 
 export const TRIAL_MODE_LABEL = "trial mode — local file store, no Mongo; history only lasts as long as this store file";
 
@@ -30,6 +30,7 @@ export interface EphemeralRunState {
   llmCallsUsed?: number;
   costUsd?: number;
   llmUsage?: LlmUsageSummary;
+  performanceSummary?: PerformanceSummary;
   error?: string;
 }
 
@@ -46,6 +47,7 @@ export interface CharterJobResult {
   llmCallsUsed: number;
   costUsd: number;
   llmUsage?: LlmUsageSummary;
+  performanceSummary?: PerformanceSummary;
 }
 
 export function annotateTrialFindings(findings: Finding[]): TrialFinding[] {
@@ -81,6 +83,7 @@ export class RunJobRegistry {
       llmCallsUsed: result.llmCallsUsed,
       costUsd: result.costUsd,
       llmUsage: result.llmUsage,
+      performanceSummary: result.performanceSummary,
     });
   }
 

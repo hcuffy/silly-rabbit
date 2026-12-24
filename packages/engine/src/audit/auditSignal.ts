@@ -1,0 +1,27 @@
+export type AuditCategory = "SECURITY" | "PERFORMANCE";
+
+export type AuditSeverity = "LOW" | "MEDIUM" | "HIGH";
+
+export interface AuditSignal {
+  category: AuditCategory;
+  rule: string;
+  severity: AuditSeverity;
+  signature: string;
+  summary: string;
+}
+
+export interface PageMetrics {
+  ttfbMs?: number;
+  fcpMs?: number;
+  lcpMs?: number;
+  cls?: number;
+  domContentLoadedMs?: number;
+  loadMs?: number;
+}
+
+export interface PagePerformanceSample extends PageMetrics {
+  url: string;
+  slowRequestCount: number;
+  oversizedAssetCount: number;
+  failedSubresourceCount: number;
+}

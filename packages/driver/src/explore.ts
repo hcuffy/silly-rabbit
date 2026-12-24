@@ -1,9 +1,10 @@
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
-import { DEFAULT_RUN_MODE, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
+import { DEFAULT_RUN_MODE, resolveAuditConfig, type AuditConfig, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
 import { assessPageAuthentication, loginWithCredentials, navigateForAuthentication, type StoredLoginApplied } from "./authentication.js";
 import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
 import type { ObservationContext } from "./agent/agentSession.js";
+import { attachAudit } from "./audit/auditHandle.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
@@ -37,6 +38,7 @@ export interface ExploreOptions {
   charterNav?: CharterNavConfig;
   recordVideo?: VideoRecordingRequest;
   agent?: AgentExploration;
+  audit?: AuditConfig;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
@@ -93,7 +95,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (isNavigationAllowed) {
       await installNavigationGuard(page, { isNavigationAllowed });
     }
-    const handle = attachCapture(page);
+    const handle = attachCapture(page, await attachAudit(page, options.audit ?? resolveAuditConfig(process.env)));
 
     let authOutcome: AuthOutcome | undefined;
     if (options.loginCreds) {

@@ -19,16 +19,28 @@ function evidenceSummary(finding: Finding): string {
   return parts.length > 0 ? parts.join(", ") : "No evidence recorded.";
 }
 
+function FindingEvidence({ finding }: { finding: Finding }) {
+  if (finding.audit) {
+    return <p className="finding-card__audit">{finding.audit.summary}</p>;
+  }
+  if (finding.evidence.ariaSnapshot && finding.evidence.ariaSnapshotBefore) {
+    return <EvidenceDiff before={finding.evidence.ariaSnapshotBefore} after={finding.evidence.ariaSnapshot} />;
+  }
+  return <p className="finding-card__evidence">{evidenceSummary(finding)}</p>;
+}
+
 export function FindingCard({ finding, isActive = false }: { finding: Finding; isActive?: boolean }) {
   const hasPixelDiffInputs = Boolean(finding.beforeScreenshotPath && finding.screenshotPath);
   const { data: pixelDiffScore } = usePixelDiff(finding.id, hasPixelDiffInputs);
 
+  const categoryClass = finding.type === "SECURITY" || finding.type === "PERFORMANCE" ? ` finding-card--${finding.type.toLowerCase()}` : "";
   const verdictClass = finding.verdict ? ` finding-card--verdict-${finding.verdict.toLowerCase()}` : "";
 
   return (
-    <li className={`finding-card${verdictClass}${isActive ? " finding-card--active" : ""}`}>
+    <li className={`finding-card${categoryClass}${verdictClass}${isActive ? " finding-card--active" : ""}`}>
       <div className="finding-card__header">
         <span className="finding-card__type">{finding.type}</span>
+        {finding.audit && <span className="finding-card__rule">{finding.audit.rule}</span>}
         {finding.verdict && (
           <span className={`finding-card__verdict finding-card__verdict--${finding.verdict.toLowerCase()}`}>{finding.verdict}</span>
         )}
@@ -39,11 +51,7 @@ export function FindingCard({ finding, isActive = false }: { finding: Finding; i
       </div>
       {finding.reasoning && <p className="finding-card__reasoning">{finding.reasoning}</p>}
       {finding.explanation && <p className="finding-card__explanation">{finding.explanation}</p>}
-      {finding.evidence.ariaSnapshot && finding.evidence.ariaSnapshotBefore ? (
-        <EvidenceDiff before={finding.evidence.ariaSnapshotBefore} after={finding.evidence.ariaSnapshot} />
-      ) : (
-        <p className="finding-card__evidence">{evidenceSummary(finding)}</p>
-      )}
+      <FindingEvidence finding={finding} />
       {finding.screenshotPath && (
         <a className="finding-card__screenshot-link" href={screenshotUrl(finding.id)} target="_blank" rel="noreferrer">
           <img className="finding-card__screenshot" src={screenshotUrl(finding.id)} alt="Screenshot at time of finding" />

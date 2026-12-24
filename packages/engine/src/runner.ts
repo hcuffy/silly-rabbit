@@ -6,6 +6,7 @@ import { computeDedupKey } from "./dedup.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { runJudge, type JudgeOutcome, type JudgeRunOptions } from "./judge.js";
 import { memoizeJudgeVideoSource, mergeJudgeEvidence } from "./judgeMedia.js";
+import { summarizePerformance } from "./audit/performanceRules.js";
 import { runOracle } from "./oracle.js";
 import { deriveScreenId } from "./screenId.js";
 import type { EngineLoopInput, EngineLoopOutput, FindingDraft } from "./types.js";
@@ -66,12 +67,13 @@ async function buildFinding({ draft, dedupKey, runId, now, context }: BuildFindi
     screenId: draft.screenId,
     type: draft.type,
     verdict: judged?.verdict,
-    severity: judged?.severity,
+    severity: judged?.severity ?? draft.severity,
     reasoning: judged?.reasoning,
     confidence: judged?.confidence,
     ...(judged?.infraError ? { explanation: judged.reasoning } : {}),
     escalatedToOpus: judged?.escalatedToOpus,
     evidence: draft.evidence,
+    ...(draft.audit ? { audit: draft.audit } : {}),
     beforeScreenshotPath: draft.beforeScreenshotPath,
     dedupKey,
     status: "NEW",
@@ -159,5 +161,6 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     llmCallsUsed: budget.llmCallsUsed,
     costUsd: budget.costUsd,
     judgeEvidence: mergeJudgeEvidence(judgeEvidences),
+    performanceSummary: summarizePerformance(input.observations.flatMap((observation) => observation.performanceSample ?? [])),
   };
 }

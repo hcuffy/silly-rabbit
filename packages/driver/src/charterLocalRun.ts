@@ -1,9 +1,11 @@
 import { deriveScreenId, runEngineLoop, type AnthropicLike, type JudgeRunOptions, type JudgeVideoSource } from "@silly-rabbit/engine";
 import {
   DEFAULT_JUDGE_VIDEO_MAX_BYTES,
+  type AuditConfig,
   type AuthOutcome,
   type Finding,
   type JudgeEvidence,
+  type PerformanceSummary,
   type RouteScope,
   type RunMode,
 } from "@silly-rabbit/shared";
@@ -55,6 +57,7 @@ export interface CharterLocalRunOptions {
   maxSteps?: number;
   recordVideo?: boolean;
   judgeVideoMaxBytes?: number;
+  audit?: AuditConfig;
 }
 
 export interface CharterLocalRunResult {
@@ -68,6 +71,7 @@ export interface CharterLocalRunResult {
   authOutcome?: AuthOutcome;
   videoPath?: string;
   judgeEvidence?: JudgeEvidence;
+  performanceSummary?: PerformanceSummary;
 }
 
 function buildSeed(): MockSeed {
@@ -133,6 +137,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       },
       installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
       charterNav: { locationsPath },
+      audit: options.audit,
       recordVideo: recordVideo
         ? {
             destinationPath,
@@ -199,6 +204,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       authOutcome,
       videoPath,
       judgeEvidence: output.judgeEvidence,
+      performanceSummary: output.performanceSummary,
     };
   } finally {
     await browser.close();

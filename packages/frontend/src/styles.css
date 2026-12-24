@@ -994,3 +994,73 @@ button:focus-visible {
   padding-left: var(--space-4);
   color: var(--tint-critical-text);
 }
+
+.audit-summary {
+  margin: var(--space-5) 0;
+}
+
+.audit-summary__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+
+.audit-summary__metrics div {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--tint-neutral-bg);
+}
+
+.audit-summary__metrics dt {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.audit-summary__metrics dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.category-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.category-filter__button {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.category-filter__button--active {
+  border-color: var(--accent);
+  background: var(--accent-tint-bg);
+  color: var(--accent);
+}
+
+.finding-card--security .finding-card__type {
+  color: var(--tint-critical-text);
+}
+
+.finding-card--performance .finding-card__type {
+  color: var(--tint-warning-text);
+}
+
+.finding-card__rule {
+  padding: 0.05rem var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 0.85em;
+  background: var(--tint-neutral-bg);
+  color: var(--tint-neutral-text);
+}
+
+.finding-card__audit {
+  margin: var(--space-2) 0;
+}

@@ -1,0 +1,100 @@
+import { DEFAULT_AUDIT_CONFIG } from "@silly-rabbit/shared";
+import { describe, expect, it } from "vitest";
+import { evaluateOversizedAsset, evaluatePageMetrics, evaluateSlowRequest, summarizePerformance } from "../../audit/performanceRules.js";
+import type { PagePerformanceSample } from "../../audit/auditSignal.js";
+
+const thresholds = DEFAULT_AUDIT_CONFIG;
+
+describe("evaluatePageMetrics", () => {
+  it("flags TTFB above 800 ms, LCP above 2500 ms and CLS above 0.1", () => {
+    const rules = evaluatePageMetrics({ ttfbMs: 801, lcpMs: 2501, cls: 0.11 }, thresholds).map((signal) => signal.rule);
+    expect(rules).toEqual(["slow-ttfb", "poor-lcp", "poor-cls"]);
+  });
+
+  it("does not flag values exactly at the threshold or metrics that were not measured", () => {
+    expect(evaluatePageMetrics({ ttfbMs: 800, lcpMs: 2500, cls: 0.1 }, thresholds)).toEqual([]);
+    expect(evaluatePageMetrics({}, thresholds)).toEqual([]);
+  });
+
+  it("honours configured thresholds", () => {
+    const strict = { ...thresholds, slowTtfbMs: 100, poorLcpMs: 500, poorCls: 0.01 };
+    expect(evaluatePageMetrics({ ttfbMs: 150, lcpMs: 600, cls: 0.02 }, strict)).toHaveLength(3);
+  });
+
+  it("keeps signatures free of measured numbers so recurring findings dedupe across runs", () => {
+    const first = evaluatePageMetrics({ ttfbMs: 900 }, thresholds)[0];
+    const second = evaluatePageMetrics({ ttfbMs: 1500 }, thresholds)[0];
+    expect(first?.signature).toBe(second?.signature);
+  });
+});
+
+describe("evaluateSlowRequest", () => {
+  it("flags requests slower than PERF_SLOW_REQUEST_MS (default 2000)", () => {
+    const signal = evaluateSlowRequest({ method: "GET", url: "https://a.test/api/slow?token=zzz", durationMs: 2001 }, thresholds);
+    expect(signal?.rule).toBe("slow-request");
+    expect(signal?.summary).not.toContain("zzz");
+  });
+
+  it("ignores fast requests and requests without timing", () => {
+    expect(evaluateSlowRequest({ method: "GET", url: "https://a.test/", durationMs: 2000 }, thresholds)).toBeUndefined();
+    expect(evaluateSlowRequest({ method: "GET", url: "https://a.test/" }, thresholds)).toBeUndefined();
+  });
+
+  it("collapses trailing numeric ids so the same endpoint dedupes", () => {
+    const first = evaluateSlowRequest({ method: "GET", url: "https://a.test/items/1", durationMs: 3000 }, thresholds);
+    const second = evaluateSlowRequest({ method: "GET", url: "https://a.test/items/2", durationMs: 3000 }, thresholds);
+    expect(first?.signature).toBe(second?.signature);
+  });
+});
+
+describe("evaluateOversizedAsset", () => {
+  it("flags bodies above PERF_MAX_ASSET_BYTES (default 1 MiB)", () => {
+    expect(evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", bodyBytes: 1_048_577 }, thresholds)?.rule).toBe("oversized-asset");
+    expect(evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", bodyBytes: 1_048_576 }, thresholds)).toBeUndefined();
+  });
+});
+
+describe("summarizePerformance", () => {
+  const first: PagePerformanceSample = {
+    url: "https://a.test/",
+    ttfbMs: 100,
+    fcpMs: 300,
+    lcpMs: 900,
+    cls: 0.02,
+    slowRequestCount: 1,
+    oversizedAssetCount: 0,
+    failedSubresourceCount: 2,
+  };
+  const second: PagePerformanceSample = {
+    url: "https://a.test/b",
+    ttfbMs: 400,
+    lcpMs: 3000,
+    cls: 0.3,
+    slowRequestCount: 0,
+    oversizedAssetCount: 1,
+    failedSubresourceCount: 0,
+  };
+
+  it("returns undefined when nothing was sampled", () => {
+    expect(summarizePerformance([])).toBeUndefined();
+  });
+
+  it("reports page count, worst metrics and summed counters", () => {
+    expect(summarizePerformance([first, second])).toEqual({
+      pagesMeasured: 2,
+      worstTtfbMs: 400,
+      worstFcpMs: 300,
+      worstLcpMs: 3000,
+      worstCls: 0.3,
+      slowRequestCount: 1,
+      oversizedAssetCount: 1,
+      failedSubresourceCount: 2,
+    });
+  });
+
+  it("does not count counter-only samples as measured pages", () => {
+    const summary = summarizePerformance([{ url: "https://a.test/", slowRequestCount: 1, oversizedAssetCount: 0, failedSubresourceCount: 0 }]);
+    expect(summary).toMatchObject({ pagesMeasured: 0, slowRequestCount: 1 });
+    expect(summary).not.toHaveProperty("worstTtfbMs");
+  });
+});

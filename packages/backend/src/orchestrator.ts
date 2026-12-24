@@ -4,6 +4,7 @@ import {
   DEFAULT_RUN_MODE,
   lowerBudgetCap,
   type AllowedActions,
+  type AuditConfig,
   type Run,
   type RouteScope,
   type RoutingPreference,
@@ -24,7 +25,7 @@ import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
-import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo, type ScreenshotStorageOptions } from "./runArtifacts.js";
+import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
 import { exploreForRun, type RunExecutionScope } from "./runExploration.js";
 import {
@@ -65,6 +66,7 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps 
   videoDirectory?: string;
   judgeVideoMaxBytes?: number;
   safetyConfirmTimeoutMs?: number;
+  audit?: AuditConfig;
 }
 
 export interface StartRunInput {
@@ -253,13 +255,9 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       ...remainingCaps(caps, agent),
     });
 
-    const screenshotStorage: ScreenshotStorageOptions = {
-      screenshotDirectory: deps.screenshotDirectory,
-      screenshotStorageCapBytes: deps.screenshotStorageCapBytes,
-    };
     const findingsWithRepro = await attachReproSpecs(output.findings, screens, deps.reproSpecDirectory);
-    const findingsWithScreenshots = await attachScreenshots(findingsWithRepro, screens, screenshotStorage);
-    const baselinesWithScreenshots = await attachBaselineScreenshots(output.baselines, screens, screenshotStorage);
+    const findingsWithScreenshots = await attachScreenshots(findingsWithRepro, screens, deps);
+    const baselinesWithScreenshots = await attachBaselineScreenshots(output.baselines, screens, deps);
     await Promise.all(baselinesWithScreenshots.map((baseline) => deps.baselineRepo.upsert(baseline)));
     await Promise.all(findingsWithScreenshots.map((finding) => deps.findingRepo.upsert(finding)));
     await persistAppMap(screens, run.targetBaseUrl, deps.appMapRepo);
@@ -271,6 +269,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       llmCallsUsed: output.llmCallsUsed + (agent?.budget.llmCallsUsed ?? 0),
       costUsd: output.costUsd + (agent?.budget.costUsd ?? 0),
       judgeEvidence: output.judgeEvidence,
+      performanceSummary: output.performanceSummary,
       ...collectRunLlmRecord(routed, agent),
     });
   } catch (error) {

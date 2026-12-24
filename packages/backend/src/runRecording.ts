@@ -1,4 +1,4 @@
-import type { CapturedObservation } from "@silly-rabbit/engine";
+import { redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
 import type { VideoRecordingRequest } from "@silly-rabbit/driver";
 import type { BlockedActionRecord, Run, RunStep } from "@silly-rabbit/shared";
 import type { RunRepo } from "./repos/runRepo.js";
@@ -12,7 +12,7 @@ export interface RunRecordingDeps {
 export function buildRunStep(observation: CapturedObservation, index: number, blockedActions: readonly BlockedActionRecord[] = []): RunStep {
   return {
     index,
-    url: observation.url,
+    url: redactSensitiveQueryValues(observation.url),
     title: observation.documentTitle,
     observedAt: new Date(),
     consoleErrorCount: observation.consoleErrors?.length ?? 0,
