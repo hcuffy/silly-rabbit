@@ -1,6 +1,6 @@
 import { assertNotDestructive, type AgentTarget } from "@silly-rabbit/shared";
 import type { Browser, Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { executeActionBatch } from "../../agent/actionExecutor.js";
 import { launchChromium } from "../../launchChromium.js";
 
@@ -10,7 +10,14 @@ describe("executeActionBatch guards the click target whatever role the model cla
 
   beforeAll(async () => {
     browser = await launchChromium();
+  });
+
+  beforeEach(async () => {
     page = await browser.newPage();
+  });
+
+  afterEach(async () => {
+    await page.close();
   });
 
   afterAll(async () => {
