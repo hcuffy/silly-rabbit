@@ -106,6 +106,12 @@ async function waitUntilTerminal(
   throw new Error(`run ${runId} did not reach a terminal state in time`);
 }
 
+async function waitForCallCount(repo: ThrowingNavMapRepo): Promise<void> {
+  for (let attempt = 0; attempt < 200 && repo.callCount === 0; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 describe("Phase 3 drift persistence + piggyback sweep (app-mapping-spec.md §6/§7) — real chromium, real Mongo", () => {
   let mongod: MongoMemoryServer;
   let connection: MongoConnection;
@@ -255,6 +261,7 @@ describe("Phase 3 drift persistence + piggyback sweep (app-mapping-spec.md §6/�
 
     expect(after.status).toBe("COMPLETED");
     expect(after.llmCallsUsed).toBe(1); // resolved via tier-1 word-match, no section-match LLM needed
+    await waitForCallCount(throwingNavMapRepo);
     expect(throwingNavMapRepo.callCount).toBeGreaterThan(0);
   }, 15_000);
 });
