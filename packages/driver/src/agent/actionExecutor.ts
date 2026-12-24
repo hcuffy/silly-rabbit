@@ -30,8 +30,9 @@ export interface ActionContext {
 async function guardLocator(context: ActionContext, descriptor: ActionDescriptor, locator: Locator): Promise<void> {
   await context.onBeforeAction?.(descriptor);
   const target = await readLocatorGuardTarget(locator, "element");
-  for (const label of new Set([...target.labels, target.name])) {
-    if (label && label !== descriptor.accessibleName) {
+  const readLabels = [...new Set([...target.labels, target.name])].filter((label) => label.length > 0);
+  for (const label of readLabels.length > 0 ? readLabels : [""]) {
+    if (label !== descriptor.accessibleName) {
       await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
     }
   }

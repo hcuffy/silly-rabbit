@@ -109,10 +109,14 @@ describe("crawlNavMap (app-mapping-spec.md §5) — real chromium, synthetic mul
 
   it(
     "runs the real destructive-pattern guard on an href-carrying link entry before clicking it — an <a> whose " +
-      "accessible name matches a destructive pattern must be rejected, the same as a button would be",
+      "accessible name matches a destructive pattern is skipped, and the crawl still visits later entries",
     async () => {
       const destructiveRoutes: Record<string, string> = {
-        "/": html(`<a href="/delete-account" onclick="window.__deleteLinkClicked = true">Delete Account</a>`).body,
+        "/": html(
+          `<a href="/delete-account" onclick="sessionStorage.setItem('clicked', 'yes')">Delete Account</a>` +
+            `<a href="/logout" onclick="sessionStorage.setItem('clicked', 'yes')">Logout</a><a href="/later">Later</a>`,
+        ).body,
+        "/later": html("<h1>Later</h1>").body,
       };
       const destructivePage = await browser.newPage();
       await destructivePage.route(`${ORIGIN}/**`, (route) => {
@@ -123,14 +127,23 @@ describe("crawlNavMap (app-mapping-spec.md §5) — real chromium, synthetic mul
       await destructivePage.goto(`${ORIGIN}/`);
 
       const onBeforeAction = (action: ActionDescriptor): void => assertNotDestructive(action);
-      await expect(crawlNavMap(destructivePage, { onBeforeAction })).rejects.toThrow(SafetyViolation);
+      const entries = await crawlNavMap(destructivePage, { onBeforeAction });
 
-      const deleteLinkClicked = await destructivePage.evaluate(() => (window as unknown as { __deleteLinkClicked?: boolean }).__deleteLinkClicked);
-      expect(deleteLinkClicked).toBeUndefined();
+      expect(entries.find((entry) => entry.label === "Later")?.normalizedUrl).toContain("/later");
+      expect(entries.find((entry) => entry.label === "Logout")?.normalizedUrl).toBeUndefined();
+      expect(await destructivePage.evaluate(() => sessionStorage.getItem("clicked"))).toBeNull();
 
       await destructivePage.close();
     },
   );
+
+  it("rethrows a violation from any other guard", async () => {
+    const onBeforeAction = (): void => {
+      throw new SafetyViolation("ALLOWLIST", "refused");
+    };
+
+    await expect(crawlNavMap(page, { onBeforeAction })).rejects.toThrow(SafetyViolation);
+  });
 
   it("respects a flat count cap — stops registering new entries once the cap is reached (CONFIRM-3)", async () => {
     const manyLinksPage = html(Array.from({ length: 8 }, (_, index) => `<a href="/page-${index}">Link ${index}</a>`).join("")).body;

@@ -40,6 +40,27 @@ describe("executeActionBatch guards the click target whatever role the model cla
     await clickAndExpectBlocked({ by: "text", value: "account" }, `<span onclick="window.clicked = true">Delete account</span>`);
   });
 
+  it.each<[string, AgentTarget, string]>([
+    ["an image inside a button", { by: "role", role: "button", value: "account" }, `<button><img alt="Delete account"></button>`],
+    [
+      "an svg inside a button",
+      { by: "role", role: "button", value: "account" },
+      `<button><svg role="img" aria-label="Delete account" width="20" height="20"></svg></button>`,
+    ],
+    [
+      "a labelled span inside a button",
+      { by: "role", role: "button", value: "account" },
+      `<button><span role="img" aria-label="Delete account">x</span></button>`,
+    ],
+    ["a treeitem around the matched text", { by: "text", value: "icon" }, `<div role="treeitem" aria-label="Delete account"><span>icon</span></div>`],
+  ])("blocks %s", async (_case, target, markup) => {
+    await clickAndExpectBlocked(target, `<div onclick="window.clicked = true">${markup}</div>`);
+  });
+
+  it("refuses a click target with no readable name at all", async () => {
+    await clickAndExpectBlocked({ by: "role", role: "button", value: "" }, `<button onclick="window.clicked = true"></button>`);
+  });
+
   it.each([
     ["img", "Delete account", `<img alt="Delete account" width="20" height="20" onclick="window.clicked = true">`],
     ["cell", "Logout", `<table><tbody><tr><td onclick="window.clicked = true">Logout</td></tr></tbody></table>`],

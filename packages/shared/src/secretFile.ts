@@ -7,9 +7,7 @@ const OWNER_ONLY_DIRECTORY_MODE = 0o700;
 const GROUP_AND_OTHER_BITS = 0o077;
 
 async function writeSecretFile(path: string, secret: string): Promise<void> {
-  const directory = dirname(path);
-  await mkdir(directory, { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
-  await chmod(directory, OWNER_ONLY_DIRECTORY_MODE);
+  await mkdir(dirname(path), { recursive: true, mode: OWNER_ONLY_DIRECTORY_MODE });
   const temporaryPath = `${path}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     await writeFile(temporaryPath, secret, { encoding: "utf8", mode: OWNER_ONLY_FILE_MODE, flag: "wx" });
@@ -31,8 +29,11 @@ async function readSecretFile(path: string): Promise<string | undefined> {
   try {
     const existing = (await readFile(path, "utf8")).trim();
     return existing || undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
   }
 }
 

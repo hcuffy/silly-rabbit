@@ -108,6 +108,25 @@ describe("credential encryption key file permissions", () => {
     expect(await readdir(parent)).toEqual(["secret"]);
   });
 
+  it("leaves the mode of an existing directory alone", async () => {
+    await chmod(directory, 0o755);
+
+    await resolveCredentialEncryptionKey({}, join(directory, "secret"));
+
+    expect(await readMode(directory)).toBe(0o755);
+  });
+
+  it("rejects an unreadable key file instead of replacing it", async () => {
+    const path = join(directory, "secret");
+    await writeFile(path, "existing", "utf8");
+    await chmod(path, 0o000);
+
+    await expect(resolveCredentialEncryptionKey({}, path)).rejects.toThrow("EACCES");
+
+    await chmod(path, 0o600);
+    expect(await readFile(path, "utf8")).toBe("existing");
+  });
+
   it("tightens a previously world-readable file", async () => {
     const path = join(directory, "secret");
     await writeFile(path, "existing", "utf8");
