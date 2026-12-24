@@ -7,8 +7,9 @@ import {
   launchChromium,
   readLoginStateMetadata,
 } from "@silly-rabbit/driver";
-import type { AuthOutcome, TargetProfile } from "@silly-rabbit/shared";
+import { AuthProfileNameSchema, type AuthOutcome, type TargetProfile } from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import {
   cancelProfileLoginCapture,
@@ -27,6 +28,8 @@ interface LoginStateRouteDeps extends AppDeps {
   targetProfileRepo: TargetProfileRepo;
   storageStateDirectory: string;
 }
+
+const ProfileCaptureBodySchema = z.object({ authProfileName: AuthProfileNameSchema.optional() }).default({});
 
 interface ProfileParameters {
   id: string;
@@ -119,12 +122,18 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
       return reply.status(404).send({ error: "target profile not found" });
     }
 
+    const body = ProfileCaptureBodySchema.safeParse(request.body ?? undefined);
+    if (!body.success) {
+      return reply.status(400).send({ error: body.error.issues[0]?.message ?? "Invalid capture request." });
+    }
+
     const loginUrl = profile.loginUrl ?? profile.baseUrl;
     try {
       assertAllowedUrl(loginUrl, profile.allowedDomains);
       assertNotProductionUrl(loginUrl, deps.productionUrlPatterns);
       const capture = await startProfileLoginCapture({
         profileId: profile.id,
+        authProfileName: body.data.authProfileName,
         loginUrl,
         allowedDomains: profile.allowedDomains,
         targetOrigin: new URL(profile.baseUrl).origin,

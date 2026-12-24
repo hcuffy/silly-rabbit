@@ -1,5 +1,5 @@
 import type { BrowserStorageState } from "@silly-rabbit/driver";
-import { AUTH_PROFILE_NAME_PATTERN, AuthProfileNameSchema } from "@silly-rabbit/shared";
+import { AUTH_PROFILE_NAME_PATTERN, AuthProfileNameSchema, INTERNAL_AUTH_PROFILE_NAME_PATTERN } from "@silly-rabbit/shared";
 import { constants } from "node:fs";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join, sep } from "node:path";
@@ -7,7 +7,6 @@ import { z } from "zod";
 
 const PROFILE_FILE_SUFFIX = ".json";
 const MAX_PROFILE_FILE_BYTES = 5 * 1024 * 1024;
-const INTERNAL_PROFILE_FILE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_COOKIE_EXPIRES = -1;
 
@@ -40,7 +39,7 @@ function profileNameFromFileName(fileName: string): string | undefined {
   }
   const name = fileName.slice(0, -PROFILE_FILE_SUFFIX.length);
   const parsed = AuthProfileNameSchema.safeParse(name);
-  if (!parsed.success || INTERNAL_PROFILE_FILE_PATTERN.test(name)) {
+  if (!parsed.success || INTERNAL_AUTH_PROFILE_NAME_PATTERN.test(name)) {
     return undefined;
   }
   return parsed.data;
@@ -62,7 +61,7 @@ export async function listAuthProfileNames(directory: string): Promise<string[]>
 
 export async function resolveAuthProfilePath(directory: string, requestedName: string): Promise<string> {
   const parsedName = AuthProfileNameSchema.safeParse(requestedName);
-  if (!parsedName.success || !AUTH_PROFILE_NAME_PATTERN.test(requestedName) || INTERNAL_PROFILE_FILE_PATTERN.test(requestedName)) {
+  if (!parsedName.success || !AUTH_PROFILE_NAME_PATTERN.test(requestedName) || INTERNAL_AUTH_PROFILE_NAME_PATTERN.test(requestedName)) {
     throw new AuthProfileError("auth profile name is not valid");
   }
   const realDirectory = await realDirectoryOrUndefined(directory);
