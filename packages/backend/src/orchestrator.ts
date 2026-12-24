@@ -1,4 +1,4 @@
-import { deriveScreenId, NoProviderConfiguredError, runEngineLoop, type CapturedObservation, type RoutedLlm } from "@silly-rabbit/engine";
+import { deriveScreenId, NoProviderConfiguredError, originOf, runEngineLoop, type CapturedObservation, type RoutedLlm } from "@silly-rabbit/engine";
 import { extractAuthOutcome, getTriggeredBy, launchChromium, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
 import {
   DEFAULT_RUN_MODE,
@@ -27,7 +27,7 @@ import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
 import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
-import { exploreForRun, type RunExecutionScope } from "./runExploration.js";
+import { exploreForRun, resolveRunAudit, type RunExecutionScope } from "./runExploration.js";
 import {
   buildAgentRun,
   buildJudgeOptions,
@@ -233,15 +233,13 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       return;
     }
 
-    const screens: ScreenInfo[] = observations.map((observation) => ({
-      observation,
-      ...deriveScreenId(observation),
-    }));
+    const screens: ScreenInfo[] = observations.map((observation) => ({ observation, ...deriveScreenId(observation) }));
     const screenIds = screens.map((screen) => screen.screenId);
 
+    const origins = [...new Set(observations.map((observation) => originOf(observation.url)))];
     const [existingBaselines, existingFindings] = await Promise.all([
       deps.baselineRepo.getByScreenIds(screenIds),
-      deps.findingRepo.findByScreenIds(screenIds),
+      deps.findingRepo.findForScreensAndAuditOrigins(screenIds, origins),
     ]);
 
     const output = await runEngineLoop({
@@ -251,6 +249,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       observations,
       existingBaselines,
       existingFindings,
+      audit: resolveRunAudit(deps),
       judge: buildJudgeOptions(deps, routed, buildRunJudgeVideoSource(run, deps)),
       ...remainingCaps(caps, agent),
     });

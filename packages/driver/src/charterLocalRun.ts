@@ -1,6 +1,14 @@
-import { deriveScreenId, runEngineLoop, type AnthropicLike, type JudgeRunOptions, type JudgeVideoSource } from "@silly-rabbit/engine";
+import {
+  deriveScreenId,
+  redactSensitiveQueryValues,
+  runEngineLoop,
+  type AnthropicLike,
+  type JudgeRunOptions,
+  type JudgeVideoSource,
+} from "@silly-rabbit/engine";
 import {
   DEFAULT_JUDGE_VIDEO_MAX_BYTES,
+  resolveAuditConfig,
   type AuditConfig,
   type AuthOutcome,
   type Finding,
@@ -114,6 +122,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
   }
 
   const applyNavigationGuards = Boolean(loginCreds) || !usingMock;
+  const audit = options.audit ?? resolveAuditConfig(process.env);
   const seed = buildSeed();
   const browser = await launchChromium();
   try {
@@ -137,7 +146,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       },
       installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
       charterNav: { locationsPath },
-      audit: options.audit,
+      audit,
       recordVideo: recordVideo
         ? {
             destinationPath,
@@ -171,6 +180,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       observations,
       existingBaselines: store.baselines,
       existingFindings: store.findings,
+      audit,
       judge: { ...options.judgeOptions, clientFactory: judgeClientFactory, video: judgeVideo },
       maxLlmCalls,
       maxUsdPerRun,
@@ -188,7 +198,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       }
       await mkdir(outputDirectory, { recursive: true });
       const specPath = join(outputDirectory, `${finding.id}.spec.ts`);
-      await writeFile(specPath, generateReproSpec({ finding, url }), "utf8");
+      await writeFile(specPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url) }), "utf8");
       reproSpecPaths.push(specPath);
     }
 

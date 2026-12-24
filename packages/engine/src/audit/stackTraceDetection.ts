@@ -1,20 +1,38 @@
 import type { AuditSignal } from "./auditSignal.js";
-import { redactUrl } from "./urlRedaction.js";
+import { originOf, redactUrl } from "./urlRedaction.js";
 
-const STACK_TRACE_PATTERNS: ReadonlyArray<{ kind: string; pattern: RegExp }> = [
-  { kind: "python", pattern: /Traceback \(most recent call last\)/ },
-  { kind: "java", pattern: /\n\s*at\s+[\w$.]+\([\w$]+\.java:\d+\)/ },
-  { kind: "dotnet", pattern: /\bat\s+[\w.<>]+\([^)]*\)\s+in\s+[^\n]+:line\s+\d+/ },
-  { kind: "php", pattern: /Fatal error:.*on line \d+|Stack trace:\s*#0\s/ },
-  { kind: "ruby", pattern: /\.rb:\d+:in\s+[\x60']/ },
-  { kind: "node", pattern: /\n\s*at\s+(?:[\w$.<>\s]+\s+\()?[^\n()]*:\d+:\d+\)?/ },
+type Detector = (lines: readonly string[], body: string) => boolean;
+
+function anyLineMatches(pattern: RegExp): Detector {
+  return (lines) => lines.some((line) => pattern.test(line));
+}
+
+const STACK_TRACE_DETECTORS: ReadonlyArray<{ kind: string; detects: Detector }> = [
+  { kind: "python", detects: (_lines, body) => body.includes("Traceback (most recent call last)") },
+  { kind: "java", detects: anyLineMatches(/^[ \t]*at [\w$.]+\([\w$]+\.java:\d+\)/) },
+  { kind: "dotnet", detects: anyLineMatches(/^[ \t]*at [\w.<>]+\([^)]*\) in .+:line \d+/) },
+  {
+    kind: "php",
+    detects: (lines, body) =>
+      lines.some((line) => line.includes("Fatal error:") && /on line \d+/.test(line)) || /Stack trace:[ \t\r\n]*#0[ \t\r\n]/.test(body),
+  },
+  { kind: "ruby", detects: anyLineMatches(/\.rb:\d+:in [\x60']/) },
+  { kind: "node", detects: anyLineMatches(/^[ \t]*at [^\n]*:\d+:\d+\)?\r?$/) },
 ];
 
 export const MAX_INSPECTED_BODY_CHARACTERS = 20_000;
+export const MAX_INSPECTED_CONTENT_LENGTH_BYTES = 1_000_000;
+
+const INSPECTABLE_CONTENT_TYPE = /text|html|json|xml|javascript/i;
+
+export function isInspectableErrorContentType(contentType: string): boolean {
+  return INSPECTABLE_CONTENT_TYPE.test(contentType);
+}
 
 export function detectStackTraceKind(body: string): string | undefined {
   const inspected = body.slice(0, MAX_INSPECTED_BODY_CHARACTERS);
-  return STACK_TRACE_PATTERNS.find(({ pattern }) => pattern.test(inspected))?.kind;
+  const lines = inspected.split("\n");
+  return STACK_TRACE_DETECTORS.find(({ detects }) => detects(lines, inspected))?.kind;
 }
 
 export interface ServerErrorResponse {
@@ -24,10 +42,8 @@ export interface ServerErrorResponse {
   body: string;
 }
 
-const INSPECTABLE_CONTENT_TYPE = /html|json|text/i;
-
 export function evaluateServerErrorBody(response: ServerErrorResponse): AuditSignal | undefined {
-  if (response.status < 500 || !INSPECTABLE_CONTENT_TYPE.test(response.contentType)) {
+  if (response.status < 500 || !isInspectableErrorContentType(response.contentType)) {
     return undefined;
   }
   const kind = detectStackTraceKind(response.body);
@@ -38,6 +54,7 @@ export function evaluateServerErrorBody(response: ServerErrorResponse): AuditSig
   return {
     category: "SECURITY",
     rule: "stack-trace-exposed",
+    origin: originOf(response.url),
     severity: "MEDIUM",
     signature: `stack-trace-exposed:${location}:${kind}`,
     summary: `HTTP ${response.status} response from ${location} exposes a ${kind} stack trace (response body not stored)`,

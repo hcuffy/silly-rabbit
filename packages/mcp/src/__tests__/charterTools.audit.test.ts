@@ -19,7 +19,7 @@ const SECURITY_FINDING: Finding = {
   screenId: "screen-1",
   type: "SECURITY",
   severity: "MEDIUM",
-  audit: { rule: "csp-missing", summary: "Content-Security-Policy header is missing on https://dev.example" },
+  audit: { rule: "csp-missing", origin: "https://dev.example", summary: "Content-Security-Policy header is missing on https://dev.example" },
   evidence: {},
   dedupKey: "dedup-1",
   status: "NEW",

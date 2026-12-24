@@ -61,3 +61,18 @@ describe("computeDedupKey — dedup golden fixtures (engine-spec §6, §5 C.1)",
     expect(computeDedupKey(a)).not.toBe(computeDedupKey(b));
   });
 });
+
+describe("audit finding dedup keys", () => {
+  const securityDraft = { type: "SECURITY", evidence: {}, maskedSignature: "csp-missing:https://a.test" } as const;
+
+  it("ignore the screen for SECURITY and PERFORMANCE findings", () => {
+    expect(computeDedupKey({ ...securityDraft, screenId: "screen-a" })).toBe(computeDedupKey({ ...securityDraft, screenId: "screen-b" }));
+    const performanceDraft = { type: "PERFORMANCE", evidence: {}, maskedSignature: "slow-request:GET:https://a.test/api" } as const;
+    expect(computeDedupKey({ ...performanceDraft, screenId: "screen-a" })).toBe(computeDedupKey({ ...performanceDraft, screenId: "screen-b" }));
+  });
+
+  it("still scope every other finding type to its screen", () => {
+    const consoleDraft = { type: "CONSOLE_ERROR", evidence: {}, maskedSignature: "boom" } as const;
+    expect(computeDedupKey({ ...consoleDraft, screenId: "screen-a" })).not.toBe(computeDedupKey({ ...consoleDraft, screenId: "screen-b" }));
+  });
+});

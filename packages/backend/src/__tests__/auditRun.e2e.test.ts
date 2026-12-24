@@ -158,6 +158,49 @@ describe("passive security and performance audit — persisted and returned thro
     expect(JSON.stringify(result)).not.toContain(SECRET_QUERY_VALUE);
   }, 60_000);
 
+  it("keeps one finding per signature across repeated runs, marking recurrences RECURRING", async () => {
+    const findingsCollection = connection.db.collection("findings");
+    const startRun = async (): Promise<string> => {
+      const started = await injectAuthed({ method: "POST", url: "/runs", payload: { mode: "smoke", targetBaseUrl: target.baseUrl } });
+      const { runId } = started.json<{ runId: string }>();
+      await waitForRun(deps.runRepo, runId);
+      return runId;
+    };
+    await startRun();
+    const securityBefore = await findingsCollection.countDocuments({ type: "SECURITY" });
+    const performanceBefore = await findingsCollection.countDocuments({ type: "PERFORMANCE" });
+
+    const runId = await startRun();
+
+    expect(await findingsCollection.countDocuments({ type: "SECURITY" })).toBe(securityBefore);
+    expect(await findingsCollection.countDocuments({ type: "PERFORMANCE" })).toBe(performanceBefore);
+    const audit = (await deps.findingRepo.listByRun(runId)).filter((finding) => finding.type === "SECURITY" || finding.type === "PERFORMANCE");
+    expect(audit.length).toBeGreaterThan(0);
+    expect(audit.every((finding) => finding.status === "RECURRING")).toBe(true);
+  }, 60_000);
+
+  it("does not resolve prior security findings when the security auditor is switched off", async () => {
+    const securityDocuments = connection.db.collection("findings").find({ type: "SECURITY", status: { $in: ["NEW", "RECURRING"] } });
+    const before = await securityDocuments.toArray();
+    expect(before.length).toBeGreaterThan(0);
+
+    const quietApp = buildApp({ ...deps, audit: { ...STRICT_AUDIT, securityEnabled: false } });
+    const login = await quietApp.inject({ method: "POST", url: "/auth/login", payload: { password: deps.dashboardPassword } });
+    const cookie = login.cookies.map((entry) => `${entry.name}=${entry.value}`).join("; ");
+    const started = await quietApp.inject({
+      method: "POST",
+      url: "/runs",
+      headers: { cookie },
+      payload: { mode: "smoke", targetBaseUrl: target.baseUrl },
+    });
+    await waitForRun(deps.runRepo, started.json<{ runId: string }>().runId);
+    await quietApp.close();
+
+    const after = await connection.db.collection("findings").find({ type: "SECURITY" }).toArray();
+    expect(after.filter((document) => document.status === "RESOLVED")).toEqual([]);
+    expect(after).toHaveLength(before.length);
+  }, 60_000);
+
   it("stores a sensitive-query-redacted URL on the run step", async () => {
     const started = await injectAuthed({ method: "POST", url: "/runs", payload: { mode: "smoke", targetBaseUrl: target.baseUrl } });
     const { runId } = started.json<{ runId: string }>();

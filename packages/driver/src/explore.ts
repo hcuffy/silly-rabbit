@@ -5,6 +5,7 @@ import { assessPageAuthentication, loginWithCredentials, navigateForAuthenticati
 import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
 import type { ObservationContext } from "./agent/agentSession.js";
 import { attachAudit } from "./audit/auditHandle.js";
+import { flushLateAudit } from "./audit/lateSignals.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
@@ -104,7 +105,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
 
     if (options.agent) {
-      return await runAgentExploration({
+      const agentObservations = await runAgentExploration({
         page,
         capture: handle,
         baseUrl: options.baseUrl,
@@ -117,6 +118,8 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         onBeforeAction: options.onBeforeAction,
         onObservation: options.onObservation,
       });
+      await flushLateAudit(agentObservations, handle.audit);
+      return agentObservations;
     }
 
     const observations: CapturedObservation[] = [];
@@ -180,6 +183,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       throw new Error("every planned route is excluded by routes.exclude; nothing to visit");
     }
 
+    await flushLateAudit(observations, handle.audit);
     return observations;
   } finally {
     await closeContextAndFinalizeVideo(context, recording);

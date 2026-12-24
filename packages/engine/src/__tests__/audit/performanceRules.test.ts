@@ -4,27 +4,39 @@ import { evaluateOversizedAsset, evaluatePageMetrics, evaluateSlowRequest, summa
 import type { PagePerformanceSample } from "../../audit/auditSignal.js";
 
 const thresholds = DEFAULT_AUDIT_CONFIG;
+const PAGE = "https://a.test/orders";
 
 describe("evaluatePageMetrics", () => {
   it("flags TTFB above 800 ms, LCP above 2500 ms and CLS above 0.1", () => {
-    const rules = evaluatePageMetrics({ ttfbMs: 801, lcpMs: 2501, cls: 0.11 }, thresholds).map((signal) => signal.rule);
+    const rules = evaluatePageMetrics({ url: PAGE, ttfbMs: 801, lcpMs: 2501, cls: 0.11 }, thresholds).map((signal) => signal.rule);
     expect(rules).toEqual(["slow-ttfb", "poor-lcp", "poor-cls"]);
   });
 
   it("does not flag values exactly at the threshold or metrics that were not measured", () => {
-    expect(evaluatePageMetrics({ ttfbMs: 800, lcpMs: 2500, cls: 0.1 }, thresholds)).toEqual([]);
-    expect(evaluatePageMetrics({}, thresholds)).toEqual([]);
+    expect(evaluatePageMetrics({ url: PAGE, ttfbMs: 800, lcpMs: 2500, cls: 0.1 }, thresholds)).toEqual([]);
+    expect(evaluatePageMetrics({ url: PAGE }, thresholds)).toEqual([]);
   });
 
   it("honours configured thresholds", () => {
     const strict = { ...thresholds, slowTtfbMs: 100, poorLcpMs: 500, poorCls: 0.01 };
-    expect(evaluatePageMetrics({ ttfbMs: 150, lcpMs: 600, cls: 0.02 }, strict)).toHaveLength(3);
+    expect(evaluatePageMetrics({ url: PAGE, ttfbMs: 150, lcpMs: 600, cls: 0.02 }, strict)).toHaveLength(3);
   });
 
   it("keeps signatures free of measured numbers so recurring findings dedupe across runs", () => {
-    const first = evaluatePageMetrics({ ttfbMs: 900 }, thresholds)[0];
-    const second = evaluatePageMetrics({ ttfbMs: 1500 }, thresholds)[0];
+    const first = evaluatePageMetrics({ url: PAGE, ttfbMs: 900 }, thresholds)[0];
+    const second = evaluatePageMetrics({ url: PAGE, ttfbMs: 1500 }, thresholds)[0];
     expect(first?.signature).toBe(second?.signature);
+  });
+});
+
+describe("evaluatePageMetrics page scoping", () => {
+  it("scopes page metric signatures to the page so two slow pages stay two findings", () => {
+    const first = evaluatePageMetrics({ url: "https://a.test/orders", ttfbMs: 900 }, thresholds)[0];
+    const second = evaluatePageMetrics({ url: "https://a.test/billing?token=zzz", ttfbMs: 900 }, thresholds)[0];
+
+    expect(first?.signature).not.toBe(second?.signature);
+    expect(second?.signature).not.toContain("zzz");
+    expect(second?.origin).toBe("https://a.test");
   });
 });
 

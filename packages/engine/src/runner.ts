@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
-import { computeDedupKey } from "./dedup.js";
+import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
+import { originOf } from "./audit/urlRedaction.js";
+import { computeDedupKey, isAuditFindingType } from "./dedup.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { runJudge, type JudgeOutcome, type JudgeRunOptions } from "./judge.js";
 import { memoizeJudgeVideoSource, mergeJudgeEvidence } from "./judgeMedia.js";
@@ -98,6 +100,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const findings: Finding[] = [];
   const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
+  const seenAuditDedupKeys = new Set<string>();
 
   for (const observation of input.observations) {
     const { screenId } = deriveScreenId(observation);
@@ -133,7 +136,14 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     dedupKeysByScreen.set(screenId, thisScreenDedupKeys);
     for (const draft of drafts) {
       const dedupKey = computeDedupKey(draft);
-      thisScreenDedupKeys.add(dedupKey);
+      if (isAuditFindingType(draft.type)) {
+        if (seenAuditDedupKeys.has(dedupKey)) {
+          continue;
+        }
+        seenAuditDedupKeys.add(dedupKey);
+      } else {
+        thisScreenDedupKeys.add(dedupKey);
+      }
 
       const existing = findingByDedupKey.get(dedupKey);
       if (existing) {
@@ -146,7 +156,11 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
   for (const [screenId, seenDedupKeys] of dedupKeysByScreen) {
     const openPrior = input.existingFindings.filter(
-      (f) => f.screenId === screenId && (f.status === "NEW" || f.status === "RECURRING") && !(isSmokeRun && f.type === "STATE_DIVERGENCE"),
+      (f) =>
+        f.screenId === screenId &&
+        !isAuditFindingType(f.type) &&
+        (f.status === "NEW" || f.status === "RECURRING") &&
+        !(isSmokeRun && f.type === "STATE_DIVERGENCE"),
     );
     for (const prior of openPrior) {
       if (!seenDedupKeys.has(prior.dedupKey)) {
@@ -154,6 +168,17 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       }
     }
   }
+
+  findings.push(
+    ...resolveStaleAuditFindings({
+      existingFindings: input.existingFindings,
+      seenDedupKeys: seenAuditDedupKeys,
+      visitedOrigins: new Set(input.observations.map((observation) => originOf(observation.url))),
+      audit: input.audit,
+      runId: input.runId,
+      now,
+    }),
+  );
 
   return {
     baselines: newBaselines,

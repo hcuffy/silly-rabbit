@@ -96,6 +96,32 @@ describe("sensitive query parameters", () => {
     expect(redactSensitiveQueryValues("https://app.example.com/x?page=2")).toBe("https://app.example.com/x?page=2");
   });
 
+  it("detects and redacts sensitive parameters carried in the URL fragment", () => {
+    const implicitFlow = `https://app.example.com/cb#access_token=${SECRET_QUERY_VALUE}&state=ok`;
+    const hashRoute = `https://app.example.com/#/cb?token=${SECRET_QUERY_VALUE}&page=2`;
+
+    expect(sensitiveQueryParameterNames(implicitFlow)).toEqual(["access_token"]);
+    expect(sensitiveQueryParameterNames(hashRoute)).toEqual(["token"]);
+    expect(JSON.stringify(evaluateSensitiveQuery(implicitFlow))).not.toContain(SECRET_QUERY_VALUE);
+    for (const url of [implicitFlow, hashRoute]) {
+      const redacted = redactSensitiveQueryValues(url);
+      expect(redacted).not.toContain(SECRET_QUERY_VALUE);
+    }
+    expect(redactSensitiveQueryValues(implicitFlow)).toContain("state=ok");
+    expect(redactSensitiveQueryValues(hashRoute)).toContain("#/cb?");
+    expect(redactSensitiveQueryValues(hashRoute)).toContain("page=2");
+  });
+
+  it("covers oauth and signed-url parameter names", () => {
+    const url = "https://app.example.com/?refresh_token=a&id_token=b&client_secret=c&code=d&sig=e&signature=f&session=g";
+    expect(sensitiveQueryParameterNames(url).sort()).toEqual(["client_secret", "code", "id_token", "refresh_token", "session", "sig", "signature"]);
+  });
+
+  it("leaves plain fragments without parameters alone", () => {
+    expect(sensitiveQueryParameterNames("https://app.example.com/#section-2")).toEqual([]);
+    expect(redactSensitiveQueryValues("https://app.example.com/#/orders")).toBe("https://app.example.com/#/orders");
+  });
+
   it("redactUrl drops the query and fragment", () => {
     expect(redactUrl("https://app.example.com/a/b?token=x#frag")).toBe("https://app.example.com/a/b");
   });

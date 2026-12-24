@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { detectStackTraceKind, evaluateServerErrorBody, MAX_INSPECTED_BODY_CHARACTERS } from "../../audit/stackTraceDetection.js";
+import {
+  detectStackTraceKind,
+  evaluateServerErrorBody,
+  isInspectableErrorContentType,
+  MAX_INSPECTED_BODY_CHARACTERS,
+} from "../../audit/stackTraceDetection.js";
 
 const NODE_TRACE = "Error: boom\n    at Object.<anonymous> (/srv/app/server.js:10:5)\n    at Module._compile (node:internal/modules/cjs/loader:1:1)";
 const PYTHON_TRACE = 'Traceback (most recent call last):\n  File "app.py", line 3, in <module>\nValueError: x';
@@ -49,5 +54,34 @@ describe("evaluateServerErrorBody", () => {
 
   it("ignores a 5xx response without a stack trace", () => {
     expect(evaluateServerErrorBody({ url: "https://a.test/x", status: 503, contentType: "text/html", body: "Service unavailable" })).toBeUndefined();
+  });
+});
+
+describe("stack trace detection stays linear on adversarial bodies", () => {
+  const ADVERSARIAL_BODIES: Array<[string, string]> = [
+    ["whitespace after at", `\n at ${" ".repeat(20_000)}`],
+    ["blank lines", "\n".repeat(20_000)],
+    ["blank lines then at", `${"\n \t".repeat(6_000)}at x`],
+    ["repeated at markers", "\n at ".repeat(4_000)],
+    ["repeated colons", `\n at ${":1".repeat(9_000)}`],
+    ["repeated fatal error markers", "Fatal error:".repeat(1_600)],
+    ["repeated stack trace markers", "Stack trace:    ".repeat(1_200)],
+    ["repeated rb markers", ".rb:1:in     ".repeat(1_400)],
+    ["long dotnet-like line", `\n at ${"a.".repeat(9_000)}`],
+  ];
+
+  it.each(ADVERSARIAL_BODIES)("finishes %s in under 50 ms", (_name, body) => {
+    const started = performance.now();
+    detectStackTraceKind(body);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it("still detects a Node trace written with CRLF line endings", () => {
+    expect(detectStackTraceKind("Error: x\r\n    at run (/srv/app.js:1:2)\r\n")).toBe("node");
+  });
+
+  it("only treats text-like content types as inspectable", () => {
+    expect(["text/html", "application/json", "application/xml", "application/javascript"].every(isInspectableErrorContentType)).toBe(true);
+    expect(["image/png", "application/octet-stream", ""].some(isInspectableErrorContentType)).toBe(false);
   });
 });

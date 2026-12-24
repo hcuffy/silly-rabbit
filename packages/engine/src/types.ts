@@ -1,3 +1,4 @@
+import type { AuditCategoryToggles } from "./audit/auditResolution.js";
 import type { Baseline, Finding, JudgeEvidence, PerformanceSummary, RunMode } from "@silly-rabbit/shared";
 import type { AuditSignal, PagePerformanceSample } from "./audit/auditSignal.js";
 import type { JudgeRunOptions } from "./judge.js";
@@ -40,6 +41,7 @@ export interface EngineLoopInput {
   judge: JudgeRunOptions;
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
+  audit?: AuditCategoryToggles;
 }
 
 export interface EngineLoopOutput {

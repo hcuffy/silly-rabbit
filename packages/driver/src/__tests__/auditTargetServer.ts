@@ -58,6 +58,9 @@ export async function startAuditTargetServer(): Promise<AuditTargetServer> {
         response.writeHead(200, { "content-type": "application/javascript" });
         response.end("/* slow */");
       });
+    } else if (pathname === "/api/late-boom") {
+      response.writeHead(500, { "content-type": "application/json" });
+      response.end(NODE_STACK_TRACE);
     } else if (pathname === "/api/boom") {
       response.writeHead(500, { "content-type": "text/plain" });
       response.end(NODE_STACK_TRACE);

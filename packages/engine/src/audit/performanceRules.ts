@@ -1,7 +1,7 @@
 import type { AuditConfig, PerformanceSummary } from "@silly-rabbit/shared";
 import { normalizeUrl } from "../screenId.js";
 import type { AuditSignal, PageMetrics, PagePerformanceSample } from "./auditSignal.js";
-import { redactUrl } from "./urlRedaction.js";
+import { originOf, redactUrl } from "./urlRedaction.js";
 
 export type PerformanceThresholds = Pick<AuditConfig, "slowRequestMs" | "maxAssetBytes" | "slowTtfbMs" | "poorLcpMs" | "poorCls">;
 
@@ -9,35 +9,49 @@ function performanceSignal(fields: Omit<AuditSignal, "category">): AuditSignal {
   return { category: "PERFORMANCE", ...fields };
 }
 
-export function evaluatePageMetrics(metrics: PageMetrics, thresholds: PerformanceThresholds): AuditSignal[] {
+function locationOf(rawUrl: string): string {
+  const location = redactUrl(rawUrl);
+  return location.startsWith("http") ? normalizeUrl(location) : location;
+}
+
+export interface PageMetricsInput extends PageMetrics {
+  url: string;
+}
+
+export function evaluatePageMetrics(page: PageMetricsInput, thresholds: PerformanceThresholds): AuditSignal[] {
+  const location = locationOf(page.url);
+  const origin = originOf(page.url);
   const signals: AuditSignal[] = [];
-  if (metrics.ttfbMs !== undefined && metrics.ttfbMs > thresholds.slowTtfbMs) {
+  if (page.ttfbMs !== undefined && page.ttfbMs > thresholds.slowTtfbMs) {
     signals.push(
       performanceSignal({
         rule: "slow-ttfb",
+        origin,
         severity: "LOW",
-        signature: "slow-ttfb",
-        summary: `Time to first byte was ${Math.round(metrics.ttfbMs)} ms (threshold ${thresholds.slowTtfbMs} ms)`,
+        signature: `slow-ttfb:${location}`,
+        summary: `Time to first byte was ${Math.round(page.ttfbMs)} ms (threshold ${thresholds.slowTtfbMs} ms)`,
       }),
     );
   }
-  if (metrics.lcpMs !== undefined && metrics.lcpMs > thresholds.poorLcpMs) {
+  if (page.lcpMs !== undefined && page.lcpMs > thresholds.poorLcpMs) {
     signals.push(
       performanceSignal({
         rule: "poor-lcp",
+        origin,
         severity: "MEDIUM",
-        signature: "poor-lcp",
-        summary: `Largest Contentful Paint was ${Math.round(metrics.lcpMs)} ms (threshold ${thresholds.poorLcpMs} ms)`,
+        signature: `poor-lcp:${location}`,
+        summary: `Largest Contentful Paint was ${Math.round(page.lcpMs)} ms (threshold ${thresholds.poorLcpMs} ms)`,
       }),
     );
   }
-  if (metrics.cls !== undefined && metrics.cls > thresholds.poorCls) {
+  if (page.cls !== undefined && page.cls > thresholds.poorCls) {
     signals.push(
       performanceSignal({
         rule: "poor-cls",
+        origin,
         severity: "MEDIUM",
-        signature: "poor-cls",
-        summary: `Cumulative Layout Shift was ${metrics.cls.toFixed(3)} (threshold ${thresholds.poorCls})`,
+        signature: `poor-cls:${location}`,
+        summary: `Cumulative Layout Shift was ${page.cls.toFixed(3)} (threshold ${thresholds.poorCls})`,
       }),
     );
   }
@@ -56,9 +70,7 @@ function toMebibytes(bytes: number): string {
 }
 
 function requestSignature(rule: string, timing: RequestTiming): string {
-  const location = redactUrl(timing.url);
-  const normalized = location.startsWith("http") ? normalizeUrl(location) : location;
-  return `${rule}:${timing.method}:${normalized}`;
+  return `${rule}:${timing.method}:${locationOf(timing.url)}`;
 }
 
 export function evaluateSlowRequest(timing: RequestTiming, thresholds: PerformanceThresholds): AuditSignal | undefined {
@@ -67,6 +79,7 @@ export function evaluateSlowRequest(timing: RequestTiming, thresholds: Performan
   }
   return performanceSignal({
     rule: "slow-request",
+    origin: originOf(timing.url),
     severity: "MEDIUM",
     signature: requestSignature("slow-request", timing),
     summary: `${timing.method} ${redactUrl(timing.url)} took ${Math.round(timing.durationMs)} ms (threshold ${thresholds.slowRequestMs} ms)`,
@@ -79,6 +92,7 @@ export function evaluateOversizedAsset(timing: RequestTiming, thresholds: Perfor
   }
   return performanceSignal({
     rule: "oversized-asset",
+    origin: originOf(timing.url),
     severity: "MEDIUM",
     signature: requestSignature("oversized-asset", timing),
     summary: `${redactUrl(timing.url)} transferred ${toMebibytes(timing.bodyBytes)} MiB (threshold ${toMebibytes(thresholds.maxAssetBytes)} MiB)`,

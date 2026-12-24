@@ -5,6 +5,8 @@ import {
   evaluateOpenerLinks,
   evaluateSensitiveQuery,
   evaluateServerErrorBody,
+  isInspectableErrorContentType,
+  MAX_INSPECTED_CONTENT_LENGTH_BYTES,
   type AuditSignal,
   type CookieFlags,
 } from "@silly-rabbit/engine";
@@ -36,10 +38,14 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
   const collector = createSignalCollector();
 
   const inspectErrorBody = async (response: Response): Promise<void> => {
+    const headers = response.headers();
+    const contentType = headers["content-type"] ?? "";
+    const declaredLength = Number(headers["content-length"] ?? 0);
+    if (!isInspectableErrorContentType(contentType) || declaredLength > MAX_INSPECTED_CONTENT_LENGTH_BYTES) {
+      return;
+    }
     const body = await response.text();
-    collector.record(
-      evaluateServerErrorBody({ url: response.url(), status: response.status(), contentType: response.headers()["content-type"] ?? "", body }),
-    );
+    collector.record(evaluateServerErrorBody({ url: response.url(), status: response.status(), contentType, body }));
   };
 
   page.on("response", (response) => {

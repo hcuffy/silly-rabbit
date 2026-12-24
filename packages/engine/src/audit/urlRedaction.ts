@@ -24,7 +24,34 @@ const SENSITIVE_QUERY_PARAMETER_NAMES: ReadonlySet<string> = new Set([
   "jwt",
   "access_token",
   "auth",
+  "refresh_token",
+  "id_token",
+  "client_secret",
+  "code",
+  "sig",
+  "signature",
+  "session",
 ]);
+
+const REDACTED_VALUE = "[redacted]";
+
+interface FragmentParameters {
+  prefix: string;
+  parameters: URLSearchParams;
+}
+
+function fragmentParametersOf(url: URL): FragmentParameters | undefined {
+  const fragment = url.hash.slice(1);
+  const queryStart = fragment.indexOf("?");
+  if (queryStart >= 0) {
+    return { prefix: fragment.slice(0, queryStart + 1), parameters: new URLSearchParams(fragment.slice(queryStart + 1)) };
+  }
+  return fragment.includes("=") ? { prefix: "", parameters: new URLSearchParams(fragment) } : undefined;
+}
+
+function isSensitiveName(name: string): boolean {
+  return SENSITIVE_QUERY_PARAMETER_NAMES.has(name.toLowerCase());
+}
 
 export function sensitiveQueryParameterNames(rawUrl: string): string[] {
   const url = parseUrl(rawUrl);
@@ -32,27 +59,38 @@ export function sensitiveQueryParameterNames(rawUrl: string): string[] {
     return [];
   }
   const names = new Set<string>();
-  for (const [name, value] of url.searchParams) {
-    if (value !== "" && SENSITIVE_QUERY_PARAMETER_NAMES.has(name.toLowerCase())) {
-      names.add(name.toLowerCase());
+  const collections = [url.searchParams, fragmentParametersOf(url)?.parameters];
+  for (const parameters of collections) {
+    for (const [name, value] of parameters ?? []) {
+      if (value !== "" && isSensitiveName(name)) {
+        names.add(name.toLowerCase());
+      }
     }
   }
   return [...names];
 }
 
-const REDACTED_VALUE = "[redacted]";
+function redactParameters(parameters: URLSearchParams): boolean {
+  let changed = false;
+  for (const name of new Set(parameters.keys())) {
+    if (isSensitiveName(name)) {
+      parameters.set(name, REDACTED_VALUE);
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 export function redactSensitiveQueryValues(rawUrl: string): string {
   const url = parseUrl(rawUrl);
   if (!url) {
     return rawUrl;
   }
-  let changed = false;
-  for (const name of new Set(url.searchParams.keys())) {
-    if (SENSITIVE_QUERY_PARAMETER_NAMES.has(name.toLowerCase())) {
-      url.searchParams.set(name, REDACTED_VALUE);
-      changed = true;
-    }
+  const queryChanged = redactParameters(url.searchParams);
+  const fragment = fragmentParametersOf(url);
+  const fragmentChanged = fragment !== undefined && redactParameters(fragment.parameters);
+  if (fragment && fragmentChanged) {
+    url.hash = `${fragment.prefix}${fragment.parameters.toString()}`;
   }
-  return changed ? url.toString() : rawUrl;
+  return queryChanged || fragmentChanged ? url.toString() : rawUrl;
 }

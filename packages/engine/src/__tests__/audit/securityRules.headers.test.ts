@@ -29,6 +29,12 @@ describe("evaluateDocumentHeaders", () => {
     expect(rulesFor("http://127.0.0.1:8080/", {})).not.toContain("hsts-missing");
   });
 
+  it("skips HSTS for https://localhost and https://127.0.0.1 but not other https hosts", () => {
+    expect(rulesFor("https://localhost:3000/", {})).not.toContain("hsts-missing");
+    expect(rulesFor("https://127.0.0.1:8443/", {})).not.toContain("hsts-missing");
+    expect(rulesFor("https://app.example.com/", {})).toContain("hsts-missing");
+  });
+
   it("does not evaluate HSTS on a non-local plain http origin", () => {
     expect(rulesFor("http://staging.example.com/", {})).not.toContain("hsts-missing");
   });

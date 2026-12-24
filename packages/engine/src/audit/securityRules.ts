@@ -10,8 +10,8 @@ function securitySignal(fields: Omit<AuditSignal, "category">): AuditSignal {
   return { category: "SECURITY", ...fields };
 }
 
-function isLoopbackHttp(url: URL): boolean {
-  return url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]");
+function isLoopbackHost(url: URL): boolean {
+  return url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
 }
 
 function lowercaseHeaders(headers: Readonly<Record<string, string>>): Map<string, string> {
@@ -28,6 +28,7 @@ function missingHeaderSignals(url: URL, headers: Map<string, string>): AuditSign
   if (contentSecurityPolicy === undefined) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "csp-missing",
         severity: "MEDIUM",
         signature: `csp-missing:${origin}`,
@@ -39,6 +40,7 @@ function missingHeaderSignals(url: URL, headers: Map<string, string>): AuditSign
   if (contentTypeOptions === undefined || !contentTypeOptions.toLowerCase().includes("nosniff")) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "content-type-options-missing",
         severity: "LOW",
         signature: `content-type-options-missing:${origin}`,
@@ -50,6 +52,7 @@ function missingHeaderSignals(url: URL, headers: Map<string, string>): AuditSign
   if (!headers.has("x-frame-options") && !hasFrameAncestors) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "frame-protection-missing",
         severity: "MEDIUM",
         signature: `frame-protection-missing:${origin}`,
@@ -60,6 +63,7 @@ function missingHeaderSignals(url: URL, headers: Map<string, string>): AuditSign
   if (url.protocol === "https:" && !headers.has("strict-transport-security")) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "hsts-missing",
         severity: "MEDIUM",
         signature: `hsts-missing:${origin}`,
@@ -70,6 +74,7 @@ function missingHeaderSignals(url: URL, headers: Map<string, string>): AuditSign
   if (!headers.has("referrer-policy")) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "referrer-policy-missing",
         severity: "LOW",
         signature: `referrer-policy-missing:${origin}`,
@@ -86,6 +91,7 @@ function disclosureSignals(origin: string, headers: Map<string, string>): AuditS
   if (poweredBy !== undefined) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "x-powered-by-disclosure",
         severity: "LOW",
         signature: `x-powered-by-disclosure:${origin}`,
@@ -97,6 +103,7 @@ function disclosureSignals(origin: string, headers: Map<string, string>): AuditS
   if (server !== undefined && SERVER_VERSION_PATTERN.test(server)) {
     signals.push(
       securitySignal({
+        origin: origin,
         rule: "server-version-disclosure",
         severity: "LOW",
         signature: `server-version-disclosure:${origin}`,
@@ -113,7 +120,7 @@ export function evaluateDocumentHeaders(input: DocumentResponseInput): AuditSign
     return [];
   }
   const headers = lowercaseHeaders(input.headers);
-  const missing = missingHeaderSignals(url, headers).filter((signal) => !(signal.rule === "hsts-missing" && isLoopbackHttp(url)));
+  const missing = missingHeaderSignals(url, headers).filter((signal) => !(signal.rule === "hsts-missing" && isLoopbackHost(url)));
   return [...missing, ...disclosureSignals(url.origin, headers)];
 }
 
@@ -141,6 +148,7 @@ export function evaluateCookies(pageUrl: string, cookies: readonly CookieFlags[]
     if (authLike && !cookie.httpOnly) {
       signals.push(
         securitySignal({
+          origin: origin,
           rule: "cookie-missing-httponly",
           severity: "MEDIUM",
           signature: `cookie-missing-httponly:${origin}:${cookie.name}`,
@@ -151,6 +159,7 @@ export function evaluateCookies(pageUrl: string, cookies: readonly CookieFlags[]
     if (isHttps && !cookie.secure) {
       signals.push(
         securitySignal({
+          origin: origin,
           rule: "cookie-missing-secure",
           severity: authLike ? "MEDIUM" : "LOW",
           signature: `cookie-missing-secure:${origin}:${cookie.name}`,
@@ -161,6 +170,7 @@ export function evaluateCookies(pageUrl: string, cookies: readonly CookieFlags[]
     if (cookie.sameSite === "None" && !cookie.secure) {
       signals.push(
         securitySignal({
+          origin: origin,
           rule: "cookie-samesite-none-insecure",
           severity: "MEDIUM",
           signature: `cookie-samesite-none-insecure:${origin}:${cookie.name}`,
@@ -178,6 +188,7 @@ export function evaluateMixedContent(documentUrl: string, requestUrl: string): A
   }
   const redactedRequest = redactUrl(requestUrl);
   return securitySignal({
+    origin: originOf(documentUrl),
     rule: "mixed-content",
     severity: "MEDIUM",
     signature: `mixed-content:${originOf(documentUrl)}:${redactedRequest}`,
@@ -193,6 +204,7 @@ export function evaluateSensitiveQuery(url: string): AuditSignal[] {
   const location = `${parsed.origin}${parsed.pathname}`;
   return sensitiveQueryParameterNames(url).map((name) =>
     securitySignal({
+      origin: parsed.origin,
       rule: "sensitive-query-param",
       severity: "MEDIUM",
       signature: `sensitive-query-param:${location}:${name}`,
@@ -206,6 +218,7 @@ export function evaluateOpenerLinks(pageUrl: string, linkCount: number): AuditSi
     return undefined;
   }
   return securitySignal({
+    origin: originOf(pageUrl),
     rule: "reverse-tabnabbing",
     severity: "LOW",
     signature: `reverse-tabnabbing:${redactUrl(pageUrl)}`,

@@ -20,7 +20,7 @@ interface AuditSummaryPanelProps {
 }
 
 export function AuditSummaryPanel({ findings, performanceSummary }: AuditSummaryPanelProps) {
-  const securityFindings = findings.filter((finding) => finding.type === "SECURITY");
+  const securityFindings = findings.filter((finding) => finding.type === "SECURITY" && (finding.status === "NEW" || finding.status === "RECURRING"));
   if (securityFindings.length === 0 && !performanceSummary) {
     return null;
   }

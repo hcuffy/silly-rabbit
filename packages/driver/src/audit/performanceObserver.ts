@@ -90,7 +90,10 @@ export async function attachPerformanceObserver(page: Page, thresholds: Performa
       if (documentReading) {
         sampledDocuments.add(documentReading.documentId);
       }
-      const signals = [...collector.drain(), ...(documentReading ? evaluatePageMetrics(documentReading.metrics, thresholds) : [])];
+      const signals = [
+        ...collector.drain(),
+        ...(documentReading ? evaluatePageMetrics({ url: page.url(), ...documentReading.metrics }, thresholds) : []),
+      ];
       const counts = { slowRequestCount, oversizedAssetCount, failedSubresourceCount };
       slowRequestCount = 0;
       oversizedAssetCount = 0;

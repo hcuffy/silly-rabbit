@@ -25,7 +25,7 @@ function auditFinding({ id, type, rule, summary, severity }: AuditFindingFields)
     screenId: "screen-1",
     type,
     severity,
-    audit: { rule, summary },
+    audit: { rule, summary, origin: "https://dev.example" },
     evidence: {},
     dedupKey: id,
     status: "NEW",
@@ -133,6 +133,37 @@ describe("RunDetail — security and performance audit", () => {
 
     await user.click(screen.getByRole("button", { name: "Other (0)" }));
     expect(screen.getByText("No findings in this category.")).toBeInTheDocument();
+  });
+
+  it("counts only NEW and RECURRING security findings in the summary", async () => {
+    const resolved = {
+      ...auditFinding({
+        id: "44444444-4444-4444-8444-444444444444",
+        type: "SECURITY",
+        rule: "hsts-missing",
+        summary: "HSTS missing",
+        severity: "HIGH",
+      }),
+      status: "RESOLVED",
+    };
+    const dismissed = {
+      ...auditFinding({
+        id: "55555555-5555-4555-8555-555555555555",
+        type: "SECURITY",
+        rule: "csp-missing",
+        summary: "CSP missing",
+        severity: "HIGH",
+      }),
+      status: "DISMISSED",
+    };
+    const recurring = {
+      ...auditFinding({ id: "66666666-6666-4666-8666-666666666666", type: "SECURITY", rule: "mixed-content", summary: "Mixed", severity: "MEDIUM" }),
+      status: "RECURRING",
+    };
+    renderRunDetail({ ...AUDITED_RUN, findings: [...AUDITED_RUN.findings, resolved, dismissed, recurring] });
+
+    const panel = await screen.findByRole("region", { name: "Security and performance summary" });
+    expect(within(panel).getByText(/Security: 3 finding\(s\) · 0 high · 2 medium · 1 low/)).toBeInTheDocument();
   });
 
   it("omits the audit panel when a run has neither security findings nor a performance summary", async () => {

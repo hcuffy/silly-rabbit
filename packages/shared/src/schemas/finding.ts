@@ -23,7 +23,7 @@ export const FindingSchema = z.object({
   reasoning: z.string().optional(),
   confidence: z.number().min(0).max(1).optional(),
   explanation: z.string().optional(),
-  audit: z.object({ rule: z.string(), summary: z.string() }).optional(),
+  audit: z.object({ rule: z.string(), summary: z.string(), origin: z.string() }).optional(),
   escalatedToOpus: z.boolean().optional(),
   humanVerdict: z.enum(["confirmed_issue", "intended_behavior"]).optional(),
   evidence: z.object({

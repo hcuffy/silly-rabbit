@@ -4,7 +4,7 @@ import { parseBrowserMetrics } from "../../audit/browserProbes.js";
 import { createSignalCollector } from "../../audit/signalCollector.js";
 
 function signal(signature: string): AuditSignal {
-  return { category: "SECURITY", rule: "csp-missing", severity: "MEDIUM", signature, summary: "summary" };
+  return { category: "SECURITY", rule: "csp-missing", origin: "https://a.test", severity: "MEDIUM", signature, summary: "summary" };
 }
 
 describe("createSignalCollector", () => {

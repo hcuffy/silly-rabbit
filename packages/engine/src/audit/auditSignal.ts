@@ -5,6 +5,7 @@ export type AuditSeverity = "LOW" | "MEDIUM" | "HIGH";
 export interface AuditSignal {
   category: AuditCategory;
   rule: string;
+  origin: string;
   severity: AuditSeverity;
   signature: string;
   summary: string;
