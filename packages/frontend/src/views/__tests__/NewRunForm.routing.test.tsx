@@ -22,7 +22,8 @@ const STATUS_WITH_ANTHROPIC_AND_XAI = {
   ],
   configuredProviderIds: ["anthropic", "xai"],
   availableTiers: ["fast", "standard"],
-  defaultPick: { providerId: "xai", model: "grok-4-fast", tier: "fast" },
+  recommendedDefault: { providerId: "xai", model: "grok-4-fast", tier: "fast" },
+  videoJudgeReady: false,
 };
 
 function stubFetch(status: unknown) {
@@ -118,7 +119,7 @@ describe("NewRunForm — AI provider routing selector", () => {
   });
 
   it("warns when no provider is configured and stays usable when the status call fails", async () => {
-    stubFetch({ providers: [], configuredProviderIds: [], availableTiers: [], defaultPick: null });
+    stubFetch({ providers: [], configuredProviderIds: [], availableTiers: [], recommendedDefault: null, videoJudgeReady: false });
     const { unmount } = renderWithClient(<NewRunForm onCreated={vi.fn()} />);
     expect(await screen.findByText(/No LLM provider is configured on the server/)).toBeInTheDocument();
     unmount();

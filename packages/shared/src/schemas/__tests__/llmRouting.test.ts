@@ -16,7 +16,8 @@ describe("llmRouting schemas", () => {
       ],
       configuredProviderIds: ["anthropic"],
       availableTiers: ["fast"],
-      defaultPick: { providerId: "anthropic", model: "claude-haiku-4-5", tier: "fast" },
+      recommendedDefault: { providerId: "anthropic", model: "claude-haiku-4-5", tier: "fast" },
+      videoJudgeReady: false,
     });
     expect(Object.keys(parsed.providers[0] ?? {}).sort()).toEqual(["configured", "id", "models"]);
   });

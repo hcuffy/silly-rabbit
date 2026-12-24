@@ -4,6 +4,7 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createSessionExpiry, passwordMatches, signSessionToken, verifySessionToken, SESSION_COOKIE_NAME } from "./auth.js";
+import { registerAuthProfileRoutes } from "./authProfileRoutes.js";
 import { registerCancelDeleteRoutes } from "./cancelDeleteRoutes.js";
 import { registerCycleRoutes } from "./cycleRoutes.js";
 import { startExplorerRun, type ExplorerRunLifecycleDeps } from "./explorerRunLifecycle.js";
@@ -12,6 +13,7 @@ import { registerFindingRoutes } from "./findingRoutes.js";
 import { registerLoginStateRoutes } from "./loginStateRoutes.js";
 import { registerNavMapRoutes } from "./navMapRoutes.js";
 import { registerProviderRoutes } from "./providerRoutes.js";
+import { registerRunReportRoutes } from "./runReportRoutes.js";
 import { registerRunRoutes } from "./runRoutes.js";
 import { registerRunVideoRoutes } from "./runVideoRoutes.js";
 import { registerSafetyConfirmRoutes } from "./safetyConfirmRoutes.js";
@@ -195,6 +197,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerRunRoutes(app, deps);
   registerSafetyConfirmRoutes(app, deps);
   registerProviderRoutes(app, deps);
+  registerAuthProfileRoutes(app, deps);
+  registerRunReportRoutes(app, deps);
   const { videoDirectory } = deps;
   if (videoDirectory) {
     registerRunVideoRoutes(app, { ...deps, videoDirectory });

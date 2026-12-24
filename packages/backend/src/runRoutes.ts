@@ -2,18 +2,21 @@ import type { ResolvedRunRequest } from "@silly-rabbit/format";
 import { loadRunFileByName, RunFileError } from "@silly-rabbit/driver";
 import {
   AllowedActionsSchema,
+  AuthProfileNameSchema,
   describeAllowedActionsMisuse,
   describeSmokeCharter,
   RouteScopeSchema,
   RoutingPreferenceSchema,
   RunBudgetSchema,
   RunModeSchema,
+  TestPillarsSchema,
   type Run,
 } from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import { RunCapacityError, startRun } from "./orchestrator.js";
+import { applyQuickLaunchOptions, QuickLaunchRejectedError } from "./quickLaunchResolution.js";
 import { RunConfigError } from "./runConfig.js";
 import { describeRoutingProblem } from "./routingValidation.js";
 import {
@@ -35,6 +38,8 @@ const CreateRunBodySchema = z
     recordVideo: z.boolean().optional(),
     routing: RoutingPreferenceSchema.optional(),
     allowedActions: AllowedActionsSchema.optional(),
+    pillars: TestPillarsSchema.optional(),
+    authProfile: AuthProfileNameSchema.optional(),
   })
   .superRefine((body, context) => {
     const mode = body.mode ?? "charter";
@@ -117,7 +122,7 @@ function rejectRunRequest(reply: FastifyReply, error: unknown, startedRuns: Star
   if (error instanceof RunCapacityError) {
     return reply.status(429).send({ error: error.message, runs: startedRuns });
   }
-  if (error instanceof RunRequestRejectedError || error instanceof RunConfigError) {
+  if (error instanceof RunRequestRejectedError || error instanceof RunConfigError || error instanceof QuickLaunchRejectedError) {
     return reply.status(400).send({ error: error.message, runs: startedRuns });
   }
   throw error;
@@ -144,7 +149,12 @@ export function registerRunRoutes(app: FastifyInstance, deps: AppDeps): void {
         return reply.status(400).send({ error: routingProblem });
       }
       const charter = runFields.charter ?? describeSmokeCharter(new URL(targetBaseUrl).host);
-      const run = await startRun({ ...runFields, mode, charter, targetBaseUrl }, resolvedDeps);
+      const launchDeps = await applyQuickLaunchOptions(resolvedDeps, {
+        targetBaseUrl,
+        pillars: runFields.pillars,
+        authProfile: runFields.authProfile,
+      });
+      const run = await startRun({ ...runFields, mode, charter, targetBaseUrl }, launchDeps);
       return reply.status(202).send({ runId: run.id, status: run.status, mode: run.mode });
     } catch (error) {
       return rejectRunRequest(reply, error, []);

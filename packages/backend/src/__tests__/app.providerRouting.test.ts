@@ -109,7 +109,7 @@ describe("Fastify app — GET /providers/status and routing on POST /runs", () =
     const status = response.json<ProvidersStatus>();
     expect(status.configuredProviderIds).toEqual(["anthropic", "openai"]);
     expect(status.availableTiers).toEqual(["fast", "standard", "judge"]);
-    expect(status.defaultPick).toEqual({ providerId: "openai", model: "gpt-5-mini", tier: "fast" });
+    expect(status.recommendedDefault).toEqual({ providerId: "openai", model: "gpt-5-mini", tier: "fast" });
     expect(status.providers.find((provider) => provider.id === "xai")).toMatchObject({ configured: false });
     expect(response.body).not.toContain(ANTHROPIC_KEY);
     expect(response.body).not.toContain(OPENAI_KEY);
@@ -118,7 +118,13 @@ describe("Fastify app — GET /providers/status and routing on POST /runs", () =
   it("reports an empty status when routing is not wired into the server", async () => {
     await buildAuthedApp(undefined);
     const response = await injectAuthed({ method: "GET", url: "/providers/status" });
-    expect(response.json<ProvidersStatus>()).toEqual({ providers: [], configuredProviderIds: [], availableTiers: [], defaultPick: null });
+    expect(response.json<ProvidersStatus>()).toEqual({
+      providers: [],
+      configuredProviderIds: [],
+      availableTiers: [],
+      recommendedDefault: null,
+      videoJudgeReady: false,
+    });
   });
 
   it("rejects a routing preference for a provider that is not configured", async () => {

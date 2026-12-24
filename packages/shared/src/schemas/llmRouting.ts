@@ -55,7 +55,8 @@ export const ProvidersStatusSchema = z.object({
   providers: z.array(ProviderStatusSchema),
   configuredProviderIds: z.array(ProviderIdSchema),
   availableTiers: z.array(ModelTierSchema),
-  defaultPick: ProviderSelectionSchema.nullable(),
+  recommendedDefault: ProviderSelectionSchema.nullable(),
+  videoJudgeReady: z.boolean(),
 });
 
 export type ProviderModelStatus = z.infer<typeof ProviderModelStatusSchema>;

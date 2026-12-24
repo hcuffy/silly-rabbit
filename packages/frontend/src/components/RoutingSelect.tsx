@@ -4,20 +4,21 @@ import { useProvidersStatus } from "../lib/providerQueries.js";
 import { FieldHint } from "./FieldHint.js";
 
 interface RoutingSelectProps {
+  id?: string;
   value: RoutingPreference;
   onChange: (value: RoutingPreference) => void;
 }
 
-export function RoutingSelect({ value, onChange }: RoutingSelectProps) {
+export function RoutingSelect({ id = "routing", value, onChange }: RoutingSelectProps) {
   const statusQuery = useProvidersStatus();
   const status = statusQuery.data;
   const configured = new Set(status?.configuredProviderIds ?? []);
-  const defaultPick = status?.defaultPick;
+  const recommendedDefault = status?.recommendedDefault;
 
   return (
     <>
       <div className="field-label">
-        <label htmlFor="routing">AI provider</label>
+        <label htmlFor={id}>AI provider</label>
         <FieldHint
           text={
             "Auto routes routine navigation to the cheapest configured model and escalates to a stronger one only when the run gets stuck " +
@@ -25,7 +26,7 @@ export function RoutingSelect({ value, onChange }: RoutingSelectProps) {
           }
         />
       </div>
-      <select id="routing" value={value} onChange={(event) => onChange(event.target.value as RoutingPreference)}>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value as RoutingPreference)}>
         <option value="auto">{AUTO_ROUTING_LABEL}</option>
         {PROVIDER_IDS.map((providerId) => (
           <option key={providerId} value={providerId} disabled={status !== undefined && !configured.has(providerId)}>
@@ -38,9 +39,9 @@ export function RoutingSelect({ value, onChange }: RoutingSelectProps) {
       {status && status.configuredProviderIds.length === 0 && (
         <p className="field-note">No LLM provider is configured on the server. Smoke runs work without one; agent runs and judging need one.</p>
       )}
-      {defaultPick && value === "auto" && (
+      {recommendedDefault && value === "auto" && (
         <p className="field-note">
-          Routine steps start on {defaultPick.model} ({PROVIDER_LABELS[defaultPick.providerId]}).
+          Routine steps start on {recommendedDefault.model} ({PROVIDER_LABELS[recommendedDefault.providerId]}).
         </p>
       )}
     </>

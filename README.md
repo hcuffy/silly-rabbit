@@ -137,6 +137,25 @@ Every smoke, charter and agent run also watches the browser it already drives, a
 - **Tuning:** `AUDIT_SECURITY_ENABLED` and `AUDIT_PERFORMANCE_ENABLED` (both default on), `PERF_SLOW_REQUEST_MS` (2000), `PERF_MAX_ASSET_BYTES` (1048576), `PERF_SLOW_TTFB_MS` (800), `PERF_POOR_LCP_MS` (2500) and `PERF_POOR_CLS` (0.1). See `.env.example`.
 - **Limits:** this is a passive observer of the pages a run visits, not a scanner. A clean result is not a security assessment. Response headers can differ per route, so a header present on the first page of an origin but missing elsewhere is reported once per origin only. A request or error response from another origin is attributed to the page that was visited, so it resolves with that page's origin. Security findings and slow-request / oversized-asset findings are keyed by rule and URL, not by which screen happened to be visited first; they resolve only when their origin is visited again, that auditor is enabled, and the signal did not recur. Page metrics findings are keyed per page. Exploratory (D8) and session-replay runs are unchanged.
 
+## Quick launch, saved logins and audit reports
+
+The dashboard home opens on **Test any URL**: paste an `http(s)://` URL, optionally describe a goal in plain English, choose which pillars to test, and click **Run Audit**. Compact pills above the form show which providers are ready (Claude login, API keys by name, the cheapest default model, whether the video judge can run), from `GET /providers/status`. That endpoint returns booleans and model names only, never a key, prefix or length: `configured` per provider, `recommendedDefault` (the cheapest configured `fast` model) and `videoJudgeReady` (a configured provider has a video-capable judge model and `RUN_VIDEO_DIR` is available). `claude-cli` is only probed (`claude --version`, 10 s timeout, cached for 60 s) when `CLAUDE_CLI_ENABLED=true`; its credential files are never read.
+
+| Pillar      | What it switches on                                                                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security    | The passive security audit (`AUDIT_SECURITY_ENABLED` still wins: a pillar can turn an audit off for one run, never on if the operator disabled it). |
+| Performance | The passive performance audit and the run's `performanceSummary`, with the same operator override.                                                  |
+| Features    | With a goal, an `agent` run drives the page toward it (needs a configured provider); without a goal the run is a `smoke` run.                       |
+| UI/UX       | Records a video of the run so the judge can see it. There is no separate UI/UX engine: visual findings come from the same judge as every other run. |
+
+All four are on by default; at least one is required. The same fields are accepted by `POST /runs` as `pillars` and `authProfile`, and `pillars` is stored on the run.
+
+**Saved logins (no passwords stored).** Drop a Playwright `storageState` JSON file into `STORAGE_STATE_DIR` (default `~/.silly-rabbit/storage-states`) named like `work-login.json`. `GET /auth-profiles` lists the names only (`^[a-zA-Z0-9._-]+$`, at most 100 characters); contents are never returned or logged. Files named like a target-profile UUID, symlinks, directories and anything that resolves outside the directory are ignored or rejected. A run started with `authProfile` uses that file in place of any configured credentials or stored target-profile login, and the file must be a valid storage-state document of at most 5 MiB. Treat these files like passwords.
+
+**Safety still applies.** Quick launch checks the target against `ALLOWED_DOMAINS` and the production-URL guard before a run is created and answers `400` with the reason; it cannot widen either list.
+
+**Audit reports.** `GET /runs/:id/report?format=markdown|json` (default `markdown`) downloads a self-contained report for a completed or in-progress run as `silly-rabbit-run-<id>.md` / `.json`, with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. It holds run metadata (UTC timestamps, duration, cost, per-model usage, judge evidence mode, pillars), the performance summary table, active (`NEW`/`RECURRING`) findings grouped by category (Security, Performance, UI/UX, Functional) and ordered by severity, and counts of resolved and dismissed findings. Every URL goes through the sensitive-query redaction; cookies, headers, environment values and the saved-login file path are never included, and each finding carries at most 10 console messages and 10 network errors. The same report is available to MCP clients as `export_run_report` in the full install; trial mode (`@silly-rabbit/mcp`) points to the full install for it.
+
 ## Agent mode and AI providers
 
 Agent mode (`mode: agent`) lets a model drive the browser toward a charter. It is built to spend as few tokens as possible and to never take the model's word for the result:

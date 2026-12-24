@@ -1,0 +1,28 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { generateRunReport, REPORT_FORMATS, REPORT_FORMAT_DETAILS, renderRunReport, type RunReportDeps } from "./runReportExport.js";
+
+const SAFE_ID_PATTERN = /[^a-zA-Z0-9-]/g;
+
+const ReportQuerySchema = z.object({ format: z.enum(REPORT_FORMATS).default("markdown") });
+
+export function registerRunReportRoutes(app: FastifyInstance, deps: RunReportDeps): void {
+  app.get<{ Params: { id: string }; Querystring: { format?: string } }>("/runs/:id/report", async (request, reply) => {
+    const query = ReportQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      return reply.status(400).send({ error: "format must be markdown or json" });
+    }
+    const report = await generateRunReport(request.params.id, deps);
+    if (!report) {
+      return reply.status(404).send({ error: "run not found" });
+    }
+    const { extension, contentType } = REPORT_FORMAT_DETAILS[query.data.format];
+    const safeId = report.run.id.replaceAll(SAFE_ID_PATTERN, "");
+    return reply
+      .header("content-type", contentType)
+      .header("content-disposition", `attachment; filename="silly-rabbit-run-${safeId}.${extension}"`)
+      .header("x-content-type-options", "nosniff")
+      .header("cache-control", "no-store")
+      .send(renderRunReport(report, query.data.format));
+  });
+}

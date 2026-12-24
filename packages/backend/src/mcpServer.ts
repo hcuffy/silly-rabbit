@@ -8,6 +8,7 @@ import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { closeMongo, connectMongo } from "./db/connection.js";
 import { registerMcpCancelDeleteTools } from "./mcpCancelDeleteTools.js";
 import { registerMcpNavMapTools } from "./mcpNavMapTools.js";
+import { registerMcpReportTools } from "./mcpReportTools.js";
 import { registerMcpTools, type McpToolDeps } from "./mcpTools.js";
 import { AppMapRepo } from "./repos/appMapRepo.js";
 import { BaselineRepo } from "./repos/baselineRepo.js";
@@ -146,6 +147,7 @@ async function main(): Promise<void> {
   registerMcpTools(mcpServer, mcpToolDeps);
   registerMcpCancelDeleteTools(mcpServer, mcpToolDeps);
   registerMcpNavMapTools(mcpServer, mcpToolDeps);
+  registerMcpReportTools(mcpServer, mcpToolDeps);
 
   const transport = new StdioServerTransport();
   await mcpServer.connect(transport);

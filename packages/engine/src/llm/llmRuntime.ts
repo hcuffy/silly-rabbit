@@ -94,6 +94,7 @@ export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
     async status() {
       const configured = await detectConfiguredProviders(credentials, probe);
       const router = createModelRouter(configured, DEFAULT_ROUTING_PREFERENCE, catalog);
+      const configuredEntries = configured.flatMap((id) => catalogEntriesForProvider(id, catalog));
       return {
         providers: PROVIDER_IDS.map((id) => ({
           id,
@@ -107,7 +108,8 @@ export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
         })),
         configuredProviderIds: configured,
         availableTiers: router.availableTiers(),
-        defaultPick: router.selectForTier("fast") ?? null,
+        recommendedDefault: router.selectForTier("fast") ?? null,
+        videoJudgeReady: configuredEntries.some((entry) => entry.supportsVideo),
       };
     },
 

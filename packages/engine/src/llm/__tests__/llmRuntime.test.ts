@@ -33,7 +33,7 @@ describe("createLlmRuntime", () => {
 
     expect(status.configuredProviderIds).toEqual(["anthropic", "openai"]);
     expect(status.providers.find((provider) => provider.id === "xai")?.configured).toBe(false);
-    expect(status.defaultPick).toEqual({ providerId: "openai", model: "gpt-5-mini", tier: "fast" });
+    expect(status.recommendedDefault).toEqual({ providerId: "openai", model: "gpt-5-mini", tier: "fast" });
     expect(status.availableTiers).toEqual(["fast", "standard", "judge"]);
     const serialized = JSON.stringify(status);
     expect(serialized).not.toContain(ANTHROPIC_KEY);
@@ -44,7 +44,7 @@ describe("createLlmRuntime", () => {
     const runtime = createLlmRuntime({ environment: {}, anthropicClientFactory: recordingAnthropicFactory().factory });
     const status = await runtime.status();
     expect(status.configuredProviderIds).toEqual([]);
-    expect(status.defaultPick).toBeNull();
+    expect(status.recommendedDefault).toBeNull();
   });
 
   it("treats claude-cli as opt-in and requires the binary to be present", async () => {
