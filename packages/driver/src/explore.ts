@@ -117,6 +117,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         onBeforeNavigate: options.onBeforeNavigate,
         onBeforeAction: options.onBeforeAction,
         onObservation: options.onObservation,
+        readVideoOffsetMs: () => recording?.elapsedMs(),
       });
       await flushLateAudit(agentObservations, handle.audit);
       return agentObservations;
@@ -176,7 +177,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       }
       const observation = await captureObservation(page, handle);
       observations.push(observation);
-      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [] });
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: recording?.elapsedMs() });
     }
 
     if (observations.length === 0 && steps.length > 0) {

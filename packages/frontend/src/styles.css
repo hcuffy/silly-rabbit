@@ -904,7 +904,8 @@ input[type="checkbox"]:focus-visible,
 
 .run-timeline__step {
   display: flex;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
   padding: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -912,8 +913,48 @@ input[type="checkbox"]:focus-visible,
 }
 
 .run-timeline__step--pending {
+  flex-direction: row;
+  gap: var(--space-3);
   color: var(--text-muted);
   background: var(--surface-alt);
+}
+
+.run-timeline__step--active {
+  border-color: var(--accent);
+  background: var(--accent-tint-bg);
+}
+
+.run-timeline__main {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.run-timeline__seek {
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.run-timeline__offset {
+  flex: none;
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--accent);
+  background: var(--accent-tint-bg);
+  border-radius: var(--radius-pill);
+}
+
+.run-timeline__seek:hover .run-timeline__offset {
+  color: var(--accent-hover);
 }
 
 .run-timeline__index {

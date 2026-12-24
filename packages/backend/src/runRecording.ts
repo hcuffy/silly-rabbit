@@ -9,7 +9,13 @@ export interface RunRecordingDeps {
   videoDirectory?: string;
 }
 
-export function buildRunStep(observation: CapturedObservation, index: number, blockedActions: readonly BlockedActionRecord[] = []): RunStep {
+export interface RunStepContext {
+  blockedActions?: readonly BlockedActionRecord[];
+  videoOffsetMs?: number;
+}
+
+export function buildRunStep(observation: CapturedObservation, index: number, context: RunStepContext = {}): RunStep {
+  const { blockedActions = [], videoOffsetMs } = context;
   return {
     index,
     url: redactSensitiveQueryValues(observation.url),
@@ -18,6 +24,7 @@ export function buildRunStep(observation: CapturedObservation, index: number, bl
     consoleErrorCount: observation.consoleErrors?.length ?? 0,
     httpErrorCount: observation.httpErrors?.length ?? 0,
     ...(blockedActions.length > 0 ? { blockedActions: [...blockedActions] } : {}),
+    ...(videoOffsetMs === undefined ? {} : { videoOffsetMs }),
   };
 }
 
