@@ -54,7 +54,18 @@ export class TestRunRepo {
 
   async update(id: string, patch: TestRunPatch): Promise<void> {
     const parsed = TestRunPatchSchema.parse(patch);
-    await this.collection.updateOne({ _id: id }, { $set: parsed });
+    if (!parsed.status) {
+      await this.collection.updateOne({ _id: id }, { $set: parsed });
+      return;
+    }
+    const { status, finishedAt, error, ...progress } = parsed;
+    if (Object.keys(progress).length > 0) {
+      await this.collection.updateOne({ _id: id }, { $set: progress });
+    }
+    await this.collection.updateOne(
+      { _id: id, status: { $in: ["PENDING", "RUNNING"] } },
+      { $set: stripUndefinedKeys({ status, finishedAt, error }) },
+    );
   }
 
   async cancel(id: string): Promise<boolean> {
@@ -63,6 +74,18 @@ export class TestRunRepo {
       { $set: { status: "CANCELLED", finishedAt: new Date() } },
     );
     return result.modifiedCount > 0;
+  }
+
+  async failByRunStatus(runIds: string[], error: string): Promise<void> {
+    await this.collection.updateMany(
+      { runId: { $in: runIds }, status: { $in: ["PENDING", "RUNNING"] } },
+      { $set: { status: "FAILED", finishedAt: new Date(), error } },
+    );
+  }
+
+  async findActiveRunIds(): Promise<string[]> {
+    const documents = await this.collection.find({ status: { $in: ["PENDING", "RUNNING"] } }, { projection: { runId: 1 } }).toArray();
+    return documents.map((document) => document.runId);
   }
 
   async delete(id: string): Promise<void> {

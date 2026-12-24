@@ -1,8 +1,9 @@
 import { RunSchema, type Run } from "@silly-rabbit/shared";
 import { MongoClient, type Collection, type Db } from "mongodb";
 import { z } from "zod";
+import { currentProcess, type OwnerProcess } from "./ownerProcess.js";
 
-type RunDocument = Omit<Run, "id"> & { _id: string };
+type RunDocument = Omit<Run, "id"> & { _id: string; ownerProcess?: OwnerProcess };
 
 const RunPatchSchema = RunSchema.omit({ id: true, charter: true, mode: true, targetBaseUrl: true, startedAt: true }).partial();
 export type RunPatch = z.infer<typeof RunPatchSchema>;
@@ -15,6 +16,8 @@ export function stripUndefinedKeys<T extends object>(document: T): T {
   }
   return document;
 }
+
+const ACTIVE_STATUSES: Run["status"][] = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION"];
 
 function toDocument(run: Run): RunDocument {
   const { id, ...rest } = run;
@@ -44,10 +47,12 @@ export class RunStore {
   }
 
   async create(run: Run): Promise<void> {
-    await this.collection.insertOne(toDocument(RunSchema.parse(run)));
+    await this.collection.insertOne({ ...toDocument(RunSchema.parse(run)), ownerProcess: currentProcess() });
   }
 
   async updateStatus(id: string, patch: RunPatch): Promise<void> {
-    await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(RunPatchSchema.parse(patch)) });
+    const parsed = stripUndefinedKeys(RunPatchSchema.parse(patch));
+    const filter = parsed.status ? { _id: id, status: { $in: ACTIVE_STATUSES } } : { _id: id };
+    await this.collection.updateOne(filter, { $set: parsed });
   }
 }

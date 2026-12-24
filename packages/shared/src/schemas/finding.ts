@@ -3,6 +3,7 @@ import { z } from "zod";
 export const FindingSchema = z.object({
   id: z.string().uuid(),
   runId: z.string(),
+  runIds: z.array(z.string()).optional(),
   screenId: z.string(),
   featureId: z.string().optional(),
   origin: z.enum(["charter", "explorer", "session-replay"]).optional(),
@@ -42,3 +43,8 @@ export const FindingSchema = z.object({
 });
 
 export type Finding = z.infer<typeof FindingSchema>;
+
+export function findingRunIds(finding: Pick<Finding, "runId" | "runIds">): string[] {
+  const known = finding.runIds ?? [];
+  return known.includes(finding.runId) ? known : [finding.runId, ...known];
+}

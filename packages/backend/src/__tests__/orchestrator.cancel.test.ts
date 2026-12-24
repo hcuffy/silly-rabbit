@@ -1,11 +1,11 @@
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import { installMockTarget, type MockSeed } from "@silly-rabbit/driver";
 import { randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { closeMongo, connectMongo, type MongoConnection } from "../db/connection.js";
 import { cancelRun, startRun, type OrchestratorDeps } from "../orchestrator.js";
 import { AppMapRepo } from "../repos/appMapRepo.js";
@@ -126,6 +126,31 @@ describe("orchestrator — cancelRun (delete-cancel-spec.md §4, phase 1), real 
     },
     20_000,
   );
+
+  it("finalizes and keeps the recorded video when a running run is stopped", async () => {
+    const videoDirectory = await mkdtemp(join(tmpdir(), "silly-rabbit-video-cancel-"));
+    let requestSeen = false;
+    const run = await startRun(
+      { charter: "test the locations flow", targetBaseUrl: MOCK_BASE_URL },
+      {
+        ...deps,
+        videoDirectory,
+        installRoutes: async (context) => {
+          await context.route("**/*", () => {
+            requestSeen = true;
+            return new Promise(() => {});
+          });
+        },
+      },
+    );
+    await vi.waitFor(() => expect(requestSeen).toBe(true), { timeout: 10_000 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    await cancelRun(run.id, deps);
+
+    expect(await deps.runRepo.get(run.id)).toMatchObject({ status: "CANCELLED", hasVideo: true });
+    expect((await stat(join(videoDirectory, `${run.id}.webm`))).size).toBeGreaterThan(0);
+  }, 20_000);
 
   it("cancelRun returns false and does not disturb an already-COMPLETED run", async () => {
     const run = await startRun(

@@ -150,4 +150,33 @@ describe("runExplorerTestRun resilience (D8 live-incident fix — bounded per-ch
     },
     20_000,
   );
+
+  it("stops before the next check once cancelled and records no closed-browser findings", async () => {
+    await page.setContent(SECTION_PAGE);
+    const runId = `run-${randomUUID()}`;
+    let cancelled = false;
+
+    const testRun = await runExplorerTestRun(
+      { page, featureId: `locations-${randomUUID()}`, runId, runStartedAt: new Date() },
+      {
+        testRunRepo,
+        learningRepo,
+        findingRepo,
+        judgeClientFactory: mockAnthropicClient,
+        allowedDomains: ["example.test"],
+        productionUrlPatterns: [],
+        screenshotDirectory,
+        screenshotStorageCapBytes: 1_000_000_000,
+        isCancelled: () => cancelled,
+        onBeforeAction: () => {
+          cancelled = true;
+          throw new Error("Target page, context or browser has been closed");
+        },
+      },
+    );
+
+    expect(testRun.status).toBe("CANCELLED");
+    expect(testRun.checkOutcomes).toEqual([]);
+    expect(await findingRepo.listByRun(runId)).toEqual([]);
+  }, 20_000);
 });

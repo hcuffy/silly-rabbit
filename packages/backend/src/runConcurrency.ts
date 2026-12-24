@@ -13,8 +13,12 @@ export async function waitForInFlightRuns(timeoutMs: number): Promise<void> {
 }
 
 export function trackInFlightRun(job: Promise<void>): void {
-  inFlightRuns.add(job);
-  void job.finally(() => inFlightRuns.delete(job));
+  const settled: Promise<void> = job
+    .catch((error: unknown) => {
+      console.error("runConcurrency: run job failed", error);
+    })
+    .finally(() => inFlightRuns.delete(settled));
+  inFlightRuns.add(settled);
 }
 
 /**

@@ -143,7 +143,7 @@ describe("session-replay zombie-orphan fix + SessionRecording cascade batching (
       const originalUpsert = deps.findingRepo.upsert.bind(deps.findingRepo);
       const upsertSpy = vi.spyOn(deps.findingRepo, "upsert").mockImplementation(async (finding) => {
         await new Promise((resolve) => setTimeout(resolve, 300));
-        await originalUpsert(finding);
+        return originalUpsert(finding);
       });
 
       const deleteResponse = await injectAuthed({ method: "DELETE", url: `/session-replay/runs/${run.id}` });
@@ -189,7 +189,7 @@ describe("session-replay zombie-orphan fix + SessionRecording cascade batching (
       }
 
       const findByRunIdsSpy = vi.spyOn(deps.findingRepo, "findByRunIds");
-      const deleteByRunIdsSpy = vi.spyOn(deps.findingRepo, "deleteByRunIds");
+      const releaseRunsSpy = vi.spyOn(deps.findingRepo, "releaseRuns");
       const findBySessionIdSpy = vi.spyOn(deps.sessionReplayRunRepo, "findBySessionId");
       const deleteByIdsSpy = vi.spyOn(deps.sessionReplayRunRepo, "deleteByIds");
       const singularDeleteSpy = vi.spyOn(deps.sessionReplayRunRepo, "delete");
@@ -198,13 +198,13 @@ describe("session-replay zombie-orphan fix + SessionRecording cascade batching (
 
       expect(result).toEqual({ deletedSessionReplayRuns: 3, deletedFindings: 3 });
       expect(findBySessionIdSpy).toHaveBeenCalledTimes(1);
-      expect(findByRunIdsSpy).toHaveBeenCalledTimes(1);
-      expect(deleteByRunIdsSpy).toHaveBeenCalledTimes(1);
+      expect(findByRunIdsSpy).not.toHaveBeenCalled();
+      expect(releaseRunsSpy).toHaveBeenCalledTimes(1);
       expect(deleteByIdsSpy).toHaveBeenCalledTimes(1);
       expect(singularDeleteSpy).not.toHaveBeenCalled(); // old code called this once per replay run (N times)
 
       findByRunIdsSpy.mockRestore();
-      deleteByRunIdsSpy.mockRestore();
+      releaseRunsSpy.mockRestore();
       findBySessionIdSpy.mockRestore();
       deleteByIdsSpy.mockRestore();
       singularDeleteSpy.mockRestore();

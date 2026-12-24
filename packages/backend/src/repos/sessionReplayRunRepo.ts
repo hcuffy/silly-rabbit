@@ -2,8 +2,10 @@ import { SessionReplayRunSchema, type SessionReplayRun } from "@silly-rabbit/sha
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
+import { isOwnerGone } from "./staleOwner.js";
+import { currentProcess, type OwnerProcess } from "@silly-rabbit/driver";
 
-type SessionReplayRunDocument = Omit<SessionReplayRun, "id"> & { _id: string };
+type SessionReplayRunDocument = Omit<SessionReplayRun, "id"> & { _id: string; ownerProcess?: OwnerProcess };
 
 const SessionReplayRunPatchSchema = SessionReplayRunSchema.omit({
   id: true,
@@ -17,6 +19,8 @@ const SessionReplayRunPatchSchema = SessionReplayRunSchema.omit({
     costUsd: z.number().min(0).optional(),
   });
 export type SessionReplayRunPatch = z.infer<typeof SessionReplayRunPatchSchema>;
+
+const ACTIVE_STATUSES: SessionReplayRun["status"][] = ["PENDING", "RUNNING"];
 
 function toDocument(run: SessionReplayRun): SessionReplayRunDocument {
   const { id, ...rest } = run;
@@ -36,7 +40,7 @@ export class SessionReplayRunRepo {
   }
 
   async create(run: SessionReplayRun): Promise<void> {
-    await this.collection.insertOne(toDocument(SessionReplayRunSchema.parse(run)));
+    await this.collection.insertOne({ ...toDocument(SessionReplayRunSchema.parse(run)), ownerProcess: currentProcess() });
   }
 
   async get(id: string): Promise<SessionReplayRun | null> {
@@ -60,15 +64,26 @@ export class SessionReplayRunRepo {
 
   async update(id: string, patch: SessionReplayRunPatch): Promise<void> {
     const parsed = SessionReplayRunPatchSchema.parse(patch);
-    await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(parsed) });
+    const filter = parsed.status ? { _id: id, status: { $in: ACTIVE_STATUSES } } : { _id: id };
+    await this.collection.updateOne(filter, { $set: stripUndefinedKeys(parsed) });
   }
 
   async cancel(id: string): Promise<boolean> {
     const result = await this.collection.updateOne(
-      { _id: id, status: { $in: ["PENDING", "RUNNING"] } },
+      { _id: id, status: { $in: ACTIVE_STATUSES } },
       { $set: { status: "CANCELLED", completedAt: new Date() } },
     );
     return result.modifiedCount > 0;
+  }
+
+  async failStale(error: string): Promise<number> {
+    const active = await this.collection.find({ status: { $in: ACTIVE_STATUSES } }).toArray();
+    const stale = active.filter((document) => isOwnerGone(document.ownerProcess)).map((document) => document._id);
+    const result = await this.collection.updateMany(
+      { _id: { $in: stale }, status: { $in: ACTIVE_STATUSES } },
+      { $set: { status: "FAILED", completedAt: new Date(), error } },
+    );
+    return result.modifiedCount;
   }
 
   async delete(id: string): Promise<void> {

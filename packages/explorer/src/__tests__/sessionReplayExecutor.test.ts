@@ -162,6 +162,27 @@ describe("executeSessionReplayStep (session-replay-spec — replay execution, li
       expect(result.findings[0]?.reasoning).toContain("no longer resolves");
     },
   );
+
+  it.each([
+    { status: "DISMISSED" as const, expected: { status: "DISMISSED" } },
+    { status: "RESOLVED" as const, expected: { status: "NEW", verdict: "REGRESSION" } },
+  ])("a recurring $status finding keeps its identity", async ({ status, expected }) => {
+    page = await browser.newPage();
+    await page.setContent(`<html><body><h1>Locations</h1></body></html>`);
+    const step: SessionRecordingStep = {
+      action: "click",
+      selectorStrategy: "role",
+      role: "button",
+      accessibleName: "Gone",
+      timestampOffsetMs: 0,
+    };
+    const first = await executeSessionReplayStep(baseInput(page, step));
+    const existing: Finding = { ...first.findings[0]!, status };
+
+    const result = await executeSessionReplayStep(baseInput(page, step, { runId: "run-2", getExistingFinding: () => Promise.resolve(existing) }));
+
+    expect(result.findings[0]).toMatchObject({ ...expected, id: existing.id, runId: RUN_ID, runIds: [RUN_ID, "run-2"] });
+  });
 });
 
 async function learnBaselineFor(page: Page): Promise<{ screenId: string; fingerprint: string; ariaSnapshotMasked: string }> {

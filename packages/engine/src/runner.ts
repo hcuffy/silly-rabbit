@@ -3,6 +3,8 @@ import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
+import { recurFinding } from "./recurrence.js";
+import { resolveStaleScreenFindings } from "./screenResolution.js";
 import { originOf } from "./audit/urlRedaction.js";
 import { computeDedupKey, isAuditFindingType } from "./dedup.js";
 import { deriveFingerprint } from "./fingerprint.js";
@@ -101,6 +103,8 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
   const seenAuditDedupKeys = new Set<string>();
+  const passedScreenIds = new Set<string>();
+  const comparedScreenIds = new Set<string>();
 
   for (const observation of input.observations) {
     const { screenId } = deriveScreenId(observation);
@@ -109,6 +113,12 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
+    if (!observation.isBlank) {
+      passedScreenIds.add(screenId);
+      if (!isSmokeRun && existingBaseline) {
+        comparedScreenIds.add(screenId);
+      }
+    }
     if (!isSmokeRun && !existingBaseline) {
       const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
       newBaselines.push(learned);
@@ -147,33 +157,30 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
       const existing = findingByDedupKey.get(dedupKey);
       if (existing) {
-        findings.push({ ...existing, status: "RECURRING", verdict: "KNOWN", runId: input.runId, updatedAt: now });
+        findings.push(recurFinding(existing, { runId: input.runId, seenAt: now, evidence: draft.evidence }));
       } else {
         findings.push(await buildFinding({ draft, dedupKey, runId: input.runId, now, context }));
       }
     }
   }
 
-  for (const [screenId, seenDedupKeys] of dedupKeysByScreen) {
-    const openPrior = input.existingFindings.filter(
-      (f) =>
-        f.screenId === screenId &&
-        !isAuditFindingType(f.type) &&
-        (f.status === "NEW" || f.status === "RECURRING") &&
-        !(isSmokeRun && f.type === "STATE_DIVERGENCE"),
-    );
-    for (const prior of openPrior) {
-      if (!seenDedupKeys.has(prior.dedupKey)) {
-        findings.push({ ...prior, status: "RESOLVED", runId: input.runId, updatedAt: now });
-      }
-    }
-  }
+  findings.push(
+    ...resolveStaleScreenFindings({
+      existingFindings: input.existingFindings,
+      dedupKeysByScreen,
+      passedScreenIds,
+      comparedScreenIds,
+      runId: input.runId,
+      now,
+    }),
+  );
 
   findings.push(
     ...resolveStaleAuditFindings({
       existingFindings: input.existingFindings,
       seenDedupKeys: seenAuditDedupKeys,
       visitedOrigins: new Set(input.observations.map((observation) => originOf(observation.url))),
+      visitedScreenIds: passedScreenIds,
       audit: input.audit,
       runId: input.runId,
       now,

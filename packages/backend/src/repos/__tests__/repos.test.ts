@@ -180,7 +180,7 @@ describe("Mongo repositories (backend-spec §3/§7) — mongodb-memory-server, n
       const repo = new FindingRepo(connection.db);
       const finding = makeFinding();
       await repo.upsert(finding);
-      expect(await repo.get(finding.id)).toEqual(finding);
+      expect(await repo.get(finding.id)).toEqual({ ...finding, runIds: [finding.runId] });
     });
 
     it("upsert by dedupKey replaces the prior doc rather than duplicating it", async () => {

@@ -2,8 +2,10 @@ import { RunSchema, type Run, type RunStep, type SafetyPause, type SafetyPauseRe
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
+import { isOwnerGone } from "./staleOwner.js";
+import { currentProcess, type OwnerProcess } from "@silly-rabbit/driver";
 
-type RunDocument = Omit<Run, "id"> & { _id: string };
+type RunDocument = Omit<Run, "id"> & { _id: string; ownerProcess?: OwnerProcess };
 
 const CANCELLABLE_STATUSES: Run["status"][] = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION"];
 
@@ -33,7 +35,7 @@ export class RunRepo {
   }
 
   async create(run: Run): Promise<void> {
-    await this.collection.insertOne(toDocument(RunSchema.parse(run)));
+    await this.collection.insertOne({ ...toDocument(RunSchema.parse(run)), ownerProcess: currentProcess() });
   }
 
   async get(id: string): Promise<Run | null> {
@@ -62,7 +64,8 @@ export class RunRepo {
 
   async updateStatus(id: string, patch: RunPatch): Promise<void> {
     const parsed = RunPatchSchema.parse(patch);
-    await this.collection.updateOne({ _id: id }, { $set: stripUndefinedKeys(parsed) });
+    const filter = parsed.status ? { _id: id, status: { $in: CANCELLABLE_STATUSES } } : { _id: id };
+    await this.collection.updateOne(filter, { $set: stripUndefinedKeys(parsed) });
   }
 
   async markRunning(id: string): Promise<void> {
@@ -102,6 +105,16 @@ export class RunRepo {
       { $set: { "safetyPause.resolution": "cancelled", "safetyPause.resolvedAt": new Date() } },
     );
     return true;
+  }
+
+  async failStale(error: string): Promise<number> {
+    const active = await this.collection.find({ status: { $in: CANCELLABLE_STATUSES } }, { projection: { steps: 0 } }).toArray();
+    const stale = active.filter((document) => isOwnerGone(document.ownerProcess)).map((document) => document._id);
+    const result = await this.collection.updateMany(
+      { _id: { $in: stale }, status: { $in: CANCELLABLE_STATUSES } },
+      { $set: { status: "FAILED", finishedAt: new Date(), error } },
+    );
+    return result.modifiedCount;
   }
 
   async delete(id: string): Promise<void> {

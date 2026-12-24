@@ -1,4 +1,4 @@
-import { FindingSchema, LearningSchema, type Finding, type Learning } from "@silly-rabbit/shared";
+import { FindingSchema, findingRunIds, LearningSchema, type Finding, type Learning } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { LearningRepoLike } from "./learningContext.js";
 
@@ -11,7 +11,7 @@ export interface RecordFeedbackInput {
 }
 
 export interface FindingRepoLike {
-  upsert(finding: Finding): Promise<void>;
+  upsert(finding: Finding): Promise<unknown>;
 }
 
 export async function recordFeedback(
@@ -26,10 +26,11 @@ export async function recordFeedback(
   }
 
   const now = new Date();
+  const latestRunId = findingRunIds(input.finding).at(-1) ?? input.finding.runId;
   const existing = await learningRepo.findByDedupKey(input.featureId, input.finding.dedupKey);
 
   const learning: Learning = existing
-    ? { ...existing, learningType: input.verdict, lastConfirmedRunId: input.finding.runId, status: "active", updatedAt: now }
+    ? { ...existing, learningType: input.verdict, lastConfirmedRunId: latestRunId, status: "active", updatedAt: now }
     : {
         id: randomUUID(),
         featureId: input.featureId,
@@ -37,7 +38,7 @@ export async function recordFeedback(
         description: input.finding.reasoning ?? input.finding.dedupKey,
         source: "run_verdict",
         firstSeenRunId: input.finding.runId,
-        lastConfirmedRunId: input.finding.runId,
+        lastConfirmedRunId: latestRunId,
         status: "active",
         dedupKey: input.finding.dedupKey,
         createdAt: now,

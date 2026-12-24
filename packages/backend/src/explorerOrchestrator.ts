@@ -1,5 +1,5 @@
 import { installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
-import type { AnthropicLike } from "@silly-rabbit/engine";
+import { recurFinding, type AnthropicLike } from "@silly-rabbit/engine";
 import {
   buildCheckExecutionErrorResult,
   buildRunContext,
@@ -30,6 +30,7 @@ export interface ExplorerOrchestratorDeps {
   screenshotDirectory: string;
   screenshotStorageCapBytes: number;
   testPlanModel?: string;
+  isCancelled?: () => boolean;
   maxHypotheses?: number;
   outcomeJudgeModel?: string;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -78,31 +79,40 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
   const checkOutcomes: CheckOutcome[] = [];
   const findings: Finding[] = [];
 
+  const persistFinding = async (finding: Finding): Promise<void> => {
+    const persisted = await deps.findingRepo.upsert(finding);
+    if (!findings.some((known) => known.id === persisted.id)) {
+      findings.push(persisted);
+    }
+  };
+  const isCancelled = (): boolean => deps.isCancelled?.() === true;
+
   const recordFinding = async (finding: Finding, screenshotBuffer?: Buffer, beforeScreenshotBuffer?: Buffer): Promise<void> => {
     const [existing] = await deps.findingRepo.findByDedupKeys([finding.dedupKey]);
-    if (existing?.status === "DISMISSED") {
-      findings.push(existing);
+    let findingToPersist = existing
+      ? recurFinding(existing, { runId: finding.runId, seenAt: finding.updatedAt, evidence: finding.evidence })
+      : finding;
+    if (findingToPersist.status === "DISMISSED") {
+      await persistFinding(findingToPersist);
       return;
     }
 
-    let findingToPersist = finding;
     if (screenshotBuffer) {
       await mkdir(deps.screenshotDirectory, { recursive: true });
-      const screenshotPath = join(deps.screenshotDirectory, `${finding.id}.png`);
+      const screenshotPath = join(deps.screenshotDirectory, `${findingToPersist.id}.png`);
       await writeFile(screenshotPath, screenshotBuffer);
       await enforceScreenshotStorageCap(deps.screenshotDirectory, deps.screenshotStorageCapBytes);
       findingToPersist = { ...findingToPersist, screenshotPath };
     }
     if (beforeScreenshotBuffer) {
       await mkdir(deps.screenshotDirectory, { recursive: true });
-      const beforeScreenshotPath = join(deps.screenshotDirectory, `before-${finding.id}.png`);
+      const beforeScreenshotPath = join(deps.screenshotDirectory, `before-${findingToPersist.id}.png`);
       await writeFile(beforeScreenshotPath, beforeScreenshotBuffer);
       await enforceScreenshotStorageCap(deps.screenshotDirectory, deps.screenshotStorageCapBytes);
       findingToPersist = { ...findingToPersist, beforeScreenshotPath };
     }
 
-    findings.push(findingToPersist);
-    await deps.findingRepo.upsert(findingToPersist);
+    await persistFinding(findingToPersist);
   };
 
   const persistProgress = async (): Promise<void> => {
@@ -113,6 +123,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
   };
 
   for (const hypothesis of testPlan) {
+    if (isCancelled()) {
+      break;
+    }
     try {
       const happyResult = await executeHappyPathCheck({
         page,
@@ -124,11 +137,17 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
         onBeforeNavigate: deps.onBeforeNavigate,
         onBeforeAction: deps.onBeforeAction,
       });
+      if (isCancelled()) {
+        break;
+      }
       checkOutcomes.push(happyResult.checkOutcome);
       if (happyResult.finding) {
         await recordFinding(happyResult.finding, happyResult.screenshotBuffer, happyResult.beforeScreenshotBuffer);
       }
     } catch (error) {
+      if (isCancelled()) {
+        break;
+      }
       const errorResult = buildCheckExecutionErrorResult({
         runId,
         hypothesisId: hypothesis.id,
@@ -141,6 +160,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
       await recordFinding(errorResult.finding);
     }
     await persistProgress();
+    if (isCancelled()) {
+      break;
+    }
 
     try {
       const boundaryResult = await executeBoundaryCheck({
@@ -154,6 +176,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
         onBeforeAction: deps.onBeforeAction,
         onBeforeRollbackDelete: deps.onBeforeRollbackDelete,
       });
+      if (isCancelled()) {
+        break;
+      }
       checkOutcomes.push(boundaryResult.checkOutcome);
       for (const [index, finding] of boundaryResult.findings.entries()) {
         const screenshotBuffer = index === 0 ? boundaryResult.checkFindingScreenshotBuffer : undefined;
@@ -161,6 +186,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
         await recordFinding(finding, screenshotBuffer, beforeScreenshotBuffer);
       }
     } catch (error) {
+      if (isCancelled()) {
+        break;
+      }
       const errorResult = buildCheckExecutionErrorResult({
         runId,
         hypothesisId: hypothesis.id,
@@ -176,6 +204,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     await persistProgress();
   }
 
+  if (isCancelled()) {
+    await deps.testRunRepo.cancel(testRunId);
+  }
   await deps.testRunRepo.update(testRunId, {
     checkOutcomes,
     findingIds: findings.map((finding) => finding.id),
@@ -188,7 +219,9 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     throw new Error(`testRun ${testRunId} vanished after being persisted — this should be unreachable`);
   }
 
-  await refreshLearningConfirmations(testRun, activeLearnings, deps.learningRepo);
+  if (!isCancelled()) {
+    await refreshLearningConfirmations(testRun, activeLearnings, deps.learningRepo);
+  }
 
   return testRun;
 }

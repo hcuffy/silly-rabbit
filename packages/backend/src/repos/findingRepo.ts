@@ -1,5 +1,5 @@
-import { FindingSchema, type Finding } from "@silly-rabbit/shared";
-import type { Collection, Db } from "mongodb";
+import { FindingSchema, findingRunIds, type Finding } from "@silly-rabbit/shared";
+import { MongoServerError, type Collection, type Db, type Filter } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
 type FindingDocument = Omit<Finding, "id"> & { _id: string };
@@ -14,6 +14,13 @@ function fromDocument(document: FindingDocument): Finding {
   return FindingSchema.parse({ id: _id, ...rest });
 }
 
+const DUPLICATE_KEY_ERROR_CODE = 11_000;
+const DEDUP_KEY_INDEX_NAME = "dedupKey_1";
+
+function occurrenceFilter(runIds: string[]): Filter<FindingDocument> {
+  return { $or: [{ runId: { $in: runIds } }, { runIds: { $in: runIds } }] };
+}
+
 export class FindingRepo {
   private readonly collection: Collection<FindingDocument>;
 
@@ -22,10 +29,31 @@ export class FindingRepo {
   }
 
   async ensureIndexes(): Promise<void> {
-    await this.collection.createIndex({ dedupKey: 1 });
+    await this.ensureUniqueDedupKeyIndex();
+    await this.collection.createIndex({ runIds: 1 });
     await this.collection.createIndex({ runId: 1 });
     await this.collection.createIndex({ screenId: 1 });
     await this.collection.createIndex({ type: 1, "audit.origin": 1 });
+  }
+
+  private async ensureUniqueDedupKeyIndex(): Promise<void> {
+    const indexes = await this.collection.indexes().catch(() => []);
+    const existing = indexes.find((index) => index.name === DEDUP_KEY_INDEX_NAME);
+    if (existing?.unique) {
+      return;
+    }
+    if (existing) {
+      await this.collection.dropIndex(DEDUP_KEY_INDEX_NAME);
+    }
+    try {
+      await this.collection.createIndex({ dedupKey: 1 }, { unique: true });
+    } catch (error) {
+      if (!(error instanceof MongoServerError) || error.code !== DUPLICATE_KEY_ERROR_CODE) {
+        throw error;
+      }
+      console.warn("findingRepo: duplicate dedupKey documents exist, keeping the dedupKey index non-unique");
+      await this.collection.createIndex({ dedupKey: 1 });
+    }
   }
 
   async findByDedupKeys(keys: string[]): Promise<Finding[]> {
@@ -55,17 +83,29 @@ export class FindingRepo {
     if (runIds.length === 0) {
       return [];
     }
-    const documents = await this.collection.find({ runId: { $in: runIds } }).toArray();
+    const documents = await this.collection.find(occurrenceFilter(runIds)).toArray();
     return documents.map(fromDocument);
   }
 
-  async upsert(finding: Finding): Promise<void> {
-    const document = toDocument(FindingSchema.parse(finding));
-    await this.collection.replaceOne({ dedupKey: document.dedupKey }, document, { upsert: true });
+  async upsert(finding: Finding): Promise<Finding> {
+    const { _id, runId, runIds, createdAt, ...mutable } = toDocument(FindingSchema.parse(finding));
+    const document = await this.collection.findOneAndUpdate(
+      { dedupKey: mutable.dedupKey },
+      {
+        $set: mutable,
+        $setOnInsert: { _id, runId, createdAt },
+        $addToSet: { runIds: { $each: findingRunIds({ runId, runIds }) } },
+      },
+      { upsert: true, returnDocument: "after" },
+    );
+    if (!document) {
+      throw new Error(`finding upsert returned no document for dedupKey ${mutable.dedupKey}`);
+    }
+    return fromDocument(document);
   }
 
   async listByRun(runId: string): Promise<Finding[]> {
-    const documents = await this.collection.find({ runId }).toArray();
+    const documents = await this.collection.find(occurrenceFilter([runId])).toArray();
     return documents.map(fromDocument);
   }
 
@@ -78,10 +118,20 @@ export class FindingRepo {
     await this.collection.deleteOne({ _id: id });
   }
 
-  async deleteByRunIds(runIds: string[]): Promise<void> {
+  async releaseRuns(runIds: string[]): Promise<Finding[]> {
     if (runIds.length === 0) {
-      return;
+      return [];
     }
-    await this.collection.deleteMany({ runId: { $in: runIds } });
+    const affected = await this.collection.find(occurrenceFilter(runIds), { projection: { _id: 1 } }).toArray();
+    const ids = affected.map((document) => document._id);
+    const known = { $ifNull: ["$runIds", []] };
+    const occurrences = { $cond: [{ $in: ["$runId", known] }, known, { $concatArrays: [["$runId"], known] }] };
+    await this.collection.updateMany({ _id: { $in: ids } }, [
+      { $set: { runIds: { $filter: { input: occurrences, cond: { $not: [{ $in: ["$$this", runIds] }] } } } } },
+    ]);
+    const orphaned = await this.collection.find({ _id: { $in: ids }, runIds: { $size: 0 } }).toArray();
+    await this.collection.deleteMany({ _id: { $in: orphaned.map((document) => document._id) }, runIds: { $size: 0 } });
+    await this.collection.updateMany({ _id: { $in: ids }, runId: { $in: runIds } }, [{ $set: { runId: { $last: "$runIds" } } }]);
+    return orphaned.map((document) => fromDocument(document));
   }
 }

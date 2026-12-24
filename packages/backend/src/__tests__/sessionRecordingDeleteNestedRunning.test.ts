@@ -130,7 +130,7 @@ describe(
         const originalUpsert = deps.findingRepo.upsert.bind(deps.findingRepo);
         const upsertSpy = vi.spyOn(deps.findingRepo, "upsert").mockImplementation(async (finding) => {
           await new Promise((resolve) => setTimeout(resolve, 300));
-          await originalUpsert(finding);
+          return originalUpsert(finding);
         });
 
         const deleteResponse = await injectAuthed({ method: "DELETE", url: `/session-recordings/${recording.sessionId}` });

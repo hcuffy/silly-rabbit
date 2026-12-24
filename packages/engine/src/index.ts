@@ -17,3 +17,4 @@ export * from "./types.js";
 export * from "./llm/index.js";
 export * from "./agent/index.js";
 export * from "./audit/index.js";
+export * from "./recurrence.js";
