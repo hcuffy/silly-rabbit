@@ -1,10 +1,15 @@
 import type { CapturedObservation, PagePerformanceSample } from "@silly-rabbit/engine";
 import type { AuditHandle } from "./auditHandle.js";
 
+function definedOnly(sample: PagePerformanceSample): Partial<PagePerformanceSample> {
+  return Object.fromEntries(Object.entries(sample).filter(([, value]) => value !== undefined));
+}
+
 function mergeSamples(earlier: PagePerformanceSample, later: PagePerformanceSample): PagePerformanceSample {
   return {
-    ...later,
-    ...earlier,
+    ...definedOnly(later),
+    ...definedOnly(earlier),
+    url: earlier.url,
     slowRequestCount: earlier.slowRequestCount + later.slowRequestCount,
     oversizedAssetCount: earlier.oversizedAssetCount + later.oversizedAssetCount,
     failedSubresourceCount: earlier.failedSubresourceCount + later.failedSubresourceCount,

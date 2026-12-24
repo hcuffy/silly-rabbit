@@ -38,6 +38,7 @@ describe("evaluateServerErrorBody", () => {
   it("flags a 5xx html or json response and never stores the body", () => {
     const signal = evaluateServerErrorBody({
       url: "https://app.example.com/api/x?token=abc",
+      pageUrl: "https://app.example.com/page",
       status: 500,
       contentType: "text/html",
       body: NODE_TRACE,
@@ -47,13 +48,38 @@ describe("evaluateServerErrorBody", () => {
     expect(JSON.stringify(signal)).not.toContain("token=abc");
   });
 
+  it("attributes a cross-origin 5xx to the visited page origin while keeping the request URL in the signature", () => {
+    const signal = evaluateServerErrorBody({
+      url: "https://api.example.com/v1/orders",
+      pageUrl: "https://app.example.com/home",
+      status: 500,
+      contentType: "application/json",
+      body: NODE_TRACE,
+    });
+
+    expect(signal?.origin).toBe("https://app.example.com");
+    expect(signal?.signature).toContain("https://api.example.com/v1/orders");
+  });
+
   it("ignores non-5xx responses and binary content types", () => {
-    expect(evaluateServerErrorBody({ url: "https://a.test/x", status: 404, contentType: "text/html", body: NODE_TRACE })).toBeUndefined();
-    expect(evaluateServerErrorBody({ url: "https://a.test/x", status: 500, contentType: "image/png", body: NODE_TRACE })).toBeUndefined();
+    expect(
+      evaluateServerErrorBody({ url: "https://a.test/x", pageUrl: "https://a.test/page", status: 404, contentType: "text/html", body: NODE_TRACE }),
+    ).toBeUndefined();
+    expect(
+      evaluateServerErrorBody({ url: "https://a.test/x", pageUrl: "https://a.test/page", status: 500, contentType: "image/png", body: NODE_TRACE }),
+    ).toBeUndefined();
   });
 
   it("ignores a 5xx response without a stack trace", () => {
-    expect(evaluateServerErrorBody({ url: "https://a.test/x", status: 503, contentType: "text/html", body: "Service unavailable" })).toBeUndefined();
+    expect(
+      evaluateServerErrorBody({
+        url: "https://a.test/x",
+        pageUrl: "https://a.test/page",
+        status: 503,
+        contentType: "text/html",
+        body: "Service unavailable",
+      }),
+    ).toBeUndefined();
   });
 });
 

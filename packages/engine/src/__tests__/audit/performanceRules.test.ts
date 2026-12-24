@@ -42,27 +42,39 @@ describe("evaluatePageMetrics page scoping", () => {
 
 describe("evaluateSlowRequest", () => {
   it("flags requests slower than PERF_SLOW_REQUEST_MS (default 2000)", () => {
-    const signal = evaluateSlowRequest({ method: "GET", url: "https://a.test/api/slow?token=zzz", durationMs: 2001 }, thresholds);
+    const signal = evaluateSlowRequest(
+      { method: "GET", url: "https://a.test/api/slow?token=zzz", pageUrl: "https://a.test/page", durationMs: 2001 },
+      thresholds,
+    );
     expect(signal?.rule).toBe("slow-request");
     expect(signal?.summary).not.toContain("zzz");
   });
 
   it("ignores fast requests and requests without timing", () => {
-    expect(evaluateSlowRequest({ method: "GET", url: "https://a.test/", durationMs: 2000 }, thresholds)).toBeUndefined();
-    expect(evaluateSlowRequest({ method: "GET", url: "https://a.test/" }, thresholds)).toBeUndefined();
+    expect(
+      evaluateSlowRequest({ method: "GET", url: "https://a.test/", pageUrl: "https://a.test/page", durationMs: 2000 }, thresholds),
+    ).toBeUndefined();
+    expect(evaluateSlowRequest({ method: "GET", url: "https://a.test/", pageUrl: "https://a.test/page" }, thresholds)).toBeUndefined();
   });
 
   it("collapses trailing numeric ids so the same endpoint dedupes", () => {
-    const first = evaluateSlowRequest({ method: "GET", url: "https://a.test/items/1", durationMs: 3000 }, thresholds);
-    const second = evaluateSlowRequest({ method: "GET", url: "https://a.test/items/2", durationMs: 3000 }, thresholds);
+    const first = evaluateSlowRequest({ method: "GET", url: "https://a.test/items/1", pageUrl: "https://a.test/page", durationMs: 3000 }, thresholds);
+    const second = evaluateSlowRequest(
+      { method: "GET", url: "https://a.test/items/2", pageUrl: "https://a.test/page", durationMs: 3000 },
+      thresholds,
+    );
     expect(first?.signature).toBe(second?.signature);
   });
 });
 
 describe("evaluateOversizedAsset", () => {
   it("flags bodies above PERF_MAX_ASSET_BYTES (default 1 MiB)", () => {
-    expect(evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", bodyBytes: 1_048_577 }, thresholds)?.rule).toBe("oversized-asset");
-    expect(evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", bodyBytes: 1_048_576 }, thresholds)).toBeUndefined();
+    expect(
+      evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", pageUrl: "https://a.test/page", bodyBytes: 1_048_577 }, thresholds)?.rule,
+    ).toBe("oversized-asset");
+    expect(
+      evaluateOversizedAsset({ method: "GET", url: "https://a.test/app.js", pageUrl: "https://a.test/page", bodyBytes: 1_048_576 }, thresholds),
+    ).toBeUndefined();
   });
 });
 
@@ -108,5 +120,19 @@ describe("summarizePerformance", () => {
     const summary = summarizePerformance([{ url: "https://a.test/", slowRequestCount: 1, oversizedAssetCount: 0, failedSubresourceCount: 0 }]);
     expect(summary).toMatchObject({ pagesMeasured: 0, slowRequestCount: 1 });
     expect(summary).not.toHaveProperty("worstTtfbMs");
+  });
+});
+
+describe("request signals are attributed to the visited page origin", () => {
+  const crossOrigin = { method: "GET", url: "https://api.example.com/slow?token=zzz", pageUrl: "https://app.example.com/home" };
+
+  it("slow-request and oversized-asset use the page origin, not the request origin", () => {
+    const slow = evaluateSlowRequest({ ...crossOrigin, durationMs: 5000 }, thresholds);
+    const oversized = evaluateOversizedAsset({ ...crossOrigin, bodyBytes: 5_000_000 }, thresholds);
+
+    expect(slow?.origin).toBe("https://app.example.com");
+    expect(oversized?.origin).toBe("https://app.example.com");
+    expect(slow?.signature).toContain("https://api.example.com/slow");
+    expect(slow?.signature).not.toContain("zzz");
   });
 });

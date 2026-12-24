@@ -1,5 +1,7 @@
+import { DEFAULT_AUDIT_CONFIG } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
 import type { AuditSignal } from "../audit/auditSignal.js";
+import { evaluateSlowRequest } from "../audit/performanceRules.js";
 import type { AnthropicLike } from "../judge.js";
 import { runEngineLoop } from "../runner.js";
 import type { CapturedObservation, EngineLoopInput } from "../types.js";
@@ -199,5 +201,28 @@ describe("runEngineLoop audit findings are stable across visit order and auditor
     );
 
     expect(second.findings.filter((finding) => finding.status === "RESOLVED")).toEqual([]);
+  });
+
+  it("resolves a cross-origin slow request through the visited page origin when it stops recurring", async () => {
+    const crossOriginSlow = evaluateSlowRequest(
+      { method: "GET", url: "https://api.example.com/slow", pageUrl: "https://app.example.com/home", durationMs: 5000 },
+      DEFAULT_AUDIT_CONFIG,
+    );
+    expect(crossOriginSlow).toBeDefined();
+    const first = await runEngineLoop(
+      loopInput({ observations: [screenObservation("https://app.example.com/home", crossOriginSlow ? [crossOriginSlow] : [])] }),
+    );
+    expect(first.findings[0]?.audit?.origin).toBe("https://app.example.com");
+
+    const second = await runEngineLoop(
+      loopInput({
+        runId: "run-2",
+        observations: [screenObservation("https://app.example.com/settings")],
+        existingFindings: first.findings,
+      }),
+    );
+
+    expect(second.findings).toHaveLength(1);
+    expect(second.findings[0]).toMatchObject({ status: "RESOLVED", audit: { rule: "slow-request" } });
   });
 });

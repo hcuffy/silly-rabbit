@@ -43,6 +43,36 @@ describe("flushLateAudit", () => {
     expect(last.performanceSample).toMatchObject({ ttfbMs: 100, slowRequestCount: 3, oversizedAssetCount: 1, failedSubresourceCount: 3 });
   });
 
+  it("keeps defined late metrics when the earlier sample carries explicit undefined values", async () => {
+    const last = observation({
+      performanceSample: {
+        url: "https://a.test/",
+        ttfbMs: undefined,
+        lcpMs: 4000,
+        slowRequestCount: 0,
+        oversizedAssetCount: 0,
+        failedSubresourceCount: 0,
+      },
+    });
+
+    await flushLateAudit(
+      [last],
+      fakeAudit({
+        signals: [],
+        performanceSample: {
+          url: "https://a.test/",
+          ttfbMs: 300,
+          lcpMs: 100,
+          slowRequestCount: 1,
+          oversizedAssetCount: 0,
+          failedSubresourceCount: 0,
+        },
+      }),
+    );
+
+    expect(last.performanceSample).toMatchObject({ ttfbMs: 300, lcpMs: 4000, slowRequestCount: 1 });
+  });
+
   it("does nothing without observations, without an audit handle, or when collection fails", async () => {
     const last = observation();
     await flushLateAudit([], fakeAudit({ signals: [lateSignal] }));

@@ -6,11 +6,13 @@ import {
   evaluateSensitiveQuery,
   evaluateServerErrorBody,
   isInspectableErrorContentType,
+  MAX_INSPECTED_BODY_BYTES,
   MAX_INSPECTED_CONTENT_LENGTH_BYTES,
   type AuditSignal,
   type CookieFlags,
 } from "@silly-rabbit/engine";
-import type { Frame, Page, Request, Response } from "playwright";
+import type { Page, Response } from "playwright";
+import { frameOf, isMainFrameNavigation, pageUrlOf } from "./requestContext.js";
 import { createSignalCollector } from "./signalCollector.js";
 
 export interface SecurityObserver {
@@ -22,18 +24,6 @@ const OPENER_LINK_COUNT_SCRIPT = `Array.from(document.querySelectorAll('a[target
   return tokens.includes("opener") && !tokens.includes("noopener") && !tokens.includes("noreferrer");
 }).length`;
 
-function frameOf(request: Request): Frame | undefined {
-  try {
-    return request.frame();
-  } catch {
-    return undefined;
-  }
-}
-
-function isMainFrameNavigation(page: Page, request: Request): boolean {
-  return request.isNavigationRequest() && frameOf(request) === page.mainFrame();
-}
-
 export function attachSecurityObserver(page: Page): SecurityObserver {
   const collector = createSignalCollector();
 
@@ -44,8 +34,10 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
     if (!isInspectableErrorContentType(contentType) || declaredLength > MAX_INSPECTED_CONTENT_LENGTH_BYTES) {
       return;
     }
-    const body = await response.text();
-    collector.record(evaluateServerErrorBody({ url: response.url(), status: response.status(), contentType, body }));
+    const bytes = await response.body();
+    const body = bytes.subarray(0, MAX_INSPECTED_BODY_BYTES).toString("utf8");
+    const pageUrl = pageUrlOf(page, response.request());
+    collector.record(evaluateServerErrorBody({ url: response.url(), pageUrl, status: response.status(), contentType, body }));
   };
 
   page.on("response", (response) => {

@@ -21,6 +21,7 @@ const STACK_TRACE_DETECTORS: ReadonlyArray<{ kind: string; detects: Detector }> 
 ];
 
 export const MAX_INSPECTED_BODY_CHARACTERS = 20_000;
+export const MAX_INSPECTED_BODY_BYTES = MAX_INSPECTED_BODY_CHARACTERS * 4;
 export const MAX_INSPECTED_CONTENT_LENGTH_BYTES = 1_000_000;
 
 const INSPECTABLE_CONTENT_TYPE = /text|html|json|xml|javascript/i;
@@ -37,6 +38,7 @@ export function detectStackTraceKind(body: string): string | undefined {
 
 export interface ServerErrorResponse {
   url: string;
+  pageUrl: string;
   status: number;
   contentType: string;
   body: string;
@@ -54,7 +56,7 @@ export function evaluateServerErrorBody(response: ServerErrorResponse): AuditSig
   return {
     category: "SECURITY",
     rule: "stack-trace-exposed",
-    origin: originOf(response.url),
+    origin: originOf(response.pageUrl),
     severity: "MEDIUM",
     signature: `stack-trace-exposed:${location}:${kind}`,
     summary: `HTTP ${response.status} response from ${location} exposes a ${kind} stack trace (response body not stored)`,

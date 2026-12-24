@@ -10,6 +10,7 @@ import {
 } from "@silly-rabbit/engine";
 import type { Page, Request, Response } from "playwright";
 import { parseBrowserMetrics, type BrowserMetricsReading, PERFORMANCE_PROBE_INSTALL_SCRIPT, PERFORMANCE_PROBE_READ_SCRIPT } from "./browserProbes.js";
+import { pageUrlOf } from "./requestContext.js";
 import { createSignalCollector } from "./signalCollector.js";
 
 export interface PerformanceCollection {
@@ -52,6 +53,7 @@ export async function attachPerformanceObserver(page: Page, thresholds: Performa
     const timing = {
       method: request.method(),
       url: request.url(),
+      pageUrl: pageUrlOf(page, request),
       durationMs: responseEnd >= 0 ? responseEnd : undefined,
       bodyBytes: responseBodySize,
     };

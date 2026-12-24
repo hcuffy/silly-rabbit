@@ -61,6 +61,7 @@ export function evaluatePageMetrics(page: PageMetricsInput, thresholds: Performa
 export interface RequestTiming {
   method: string;
   url: string;
+  pageUrl: string;
   durationMs?: number;
   bodyBytes?: number;
 }
@@ -79,7 +80,7 @@ export function evaluateSlowRequest(timing: RequestTiming, thresholds: Performan
   }
   return performanceSignal({
     rule: "slow-request",
-    origin: originOf(timing.url),
+    origin: originOf(timing.pageUrl),
     severity: "MEDIUM",
     signature: requestSignature("slow-request", timing),
     summary: `${timing.method} ${redactUrl(timing.url)} took ${Math.round(timing.durationMs)} ms (threshold ${thresholds.slowRequestMs} ms)`,
@@ -92,7 +93,7 @@ export function evaluateOversizedAsset(timing: RequestTiming, thresholds: Perfor
   }
   return performanceSignal({
     rule: "oversized-asset",
-    origin: originOf(timing.url),
+    origin: originOf(timing.pageUrl),
     severity: "MEDIUM",
     signature: requestSignature("oversized-asset", timing),
     summary: `${redactUrl(timing.url)} transferred ${toMebibytes(timing.bodyBytes)} MiB (threshold ${toMebibytes(thresholds.maxAssetBytes)} MiB)`,

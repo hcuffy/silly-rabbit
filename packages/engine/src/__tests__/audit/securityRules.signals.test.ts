@@ -64,6 +64,10 @@ describe("evaluateMixedContent", () => {
     expect(signal?.summary).toContain("http://cdn.example.com/lib.js");
   });
 
+  it("attributes the signal to the https page origin", () => {
+    expect(evaluateMixedContent("https://app.example.com/page", "http://cdn.other.com/lib.js")?.origin).toBe("https://app.example.com");
+  });
+
   it("does not flag https subresources or http documents", () => {
     expect(evaluateMixedContent("https://app.example.com/", "https://cdn.example.com/lib.js")).toBeUndefined();
     expect(evaluateMixedContent("http://localhost:3000/", "http://localhost:3000/lib.js")).toBeUndefined();
@@ -113,8 +117,22 @@ describe("sensitive query parameters", () => {
   });
 
   it("covers oauth and signed-url parameter names", () => {
-    const url = "https://app.example.com/?refresh_token=a&id_token=b&client_secret=c&code=d&sig=e&signature=f&session=g";
-    expect(sensitiveQueryParameterNames(url).sort()).toEqual(["client_secret", "code", "id_token", "refresh_token", "session", "sig", "signature"]);
+    const url = "https://app.example.com/?refresh_token=a&id_token=b&client_secret=c&auth_code=d&reset_code=h&sig=e&signature=f&session=g";
+    expect(sensitiveQueryParameterNames(url).sort()).toEqual([
+      "auth_code",
+      "client_secret",
+      "id_token",
+      "refresh_token",
+      "reset_code",
+      "session",
+      "sig",
+      "signature",
+    ]);
+  });
+
+  it("does not flag a bare code parameter such as a promo or redirect code", () => {
+    expect(sensitiveQueryParameterNames("https://app.example.com/cart?code=SPRING10&state=x")).toEqual([]);
+    expect(evaluateSensitiveQuery("https://app.example.com/cart?code=SPRING10")).toEqual([]);
   });
 
   it("leaves plain fragments without parameters alone", () => {
