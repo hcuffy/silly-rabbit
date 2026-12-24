@@ -44,10 +44,18 @@ describe("RunDetail — report export", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(["COMPLETED", "RUNNING"])("offers Markdown and JSON export for a %s run", async (status) => {
+  it.each(["COMPLETED", "FAILED", "CANCELLED"])("offers Markdown and JSON export for a %s run", async (status) => {
     renderRunDetail(status);
 
     expect(await screen.findByRole("button", { name: "Export Markdown" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Export JSON" })).toBeEnabled();
+  });
+
+  it.each(["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION"])("hides export while the run is %s", async (status) => {
+    renderRunDetail(status);
+
+    await screen.findByRole("heading", { name: "dev.example" });
+    expect(screen.queryByRole("button", { name: "Export Markdown" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export JSON" })).not.toBeInTheDocument();
   });
 });

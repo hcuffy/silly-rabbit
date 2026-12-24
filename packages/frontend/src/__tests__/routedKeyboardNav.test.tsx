@@ -102,8 +102,8 @@ describe("Triage shortcuts survive the react-router migration — reached via re
     dataRow?.focus();
     await user.keyboard("{Enter}");
 
-    expect(await screen.findByText(/Run detail/)).toBeInTheDocument();
-    expect(await screen.findAllByText("BEHAVIOR_CHECK_FAILED")).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: "dev.example" })).toBeInTheDocument();
+    expect(await screen.findAllByText("Behavior check failed")).toHaveLength(2);
 
     await user.keyboard("3");
     expect(feedbackCalls).toContainEqual({ findingId: FINDING_A, verdict: "dismiss" });

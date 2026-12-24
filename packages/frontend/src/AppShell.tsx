@@ -1,15 +1,31 @@
-import { History, Play, RefreshCw, Settings, Video } from "lucide-react";
+import { History, PanelLeftClose, PanelLeftOpen, Play, RefreshCw, Settings, Video, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 
 const NAV_ICON_SIZE = 18;
 
+interface NavItem {
+  to: string;
+  label: string;
+  Icon: LucideIcon;
+  end?: boolean;
+}
+
+const NAV_ITEMS: readonly NavItem[] = [
+  { to: "/", label: "New audit", Icon: Play, end: true },
+  { to: "/runs", label: "Run history", Icon: History },
+  { to: "/session-recordings", label: "Session recordings", Icon: Video },
+  { to: "/cycles", label: "Cycles", Icon: RefreshCw },
+  { to: "/settings", label: "Settings", Icon: Settings },
+];
+
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
+  const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
     <div className={`app-shell${collapsed ? " app-shell--collapsed" : ""}`}>
-      <nav className="app-shell__rail">
+      <nav className="app-shell__rail" aria-label="Main">
         <div className="app-shell__rail-header">
           {!collapsed && (
             <span className="app-shell__brand">
@@ -28,29 +44,15 @@ export function AppShell() {
             className="app-shell__collapse-toggle"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             onClick={() => setCollapsed((value) => !value)}>
-            {collapsed ? "»" : "«"}
+            <CollapseIcon size={NAV_ICON_SIZE} aria-hidden="true" />
           </button>
         </div>
-        <NavLink to="/" end className="app-shell__link" aria-label={collapsed ? "New run" : undefined}>
-          <Play size={NAV_ICON_SIZE} aria-hidden="true" />
-          {!collapsed && "New run"}
-        </NavLink>
-        <NavLink to="/runs" className="app-shell__link" aria-label={collapsed ? "Run history" : undefined}>
-          <History size={NAV_ICON_SIZE} aria-hidden="true" />
-          {!collapsed && "Run history"}
-        </NavLink>
-        <NavLink to="/session-recordings" className="app-shell__link" aria-label={collapsed ? "Session recordings" : undefined}>
-          <Video size={NAV_ICON_SIZE} aria-hidden="true" />
-          {!collapsed && "Session recordings"}
-        </NavLink>
-        <NavLink to="/cycles" className="app-shell__link" aria-label={collapsed ? "Cycles" : undefined}>
-          <RefreshCw size={NAV_ICON_SIZE} aria-hidden="true" />
-          {!collapsed && "Cycles"}
-        </NavLink>
-        <NavLink to="/settings" className="app-shell__link" aria-label={collapsed ? "Settings" : undefined}>
-          <Settings size={NAV_ICON_SIZE} aria-hidden="true" />
-          {!collapsed && "Settings"}
-        </NavLink>
+        {NAV_ITEMS.map(({ to, label, Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className="app-shell__link" aria-label={collapsed ? label : undefined}>
+            <Icon size={NAV_ICON_SIZE} aria-hidden="true" />
+            {!collapsed && label}
+          </NavLink>
+        ))}
       </nav>
       <main className="app-shell__content">
         <Outlet />

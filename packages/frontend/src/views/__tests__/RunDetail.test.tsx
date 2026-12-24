@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDetail } from "../RunDetail.js";
+import { openRunTab } from "./openRunTab.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -102,6 +103,8 @@ describe("RunDetail — D8 TestRun section (D8 dashboard)", () => {
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
+    await openRunTab("Details");
+
     expect(await screen.findByText("Research: Locations")).toBeInTheDocument();
   });
 
@@ -110,7 +113,9 @@ describe("RunDetail — D8 TestRun section (D8 dashboard)", () => {
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
-    await screen.findByText("Findings");
+    await openRunTab("Details");
+
+    await screen.findByRole("region", { name: "Run metadata" });
     expect(screen.queryByText(/^Research:/)).not.toBeInTheDocument();
   });
 
@@ -134,7 +139,7 @@ describe("RunDetail — D8 TestRun section (D8 dashboard)", () => {
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
-    expect(await screen.findByText("BEHAVIOR_CHECK_FAILED")).toBeInTheDocument();
+    expect(await screen.findByText("Behavior check failed")).toBeInTheDocument();
     expect(screen.getByText(/Keyboard:/)).toBeInTheDocument();
   });
 
@@ -143,7 +148,7 @@ describe("RunDetail — D8 TestRun section (D8 dashboard)", () => {
 
     renderWithClient(<RunDetail runId={RUN_ID} runNumber={4} />);
 
-    expect(await screen.findByText("Run detail #4")).toBeInTheDocument();
+    expect(await screen.findByText(/Run #4/)).toBeInTheDocument();
     expect(screen.getByText(RUN_ID.slice(0, 8))).toBeInTheDocument();
   });
 
@@ -155,8 +160,8 @@ describe("RunDetail — D8 TestRun section (D8 dashboard)", () => {
 
       renderWithClient(<RunDetail runId={RUN_ID} />);
 
-      expect(await screen.findByText("Run detail")).toBeInTheDocument();
-      expect(screen.queryByText(/Run detail #/)).not.toBeInTheDocument();
+      expect(await screen.findByText(/^Run ·/)).toBeInTheDocument();
+      expect(screen.queryByText(/Run #/)).not.toBeInTheDocument();
     },
   );
 });
@@ -203,8 +208,8 @@ describe("RunDetail — cycle-scoped header (run-cycles-spec.md §9), the real f
 
       renderWithClient(<RunDetail runId={RUN_ID} />);
 
-      expect(await screen.findByText("Release 3.22, Run 2")).toBeInTheDocument();
-      expect(screen.queryByText(/^Run detail/)).not.toBeInTheDocument();
+      expect(await screen.findByText(/Release 3\.22, Run 2/)).toBeInTheDocument();
+      expect(screen.queryByText(/Run #/)).not.toBeInTheDocument();
     },
   );
 
@@ -216,7 +221,7 @@ describe("RunDetail — cycle-scoped header (run-cycles-spec.md §9), the real f
 
       renderWithClient(<RunDetail runId={RUN_ID} runNumber={99} />);
 
-      expect(await screen.findByText("Release 3.22, Run 2")).toBeInTheDocument();
+      expect(await screen.findByText(/Release 3\.22, Run 2/)).toBeInTheDocument();
       expect(screen.queryByText(/#99/)).not.toBeInTheDocument();
     },
   );

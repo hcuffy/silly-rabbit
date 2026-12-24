@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDetail } from "../RunDetail.js";
+import { openRunTab } from "./openRunTab.js";
 
 const RUN_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 
@@ -77,6 +78,8 @@ describe("RunDetail — live run UI", () => {
     expect(await screen.findByTestId("mode-badge")).toHaveTextContent("Mode: Smoke");
     expect(screen.getByTestId("auth-outcome-badge")).toHaveTextContent("Login: authenticated · saved login");
 
+    await openRunTab("Replay");
+
     const items = within(screen.getByRole("region", { name: "Step timeline" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Home");
@@ -134,6 +137,8 @@ describe("RunDetail — live run UI", () => {
     stubFetch(makeRunDetail({ hasVideo: true, steps: [] }));
     const { unmount } = renderWithClient(<RunDetail runId={RUN_ID} />);
 
+    await openRunTab("Replay");
+
     const player = await screen.findByLabelText("Run video");
     const video = player.querySelector("video");
     expect(video).toHaveAttribute("controls");
@@ -142,7 +147,9 @@ describe("RunDetail — live run UI", () => {
 
     stubFetch(makeRunDetail({ steps: [] }));
     renderWithClient(<RunDetail runId={RUN_ID} />);
-    await screen.findByTestId("mode-badge");
+    await openRunTab("Replay");
+
+    await screen.findByRole("region", { name: "Step timeline" });
     expect(screen.queryByLabelText("Run video")).not.toBeInTheDocument();
   });
 });

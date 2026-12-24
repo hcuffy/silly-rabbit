@@ -1,4 +1,5 @@
 import type { AuthOutcome, RunMode } from "@silly-rabbit/shared";
+import { RUN_MODE_LABELS } from "../lib/runModeLabels.js";
 
 const AUTH_BADGE_CLASS: Record<AuthOutcome["loginStatus"], string> = {
   authenticated: "completed",
@@ -13,17 +14,11 @@ const AUTH_METHOD_LABEL: Record<AuthOutcome["method"], string> = {
   none: "no login",
 };
 
-const MODE_LABEL: Record<RunMode, string> = {
-  smoke: "Smoke",
-  charter: "Charter",
-  agent: "Agent",
-};
-
 export function RunBadges({ mode, authOutcome }: { mode: RunMode; authOutcome: AuthOutcome | undefined }) {
   return (
     <p className="run-badges">
       <span className="status-badge status-badge--neutral" data-testid="mode-badge">
-        Mode: {MODE_LABEL[mode]}
+        Mode: {RUN_MODE_LABELS[mode]}
       </span>
       {authOutcome && (
         <span

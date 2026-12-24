@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDetail } from "../RunDetail.js";
+import { openRunTab } from "./openRunTab.js";
 
 const RUN_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 
@@ -83,7 +84,7 @@ describe("RunDetail — safety pause, allowlist and judge evidence", () => {
     stubFetch(makeRunDetail({ status: "RUNNING", safetyPause: { ...PAUSE, resolution: "approved", resolvedAt: "2026-01-01T00:01:00.000Z" } }));
     renderRunDetail();
 
-    await screen.findByText("No findings yet.");
+    await screen.findByRole("tab", { name: "Replay" });
     expect(screen.queryByRole("alert", { name: "Safety check awaiting confirmation" })).not.toBeInTheDocument();
   });
 
@@ -106,6 +107,8 @@ describe("RunDetail — safety pause, allowlist and judge evidence", () => {
     );
     renderRunDetail();
 
+    await openRunTab("Details");
+
     expect(await screen.findByLabelText("Scenario allowlist")).toHaveTextContent("Save*");
     expect(screen.getByLabelText("Agent summary")).toHaveTextContent("1 action blocked by the scenario allowlist");
     expect(screen.getByLabelText("Judge evidence")).toHaveTextContent("larger than the judge video size cap");
@@ -115,7 +118,9 @@ describe("RunDetail — safety pause, allowlist and judge evidence", () => {
     stubFetch(makeRunDetail({ mode: "smoke" }));
     renderRunDetail();
 
-    await screen.findByText("No findings yet.");
+    await openRunTab("Details");
+
+    await screen.findByRole("region", { name: "Run metadata" });
     expect(screen.queryByLabelText("Scenario allowlist")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Judge evidence")).not.toBeInTheDocument();
   });

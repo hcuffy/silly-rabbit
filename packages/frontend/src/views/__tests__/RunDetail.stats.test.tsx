@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDetail } from "../RunDetail.js";
+import { openRunTab } from "./openRunTab.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -172,7 +173,7 @@ describe("RunDetail — new-vs-suppressed + judge-accuracy stats (dashboard-anal
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
-    await screen.findByText("BEHAVIOR_CHECK_FAILED");
+    await screen.findByText("Behavior check failed");
     expect(screen.queryByText(/Judge accuracy/)).not.toBeInTheDocument();
   });
 });
@@ -197,6 +198,8 @@ describe("RunDetail — all-time target stats (dashboard-analytics-spec Phase 2)
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
+    await openRunTab("Details");
+
     expect(await screen.findByText("Across all runs against this target: 4 new · 2 suppressed all-time")).toBeInTheDocument();
     expect(capturedUrl).toContain(encodeURIComponent("https://dev.example"));
   });
@@ -214,6 +217,8 @@ describe("RunDetail — all-time target stats (dashboard-analytics-spec Phase 2)
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
+    await openRunTab("Details");
+
     expect(await screen.findByText("Judge accuracy all-time (D8 findings with feedback only): 3 agree · 1 disagree")).toBeInTheDocument();
   });
 
@@ -222,7 +227,9 @@ describe("RunDetail — all-time target stats (dashboard-analytics-spec Phase 2)
 
     renderWithClient(<RunDetail runId={RUN_ID} />);
 
-    await screen.findByText("No findings yet.");
+    await openRunTab("Details");
+
+    await screen.findByRole("region", { name: "Run metadata" });
     expect(screen.queryByText(/Judge accuracy all-time/)).not.toBeInTheDocument();
   });
 });

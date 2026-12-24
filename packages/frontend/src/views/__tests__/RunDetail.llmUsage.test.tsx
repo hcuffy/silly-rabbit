@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunDetail } from "../RunDetail.js";
+import { openRunTab } from "./openRunTab.js";
 
 const RUN_ID = "3f0b6c44-0e62-4a43-a3a2-6b9d0a0a1c11";
 
@@ -60,6 +61,7 @@ describe("RunDetail — provider, model and token usage", () => {
 
   it("shows the routing choice, per-model calls and tokens, and the totals", async () => {
     renderRunDetail(makeRunDetail({ llmUsage: USAGE }));
+    await openRunTab("Details");
 
     const section = await screen.findByRole("region", { name: "Model usage" });
     expect(within(section).getByText(/Routing: Auto \(cheapest first\)/)).toBeInTheDocument();
@@ -82,12 +84,16 @@ describe("RunDetail — provider, model and token usage", () => {
         llmUsage: { routing: "auto", entries: [], totalInputTokens: 0, totalOutputTokens: 0 },
       }),
     );
+    await openRunTab("Details");
+
     expect(await screen.findByText("No LLM calls were made for this run.")).toBeInTheDocument();
   });
 
   it("omits the usage panel for runs recorded before routing existed", async () => {
     renderRunDetail(makeRunDetail({ mode: "charter" }));
-    await screen.findByRole("heading", { name: /Run detail/ });
+    await openRunTab("Details");
+
+    await screen.findByRole("region", { name: "Run metadata" });
     expect(screen.queryByRole("region", { name: "Model usage" })).not.toBeInTheDocument();
   });
 
@@ -98,6 +104,7 @@ describe("RunDetail — provider, model and token usage", () => {
         agent: { turnsUsed: 2, actionsExecuted: 3, stopReason: "goal_reported", goalClaimed: true, endStateVerified: true, verificationNotes: [] },
       }),
     );
+    await openRunTab("Details");
     const section = await screen.findByRole("region", { name: "Agent summary" });
     expect(within(section).getByText(/Agent reported the goal · 2 turns · 3 actions executed/)).toBeInTheDocument();
     expect(within(section).getByText("Verified by script against the real page.")).toBeInTheDocument();
@@ -116,6 +123,7 @@ describe("RunDetail — provider, model and token usage", () => {
         },
       }),
     );
+    await openRunTab("Details");
     const section = await screen.findByRole("region", { name: "Agent summary" });
     expect(within(section).getByText(/Not verified/)).toBeInTheDocument();
     expect(within(section).getByText(/Order confirmed/)).toBeInTheDocument();

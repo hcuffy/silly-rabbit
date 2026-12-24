@@ -23,7 +23,7 @@ describe("AppShell — persistent rail with real nav links, collapsible", () => 
     expect(screen.getByText("Silly Rabbit")).toBeInTheDocument();
     expect(screen.getByText("routed page content")).toBeInTheDocument();
 
-    expect(screen.getByRole("link", { name: "New run" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "New audit" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Run history" })).toHaveAttribute("href", "/runs");
     expect(screen.getByRole("link", { name: "Session recordings" })).toHaveAttribute("href", "/session-recordings");
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
@@ -32,7 +32,7 @@ describe("AppShell — persistent rail with real nav links, collapsible", () => 
   it("the current route's nav link is marked aria-current, others are not", () => {
     renderShell();
 
-    expect(screen.getByRole("link", { name: "New run" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "New audit" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Run history" })).not.toHaveAttribute("aria-current");
   });
 
@@ -56,7 +56,7 @@ describe("AppShell — persistent rail with real nav links, collapsible", () => 
       expect(screen.queryByAltText("Silly Rabbit logo")).not.toBeInTheDocument();
       // Collapsed nav links keep their full accessible name via aria-label — only the visible text node
       // disappears (replaced by an icon), so the same real name-based queries still resolve each link.
-      expect(screen.getByRole("link", { name: "New run" })).toHaveAttribute("href", "/");
+      expect(screen.getByRole("link", { name: "New audit" })).toHaveAttribute("href", "/");
       expect(screen.getByRole("link", { name: "Run history" })).toHaveAttribute("href", "/runs");
       expect(screen.getByRole("link", { name: "Session recordings" })).toHaveAttribute("href", "/session-recordings");
       expect(screen.getByRole("link", { name: "Cycles" })).toHaveAttribute("href", "/cycles");
@@ -77,5 +77,27 @@ describe("AppShell — persistent rail with real nav links, collapsible", () => 
 
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(container.querySelectorAll(".app-shell__link svg")).toHaveLength(5);
+  });
+  it("labels the rail as the main navigation and renders the collapse control as an icon, not a glyph", async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle).not.toHaveTextContent("«");
+
+    await user.click(toggle);
+    expect(screen.getByRole("button", { name: "Expand sidebar" }).querySelector("svg")).not.toBeNull();
+  });
+
+  it("names the first destination New audit in both the expanded and collapsed rail", async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    expect(screen.getByRole("link", { name: "New audit" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: "New run" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    expect(screen.getByRole("link", { name: "New audit" })).toBeInTheDocument();
   });
 });

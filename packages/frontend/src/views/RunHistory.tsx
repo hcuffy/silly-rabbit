@@ -1,11 +1,15 @@
 import { useState, type KeyboardEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { LoadingSkeleton } from "../components/LoadingSkeleton.js";
 import { RunId } from "../components/RunId.js";
 import { StatusIcon } from "../components/StatusIcon.js";
 import { useCyclesList } from "../lib/cycleQueries.js";
 import { groupRunsByDay } from "../lib/dateGrouping.js";
+import { formatCostUsd } from "../lib/formatCost.js";
 import { formatTime } from "../lib/formatDateTime.js";
+import { hostnameOf } from "../lib/hostnameOf.js";
 import { useRunsList } from "../lib/queries.js";
+import { RUN_MODE_LABELS } from "../lib/runModeLabels.js";
 import { computeRunNumber } from "../lib/runNumbering.js";
 import type { Run } from "@silly-rabbit/shared";
 
@@ -39,7 +43,7 @@ export function RunHistory() {
   const cycleNameById = new Map((cycles ?? []).map((cycle) => [cycle.id, cycle.name]));
 
   if (isPending) {
-    return <p>Loading run history…</p>;
+    return <LoadingSkeleton label="Loading run history…" lines={6} />;
   }
   if (isError) {
     return (
@@ -49,7 +53,11 @@ export function RunHistory() {
     );
   }
   if (data.total === 0) {
-    return <p>No runs yet — start one above.</p>;
+    return (
+      <p>
+        No runs yet — <Link to="/">start your first audit</Link>.
+      </p>
+    );
   }
 
   const dayGroups = groupRunsByDay(data.runs);
@@ -59,50 +67,56 @@ export function RunHistory() {
 
   return (
     <>
-      <table className="run-history">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Run</th>
-            <th>Charter</th>
-            <th>Status</th>
-            <th>Triggered by</th>
-            <th>Time</th>
-            <th>Steps</th>
-            <th>LLM calls</th>
-            <th>Cost</th>
-          </tr>
-        </thead>
-        {dayGroups.map((group) => (
-          <tbody key={group.label}>
-            <tr className="run-history__day-header">
-              <td colSpan={9}>{group.label}</td>
+      <div className="run-history__scroll">
+        <table className="run-history">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Run</th>
+              <th>Target</th>
+              <th>Mode</th>
+              <th>Charter</th>
+              <th>Status</th>
+              <th>Triggered by</th>
+              <th>Time</th>
+              <th>Steps</th>
+              <th>LLM calls</th>
+              <th>Cost</th>
             </tr>
-            {group.runs.map((run) => {
-              const runNumber = runNumberById.get(run.id);
-              const goToDetail = () => void navigate(`/runs/${run.id}`, { state: { runNumber } });
-              return (
-                <tr key={run.id} onClick={goToDetail} onKeyDown={(event) => handleRowKeyDown(event, goToDetail)} tabIndex={0}>
-                  <td className="run-history__number">{runNumber}</td>
-                  <td>
-                    <div className="run-history__run-label">{runLabel(run, runNumber, cycleNameById)}</div>
-                    <RunId id={run.id} />
-                  </td>
-                  <td>{run.charter}</td>
-                  <td>
-                    <StatusIcon status={run.status} />
-                  </td>
-                  <td>{run.triggeredBy ?? "unknown"}</td>
-                  <td>{formatTime(run.startedAt)}</td>
-                  <td>{run.stepsUsed}</td>
-                  <td>{run.llmCallsUsed}</td>
-                  <td>${run.costUsd.toFixed(4)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        ))}
-      </table>
+          </thead>
+          {dayGroups.map((group) => (
+            <tbody key={group.label}>
+              <tr className="run-history__day-header">
+                <td colSpan={11}>{group.label}</td>
+              </tr>
+              {group.runs.map((run) => {
+                const runNumber = runNumberById.get(run.id);
+                const goToDetail = () => void navigate(`/runs/${run.id}`, { state: { runNumber } });
+                return (
+                  <tr key={run.id} onClick={goToDetail} onKeyDown={(event) => handleRowKeyDown(event, goToDetail)} tabIndex={0}>
+                    <td className="run-history__number">{runNumber}</td>
+                    <td>
+                      <div className="run-history__run-label">{runLabel(run, runNumber, cycleNameById)}</div>
+                      <RunId id={run.id} />
+                    </td>
+                    <td>{hostnameOf(run.targetBaseUrl)}</td>
+                    <td>{RUN_MODE_LABELS[run.mode]}</td>
+                    <td>{run.charter}</td>
+                    <td>
+                      <StatusIcon status={run.status} />
+                    </td>
+                    <td>{run.triggeredBy ?? "unknown"}</td>
+                    <td>{formatTime(run.startedAt)}</td>
+                    <td>{run.stepsUsed}</td>
+                    <td>{run.llmCallsUsed}</td>
+                    <td>{formatCostUsd(run.costUsd)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
       <div className="run-history__pagination">
         <button type="button" className="button button--secondary" onClick={() => setOffset(Math.max(offset - PAGE_SIZE, 0))} disabled={offset === 0}>
           Previous

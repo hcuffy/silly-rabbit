@@ -91,9 +91,9 @@ describe(
         });
         renderWithClient(<SessionReplayDetail runId={RUN_ID} />);
 
-        expect(await screen.findByText("BEHAVIOR_CHECK_FAILED")).toBeInTheDocument();
-        expect(screen.getByText("NEEDS_HUMAN")).toBeInTheDocument();
-        expect(screen.getByText("LOW")).toBeInTheDocument();
+        expect(await screen.findByText("Behavior check failed")).toBeInTheDocument();
+        expect(screen.getByText("Needs review")).toBeInTheDocument();
+        expect(screen.getByText("Low")).toBeInTheDocument();
       },
     );
 
@@ -103,7 +103,7 @@ describe(
 
       await screen.findByText("2 executed · 0 drifted · 0 errored");
       expect(screen.getByText("No findings yet.")).toBeInTheDocument();
-      expect(screen.queryByText("BEHAVIOR_CHECK_FAILED")).not.toBeInTheDocument();
+      expect(screen.queryByText("Behavior check failed")).not.toBeInTheDocument();
     });
 
     it(
