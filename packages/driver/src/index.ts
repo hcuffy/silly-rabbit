@@ -27,11 +27,15 @@ export {
   storageStatePathForProfile,
   StoredLoginStateError,
   STORAGE_STATE_DIRECTORY_ENVIRONMENT_VARIABLE,
+  summarizeLoginState,
 } from "./storageStateStore.js";
+export { AuthProfileFileError, readAuthProfileFile } from "./authProfileFile.js";
+export { loadProfileLogin, readProfileLoginMetadata, resolveProfileLoginName } from "./profileLogin.js";
+export type { ProfileLogin, ProfileLoginOwner, ProfileLoginReference } from "./profileLogin.js";
 export type { BrowserStorageState, SaveLoginStateInput, StoredLoginState } from "./storageStateStore.js";
 export { captureLoginForProfile } from "./captureLogin.js";
 export type { CaptureConfirmation, CaptureLoginOptions, CaptureLoginProfile } from "./captureLogin.js";
-export { startLoginCapture } from "./loginCapture.js";
+export { LoginCaptureLaunchError, startLoginCapture } from "./loginCapture.js";
 export type { LoginCaptureSession, LoginCaptureSnapshot, StartLoginCaptureOptions } from "./loginCapture.js";
 export { login } from "./login.js";
 export type { LoginCreds } from "./login.js";

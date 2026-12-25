@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AuthProfileNameSchema } from "./authProfileName.js";
 
 export const LoginStatusSchema = z.enum(["authenticated", "expired", "unauthenticated", "not_configured"]);
 
@@ -14,9 +15,10 @@ export const AuthOutcomeSchema = z.object({
 
 export const StorageStateMetadataSchema = z.object({
   profileId: z.string().uuid(),
+  authProfile: AuthProfileNameSchema.optional(),
   capturedAt: z.string().datetime(),
-  targetOrigin: z.string(),
-  capturedFromOrigin: z.string(),
+  targetOrigin: z.string().optional(),
+  capturedFromOrigin: z.string().optional(),
   cookieCount: z.number().int().min(0),
   cookieDomains: z.array(z.string()),
   localStorageOrigins: z.array(z.string()),

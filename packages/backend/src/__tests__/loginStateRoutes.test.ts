@@ -1,112 +1,28 @@
-import type { AnthropicLike } from "@silly-rabbit/engine";
-import type { AuthOutcome, StorageStateMetadata } from "@silly-rabbit/shared";
-import { access, mkdtemp, readFile, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import type { AuthOutcome } from "@silly-rabbit/shared";
+import { access, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { buildApp, type AppDeps } from "../app.js";
-import { closeMongo, connectMongo, type MongoConnection } from "../db/connection.js";
 import { closeAllLoginCaptures } from "../loginCaptureRegistry.js";
-import { ActiveTargetProfileRepo } from "../repos/activeTargetProfileRepo.js";
-import { AppMapRepo } from "../repos/appMapRepo.js";
-import { BaselineRepo } from "../repos/baselineRepo.js";
-import { FeatureDocumentRepo } from "../repos/featureDocumentRepo.js";
-import { FindingRepo } from "../repos/findingRepo.js";
-import { LearningRepo } from "../repos/learningRepo.js";
-import { RunRepo } from "../repos/runRepo.js";
-import { SessionRecordingRepo } from "../repos/sessionRecordingRepo.js";
-import { SessionReplayRunRepo } from "../repos/sessionReplayRunRepo.js";
-import { TargetProfileRepo } from "../repos/targetProfileRepo.js";
-import { TestRunRepo } from "../repos/testRunRepo.js";
-import { startAuthTargetFixture, type AuthTargetFixture } from "./authTargetFixture.js";
+import { startLoginStateHarness, type LoginStateHarness, type CaptureResponseBody } from "./loginStateHarness.js";
 
-function throwingJudgeClient(): AnthropicLike {
-  return {
-    messages: {
-      create: () => {
-        throw new Error("judge should not be called by these tests");
-      },
-    },
-  };
-}
-
-interface CaptureResponseBody {
-  captureId: string;
-  status: string;
-  metadata?: StorageStateMetadata;
-}
-
-describe("login-state routes — interactive capture, verify, delete", () => {
-  let mongod: MongoMemoryServer;
-  let connection: MongoConnection;
-  let app: FastifyInstance;
-  let sessionCookie: string;
-  let target: AuthTargetFixture;
+describe("login-state routes — interactive capture and verify", () => {
+  let harness: LoginStateHarness;
+  let app: LoginStateHarness["app"];
+  let target: LoginStateHarness["target"];
   let storageStateDirectory: string;
+  let injectAuthed: LoginStateHarness["injectAuthed"];
+  let createProfile: LoginStateHarness["createProfile"];
+  let captureAndConfirm: LoginStateHarness["captureAndConfirm"];
 
-  function injectAuthed(options: InjectOptions): Promise<LightMyRequestResponse> {
-    return app.inject({ ...options, headers: { ...options.headers, cookie: sessionCookie } });
-  }
-
-  async function createProfile(overrides: Record<string, unknown> = {}): Promise<string> {
-    const response = await injectAuthed({
-      method: "POST",
-      url: "/target-profiles",
-      payload: {
-        name: `profile-${Math.random()}`,
-        baseUrl: `${target.baseUrl}/dashboard`,
-        loginUrl: `${target.baseUrl}/sso`,
-        allowedDomains: [target.host],
-        ...overrides,
-      },
-    });
-    return response.json<{ id: string }>().id;
-  }
-
-  async function captureAndConfirm(profileId: string): Promise<LightMyRequestResponse> {
-    const started = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
-    const { captureId } = started.json<CaptureResponseBody>();
-    return injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture/${captureId}/confirm` });
+  async function linkedLoginPath(profileId: string): Promise<string> {
+    const profile = await injectAuthed({ method: "GET", url: `/target-profiles/${profileId}` });
+    return join(storageStateDirectory, `${profile.json<{ authProfile: string }>().authProfile}.json`);
   }
 
   beforeAll(async () => {
-    mongod = await MongoMemoryServer.create();
-    connection = await connectMongo(mongod.getUri());
-    target = await startAuthTargetFixture();
-    storageStateDirectory = await mkdtemp(join(tmpdir(), "silly-rabbit-login-state-routes-"));
-
-    const deps: AppDeps = {
-      runRepo: new RunRepo(connection.db),
-      findingRepo: new FindingRepo(connection.db),
-      baselineRepo: new BaselineRepo(connection.db),
-      appMapRepo: new AppMapRepo(connection.db),
-      testRunRepo: new TestRunRepo(connection.db),
-      learningRepo: new LearningRepo(connection.db),
-      featureDocumentRepo: new FeatureDocumentRepo(connection.db),
-      sessionRecordingRepo: new SessionRecordingRepo(connection.db),
-      sessionReplayRunRepo: new SessionReplayRunRepo(connection.db),
-      targetProfileRepo: new TargetProfileRepo(connection.db, "c".repeat(64)),
-      activeTargetProfileRepo: new ActiveTargetProfileRepo(connection.db),
-      reproSpecDirectory: await mkdtemp(join(tmpdir(), "silly-rabbit-repro-ls-")),
-      screenshotDirectory: await mkdtemp(join(tmpdir(), "silly-rabbit-screenshot-ls-")),
-      screenshotStorageCapBytes: 1_000_000_000,
-      judgeClientFactory: throwingJudgeClient,
-      allowedDomains: [target.host],
-      productionUrlPatterns: [],
-      corsOrigins: ["http://localhost:5173"],
-      dashboardPassword: "test-password",
-      sessionSecret: "test-session-secret",
-      cookieSecure: false,
-      cookieSameSite: "lax",
-      storageStateDirectory,
-      loginCaptureHeadless: true,
-    };
-    app = buildApp(deps);
-
-    const loginResponse = await app.inject({ method: "POST", url: "/auth/login", payload: { password: deps.dashboardPassword } });
-    sessionCookie = loginResponse.cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+    harness = await startLoginStateHarness();
+    ({ app, target, storageStateDirectory, injectAuthed, createProfile, captureAndConfirm } = harness);
   }, 30_000);
 
   afterEach(async () => {
@@ -114,10 +30,7 @@ describe("login-state routes — interactive capture, verify, delete", () => {
   });
 
   afterAll(async () => {
-    await app.close();
-    await target.close();
-    await closeMongo(connection);
-    await mongod.stop();
+    await harness.close();
   });
 
   it("requires the dashboard session like every other route", async () => {
@@ -170,10 +83,10 @@ describe("login-state routes — interactive capture, verify, delete", () => {
       localStorageOrigins: [target.baseUrl],
     });
 
-    const filePath = join(storageStateDirectory, `${profileId}.json`);
+    const filePath = await linkedLoginPath(profileId);
     expect((await stat(filePath)).mode & 0o777).toBe(0o600);
-    const file = JSON.parse(await readFile(filePath, "utf8")) as { storageState: { cookies: { value: string }[] } };
-    const cookieValue = file.storageState.cookies[0]?.value ?? "";
+    const file = JSON.parse(await readFile(filePath, "utf8")) as { cookies: { value: string }[] };
+    const cookieValue = file.cookies[0]?.value ?? "";
     expect(cookieValue.length).toBeGreaterThan(8);
 
     const state = await injectAuthed({ method: "GET", url: `/target-profiles/${profileId}/login-state` });
@@ -261,27 +174,4 @@ describe("login-state routes — interactive capture, verify, delete", () => {
     expect(expired.statusCode).toBe(200);
     expect(expired.json<AuthOutcome>()).toMatchObject({ loginStatus: "expired", method: "storage_state" });
   }, 60_000);
-
-  it("DELETE removes the stored login", async () => {
-    const profileId = await createProfile();
-    await captureAndConfirm(profileId);
-
-    const response = await injectAuthed({ method: "DELETE", url: `/target-profiles/${profileId}/login-state` });
-
-    expect(response.statusCode).toBe(204);
-    await expect(access(join(storageStateDirectory, `${profileId}.json`))).rejects.toThrow();
-    const state = await injectAuthed({ method: "GET", url: `/target-profiles/${profileId}/login-state` });
-    expect(state.json()).toEqual({ configured: false, metadata: null });
-  }, 30_000);
-
-  it("deleting the target profile also deletes its stored login", async () => {
-    const profileId = await createProfile();
-    await captureAndConfirm(profileId);
-    await expect(access(join(storageStateDirectory, `${profileId}.json`))).resolves.toBeUndefined();
-
-    const response = await injectAuthed({ method: "DELETE", url: `/target-profiles/${profileId}` });
-
-    expect(response.statusCode).toBe(204);
-    await expect(access(join(storageStateDirectory, `${profileId}.json`))).rejects.toThrow();
-  }, 30_000);
 });

@@ -216,6 +216,8 @@ export function useDeleteTargetProfile() {
     mutationFn: deleteTargetProfile,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: TARGET_PROFILES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["authProfiles"] });
+      void queryClient.invalidateQueries({ queryKey: ["loginState"] });
     },
   });
 }

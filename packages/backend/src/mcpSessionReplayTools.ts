@@ -46,6 +46,7 @@ export function registerSessionReplayAndFindingTools(server: McpServer, deps: Mc
             ...deps,
             allowedDomains: resolution.overrides.allowedDomains,
             profileId: resolution.overrides.profileId,
+            authProfile: resolution.overrides.authProfile,
             loginUrl: resolution.overrides.loginUrl,
           }
         : deps;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AuthProfileNameSchema } from "./authProfileName.js";
 
 export const TargetProfileSchema = z.object({
   id: z.string().uuid(),
@@ -14,6 +15,7 @@ export const TargetProfileSchema = z.object({
   timeoutMs: z.number().optional(),
   loginReadyTimeoutMs: z.number().optional(),
   locationsPath: z.string().optional(),
+  authProfile: AuthProfileNameSchema.optional(),
   allowedDomains: z.array(z.string()).min(1),
   createdAt: z.date(),
   updatedAt: z.date(),

@@ -112,4 +112,23 @@ describe("LoginCapturePanel — capture lifecycle edge cases", () => {
     });
     expect(captureGets).toBe(callsAtError);
   });
+
+  it("names the saved login this profile is linked to", async () => {
+    const metadata = {
+      profileId: PROFILE_A,
+      authProfile: "staging-admin",
+      capturedAt: "2026-01-01T00:00:00.000Z",
+      cookieCount: 1,
+      cookieDomains: [],
+      localStorageOrigins: [],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonResponse({ configured: true, metadata }))),
+    );
+
+    renderHarness();
+
+    expect(await screen.findByText(/Saved login “staging-admin” captured/)).toBeInTheDocument();
+  });
 });

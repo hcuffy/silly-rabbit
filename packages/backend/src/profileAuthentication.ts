@@ -1,8 +1,9 @@
-import { loadLoginState, type BrowserStorageState, type LoginCreds } from "@silly-rabbit/driver";
+import { loadProfileLogin, type BrowserStorageState, type LoginCreds } from "@silly-rabbit/driver";
 import { existsSync } from "node:fs";
 
 export interface ProfileAuthenticationDeps {
   profileId?: string;
+  authProfile?: string;
   loginUrl?: string;
   storageStateDirectory?: string;
   authProfileStorageState?: BrowserStorageState;
@@ -11,6 +12,7 @@ export interface ProfileAuthenticationDeps {
 export interface LoginStateSources extends ProfileAuthenticationDeps {
   loginCreds?: LoginCreds;
   storageState?: string;
+  allowedDomains?: string[];
 }
 
 export interface ResolvedLoginState {
@@ -28,7 +30,8 @@ export async function resolveLoginState(deps: LoginStateSources): Promise<Resolv
   }
 
   if (deps.profileId && deps.storageStateDirectory) {
-    const stored = await loadLoginState(deps.storageStateDirectory, deps.profileId);
+    const { profileId, authProfile, allowedDomains } = deps;
+    const stored = await loadProfileLogin(deps.storageStateDirectory, { profileId, authProfile, allowedDomains });
     if (stored) {
       return { storageState: stored.storageState, capturedAt: stored.capturedAt };
     }

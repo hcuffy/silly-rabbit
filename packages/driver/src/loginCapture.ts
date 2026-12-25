@@ -20,6 +20,17 @@ export interface LoginCaptureSession {
   close: () => Promise<void>;
 }
 
+export class LoginCaptureLaunchError extends Error {
+  constructor(cause: unknown) {
+    super(
+      "Could not open a browser window on the server. Check that Chromium is installed (npx playwright install chromium) and that the server " +
+        "has a display, or add a storageState file to STORAGE_STATE_DIR instead. The server log has the underlying error.",
+      { cause },
+    );
+    this.name = "LoginCaptureLaunchError";
+  }
+}
+
 function currentUrl(context: BrowserContext, fallbackUrl: string): URL {
   for (const page of [...context.pages()].reverse()) {
     const url = new URL(page.url(), fallbackUrl);
@@ -37,7 +48,10 @@ async function closeBrowser(browser: Browser): Promise<void> {
 }
 
 export async function startLoginCapture(options: StartLoginCaptureOptions): Promise<LoginCaptureSession> {
-  const browser = await launchChromium({ headless: options.headless ?? false });
+  const browser = await launchChromium({ headless: options.headless ?? false }).catch((error: unknown) => {
+    console.error("[capture-login] browser launch failed:", error);
+    throw new LoginCaptureLaunchError(error);
+  });
   const closed = new Promise<void>((resolve) => browser.on("disconnected", () => resolve()));
 
   try {

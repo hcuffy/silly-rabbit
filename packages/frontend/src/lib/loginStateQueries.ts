@@ -33,6 +33,7 @@ export function useLoginCapture(profileId: string, captureId: string | undefined
       const capture = await getLoginCapture(profileId, captureId as string);
       if (capture.status === "SAVED") {
         await queryClient.invalidateQueries({ queryKey: ["loginState", profileId] });
+        await queryClient.invalidateQueries({ queryKey: ["authProfiles"] });
       }
       return capture;
     },
@@ -53,6 +54,7 @@ export function useConfirmLoginCapture(profileId: string, captureId: string | un
     mutationFn: () => confirmLoginCapture(profileId, captureId as string),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["loginState", profileId] });
+      void queryClient.invalidateQueries({ queryKey: ["authProfiles"] });
       void queryClient.invalidateQueries({ queryKey: ["loginCapture", profileId, captureId] });
     },
   });

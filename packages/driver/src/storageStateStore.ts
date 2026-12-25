@@ -83,9 +83,19 @@ export function storageStatePathForProfile(directory: string, profileId: string)
   return join(directory, `${ProfileIdSchema.parse(profileId)}.json`);
 }
 
-function summarize(state: StoredLoginState): StorageStateMetadata {
+export interface LoginStateSummarySource {
+  profileId: string;
+  authProfile?: string;
+  capturedAt: Date;
+  targetOrigin?: string;
+  capturedFromOrigin?: string;
+  storageState: BrowserStorageState;
+}
+
+export function summarizeLoginState(state: LoginStateSummarySource): StorageStateMetadata {
   return StorageStateMetadataSchema.parse({
     profileId: state.profileId,
+    authProfile: state.authProfile,
     capturedAt: state.capturedAt.toISOString(),
     targetOrigin: state.targetOrigin,
     capturedFromOrigin: state.capturedFromOrigin,
@@ -165,7 +175,7 @@ export async function saveLoginState(directory: string, profileId: string, input
   StoredLoginStateFileSchema.parse(file);
 
   await writePrivateFileAtomically(directory, finalPath, JSON.stringify(file));
-  return summarize(state);
+  return summarizeLoginState(state);
 }
 
 export async function loadLoginState(directory: string, profileId: string): Promise<StoredLoginState | undefined> {
@@ -199,7 +209,7 @@ export async function loadLoginState(directory: string, profileId: string): Prom
 
 export async function readLoginStateMetadata(directory: string, profileId: string): Promise<StorageStateMetadata | undefined> {
   const state = await loadLoginState(directory, profileId);
-  return state ? summarize(state) : undefined;
+  return state ? summarizeLoginState(state) : undefined;
 }
 
 export async function deleteLoginState(directory: string, profileId: string): Promise<boolean> {

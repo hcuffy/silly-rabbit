@@ -18,6 +18,7 @@ const TargetProfilePatchSchema = z.object({
   timeoutMs: TargetProfileSchema.shape.timeoutMs.nullable(),
   loginReadyTimeoutMs: TargetProfileSchema.shape.loginReadyTimeoutMs.nullable(),
   locationsPath: TargetProfileSchema.shape.locationsPath.nullable(),
+  authProfile: TargetProfileSchema.shape.authProfile.nullable(),
 });
 export type TargetProfilePatch = z.infer<typeof TargetProfilePatchSchema>;
 

@@ -58,6 +58,15 @@ describe("auth outcome schemas", () => {
   it("storage state metadata has no field that could carry a cookie or localStorage value", () => {
     const keys = Object.keys(StorageStateMetadataSchema.shape).sort();
 
-    expect(keys).toEqual(["capturedAt", "capturedFromOrigin", "cookieCount", "cookieDomains", "localStorageOrigins", "profileId", "targetOrigin"]);
+    expect(keys).toEqual([
+      "authProfile",
+      "capturedAt",
+      "capturedFromOrigin",
+      "cookieCount",
+      "cookieDomains",
+      "localStorageOrigins",
+      "profileId",
+      "targetOrigin",
+    ]);
   });
 });
