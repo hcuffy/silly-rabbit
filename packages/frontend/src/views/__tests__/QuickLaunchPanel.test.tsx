@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
+import { openAdvanced } from "./openAdvanced.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -109,6 +110,7 @@ describe("QuickLaunchPanel", () => {
   it("summarizes what will run under the URL field and keeps it in step with the choices", async () => {
     stubFetch();
     renderPanel();
+    openAdvanced();
 
     const summary = await screen.findByText(
       /Smoke audit · UI\/UX, Security, Features, Performance · provider: Auto \(cheapest first\), starting on claude-cli:haiku/,
@@ -133,6 +135,7 @@ describe("QuickLaunchPanel", () => {
   it("disables the Features pillar with an inline reason when no provider is ready, and never sends it", async () => {
     const fetchMock = stubFetch({ status: EMPTY_STATUS });
     renderPanel();
+    openAdvanced();
 
     const features = await screen.findByRole("checkbox", { name: "Features" });
     await waitFor(() => expect(features).toBeDisabled());
@@ -160,6 +163,7 @@ describe("QuickLaunchPanel", () => {
   it("defaults to all four pillars and Auto routing", () => {
     stubFetch();
     renderPanel();
+    openAdvanced();
 
     for (const label of ["UI/UX", "Security", "Features", "Performance"]) {
       expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
@@ -200,6 +204,7 @@ describe("QuickLaunchPanel", () => {
   it("launches an agent run for the goal with every pillar and navigates to the new run", async () => {
     const fetchMock = stubFetch();
     const onCreated = renderPanel();
+    openAdvanced();
     await userEvent.type(screen.getByLabelText(/Target URL/), "https://app.example.com");
     await userEvent.type(screen.getByLabelText(/Test goal/), "Add an item to the cart");
     await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
@@ -217,6 +222,7 @@ describe("QuickLaunchPanel", () => {
   it("launches a smoke audit mapped to the chosen pillars when Features is off", async () => {
     const fetchMock = stubFetch();
     renderPanel();
+    openAdvanced();
     await userEvent.type(screen.getByLabelText(/Target URL/), "https://app.example.com");
     await userEvent.click(screen.getByRole("checkbox", { name: "Features" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "UI/UX" }));

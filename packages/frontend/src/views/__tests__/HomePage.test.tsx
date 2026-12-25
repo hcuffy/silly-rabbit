@@ -63,35 +63,13 @@ describe("HomePage — quick launch first", () => {
     expect(screen.getAllByRole("button", { name: /^(Start audit|Run|Run explorer)$/ })).toHaveLength(1);
   });
 
-  it("keeps the legacy charter and explorer forms out of the way in a collapsed Advanced runs section", () => {
+  it("renders one launch surface with the advanced options closed by default", () => {
     stubFetch();
     const { container } = renderHome();
 
-    const advanced = container.querySelector("details.advanced-runs");
-    expect(advanced).not.toBeNull();
-    expect(advanced).not.toHaveAttribute("open");
-    expect(within(advanced as HTMLElement).getByText("Advanced runs")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "New run" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "New explorer run" })).not.toBeInTheDocument();
-  });
-
-  it("reveals Charter and Explorer tabs once opened, with Charter first, and switches between them", async () => {
-    stubFetch();
-    const user = userEvent.setup();
-    renderHome();
-
-    await user.click(screen.getByText("Advanced runs"));
-
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Charter", "Explorer"]);
-    expect(screen.getByRole("tab", { name: "Charter" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("heading", { name: "New run" })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "New explorer run" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Explorer" }));
-
-    expect(screen.getByRole("tab", { name: "Explorer" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("heading", { name: "New explorer run" })).toBeVisible();
+    expect(container.querySelectorAll("form")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Advanced options" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByLabelText("Run mode")).not.toBeVisible();
   });
 
   it("no longer tells the explorer user to look at a form 'above'", () => {

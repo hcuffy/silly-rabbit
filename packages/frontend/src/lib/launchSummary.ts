@@ -1,4 +1,5 @@
 import { TEST_PILLAR_LABELS, type RoutingPreference, type TestPillar } from "@silly-rabbit/shared";
+import type { LaunchMode } from "./launchDraft.js";
 import { AUTO_ROUTING_LABEL, PROVIDER_LABELS } from "./providerLabels.js";
 
 export interface LaunchSummaryInput {
@@ -6,6 +7,7 @@ export interface LaunchSummaryInput {
   goal: string;
   routing: RoutingPreference;
   cheapestModel: string | undefined;
+  mode?: LaunchMode;
 }
 
 function describeProvider(routing: RoutingPreference, cheapestModel: string | undefined): string {
@@ -15,8 +17,19 @@ function describeProvider(routing: RoutingPreference, cheapestModel: string | un
   return cheapestModel ? `provider: ${AUTO_ROUTING_LABEL}, starting on ${cheapestModel}` : `provider: ${AUTO_ROUTING_LABEL}`;
 }
 
-export function describeLaunchSummary({ pillars, goal, routing, cheapestModel }: LaunchSummaryInput): string {
+const EXPLICIT_MODE_LABELS = {
+  charter: "Charter run",
+  smoke: "Smoke audit",
+  agent: "Agent run toward your goal",
+} as const;
+
+export function describeLaunchSummary({ pillars, goal, routing, cheapestModel, mode = "auto" }: LaunchSummaryInput): string {
+  if (mode === "explorer") {
+    return "Explorer run · finds one section of the app and decides what to test";
+  }
   const usesAgent = pillars.includes("features") && goal.trim().length > 0;
+  const automaticLabel = usesAgent ? "Agent run toward your goal" : "Smoke audit";
+  const modeLabel = mode === "auto" ? automaticLabel : EXPLICIT_MODE_LABELS[mode];
   const pillarText = pillars.length > 0 ? pillars.map((pillar) => TEST_PILLAR_LABELS[pillar]).join(", ") : "no pillars selected";
-  return [usesAgent ? "Agent run toward your goal" : "Smoke audit", pillarText, describeProvider(routing, cheapestModel)].join(" · ");
+  return [modeLabel, pillarText, describeProvider(routing, cheapestModel)].join(" · ");
 }

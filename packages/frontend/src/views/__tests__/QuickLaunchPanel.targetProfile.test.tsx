@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewRunForm } from "../NewRunForm.js";
+import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
+import { openAdvanced } from "./openAdvanced.js";
 
 const PROFILE_ID = "11111111-1111-4111-8111-111111111111";
 const CAPTURE_ID = "capture-1";
@@ -87,7 +88,7 @@ function postedRunBody(fetchMock: ReturnType<typeof stubFetch>): Record<string, 
   return JSON.parse(typeof call?.[1]?.body === "string" ? call[1].body : "{}") as Record<string, unknown>;
 }
 
-describe("NewRunForm — target profile picker, mode and video (live run UI)", () => {
+describe("QuickLaunchPanel — target profile picker, mode and video (live run UI)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -96,40 +97,49 @@ describe("NewRunForm — target profile picker, mode and video (live run UI)", (
     const fetchMock = stubFetch({ loginConfigured: true, captureStatus: "AWAITING_LOGIN" });
     const onCreated = vi.fn();
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={onCreated} />);
+    renderWithClient(<QuickLaunchPanel onCreated={onCreated} />);
+    openAdvanced();
 
     await screen.findByRole("option", { name: /Staging/ });
     await user.selectOptions(screen.getByLabelText("Target profile"), PROFILE_ID);
-    await user.selectOptions(screen.getByLabelText("Mode"), "smoke");
+    await user.selectOptions(screen.getByLabelText("Run mode"), "smoke");
     await user.click(screen.getByLabelText("Record a video of the run"));
 
     expect(screen.queryByLabelText("Charter")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Target base URL")).not.toBeRequired();
+    expect(screen.getByLabelText(/^Target URL/)).not.toBeRequired();
     expect(await screen.findByText(/Saved login captured 2026-01-02/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("run-9"));
-    expect(postedRunBody(fetchMock)).toEqual({ mode: "smoke", profileId: PROFILE_ID, recordVideo: false });
+    expect(postedRunBody(fetchMock)).toEqual({
+      mode: "smoke",
+      profileId: PROFILE_ID,
+      recordVideo: false,
+      pillars: ["uiux", "security", "features", "performance"],
+    });
   });
 
-  it("defaults to charter mode with video on, and still requires the charter and URL when no profile is picked", async () => {
+  it("keeps video on by default, and requires the charter and URL in charter mode when no profile is picked", async () => {
     const fetchMock = stubFetch({ loginConfigured: false, captureStatus: "AWAITING_LOGIN" });
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
 
+    await user.selectOptions(screen.getByLabelText("Run mode"), "charter");
     expect(screen.getByLabelText("Record a video of the run")).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByText("Charter is required.")).toBeInTheDocument();
-    expect(screen.getByText("Target base URL is required.")).toBeInTheDocument();
+    expect(screen.getByText("Target URL is required.")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
   it("Capture Login opens a capture, then Save login confirms it and refreshes the saved-login status", async () => {
     const fetchMock = stubFetch({ loginConfigured: false, captureStatus: "AWAITING_LOGIN" });
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
 
     await screen.findByRole("option", { name: /Staging/ });
     await user.selectOptions(screen.getByLabelText("Target profile"), PROFILE_ID);
@@ -144,6 +154,28 @@ describe("NewRunForm — target profile picker, mode and video (live run UI)", (
     expect(await screen.findByText("Login saved.")).toBeInTheDocument();
     expect(await screen.findByText(/Saved login captured 2026-01-02/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Capture Login" })).toBeInTheDocument();
+  });
+
+  it("runs a goal against a profile with no URL, and keeps a capture alive while Explorer is selected", async () => {
+    const fetchMock = stubFetch({ loginConfigured: false, captureStatus: "AWAITING_LOGIN" });
+    const user = userEvent.setup();
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
+
+    await screen.findByRole("option", { name: /Staging/ });
+    await user.selectOptions(screen.getByLabelText("Target profile"), PROFILE_ID);
+    await user.click(await screen.findByRole("button", { name: "Capture Login" }));
+    await screen.findByText(/A browser window opened on the server/);
+    await user.selectOptions(screen.getByLabelText("Run mode"), "explorer");
+    await user.selectOptions(screen.getByLabelText("Run mode"), "auto");
+
+    expect(screen.getByRole("button", { name: "Save login" })).toBeVisible();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+
+    await user.type(screen.getByLabelText("Test goal (optional)"), "open the locations list");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
+
+    await waitFor(() => expect(postedRunBody(fetchMock)).toMatchObject({ mode: "agent", charter: "open the locations list", profileId: PROFILE_ID }));
   });
 
   it("surfaces a capture start failure as an alert", async () => {
@@ -171,7 +203,8 @@ describe("NewRunForm — target profile picker, mode and video (live run UI)", (
       }),
     );
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
 
     await screen.findByRole("option", { name: /Staging/ });
     await user.selectOptions(screen.getByLabelText("Target profile"), PROFILE_ID);

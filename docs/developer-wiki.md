@@ -228,10 +228,9 @@ The React dashboard.
   runs by day, formatting dates/times readably.
 - `lib/useTriageShortcuts.ts` — the keyboard-shortcut logic behind reviewing
   findings without touching the mouse.
-- `views/HomePage.tsx` — the landing page: both "start a new run" forms plus run
-  history.
-- `views/NewRunForm.tsx` / `views/NewExplorerRunForm.tsx` — the two forms for
-  kicking off a scripted check versus an exploratory test.
+- `views/HomePage.tsx` — the landing page: the quick-launch panel.
+- `views/QuickLaunchPanel.tsx` / `views/AdvancedOptions.tsx` — the one form for
+  starting any run; `lib/launchRequest.ts` turns its choices into the request.
 - `views/RunHistory.tsx` — the paginated, day-grouped list of past runs.
 - `views/RunDetailPage.tsx` / `views/RunDetail.tsx` — one run's detail page — status,
   findings, and (for exploratory runs) its research/test-plan/feature-doc section.
