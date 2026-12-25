@@ -30,7 +30,7 @@ describe("unverified agent goal", () => {
   it("flags a claimed goal the page does not confirm", () => {
     const agent = makeAgent({ stopReason: "goal_reported", goalClaimed: true });
 
-    expect(describeUnverifiedGoal({ status: "COMPLETED", agent })).toBe("The page does not confirm the claim");
+    expect(describeUnverifiedGoal({ status: "COMPLETED", agent })).toBe("The claim was not verified");
   });
 
   it("leaves verified, non-agent and failed runs alone", () => {
@@ -45,5 +45,11 @@ describe("unverified agent goal", () => {
     render(<StatusIcon status="COMPLETED" unverifiedGoalReason="Turn cap reached" />);
 
     expect(screen.getByRole("img", { name: "Goal not verified: Turn cap reached" })).toHaveClass("status-icon--unverified");
+  });
+
+  it("hides a decorative icon from screen readers", () => {
+    render(<StatusIcon status="COMPLETED" unverifiedGoalReason="Turn cap reached" decorative />);
+
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 });

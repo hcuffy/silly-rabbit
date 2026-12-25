@@ -15,5 +15,5 @@ export function describeUnverifiedGoal(run: Pick<Run, "status" | "agent">): stri
   if (status !== "COMPLETED" || !agent || (agent.goalClaimed && agent.endStateVerified)) {
     return undefined;
   }
-  return agent.goalClaimed ? "The page does not confirm the claim" : AGENT_STOP_REASON_LABELS[agent.stopReason];
+  return agent.goalClaimed ? "The claim was not verified" : AGENT_STOP_REASON_LABELS[agent.stopReason];
 }

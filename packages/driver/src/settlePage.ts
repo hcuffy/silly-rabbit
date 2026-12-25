@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import type { Page, Request } from "playwright";
 
 export const LOAD_SETTLE_TIMEOUT_MS = 10_000;
@@ -8,11 +7,10 @@ export const RENDER_QUIET_MS = 500;
 
 const EVALUATE_RETRY_MS = 50;
 const RENDERING_RESOURCE_TYPES = new Set(["document", "script", "stylesheet", "fetch", "xhr"]);
-const ROUTE_ASSET_RESOURCE_TYPES = new Set(["document", "script", "stylesheet"]);
 
 interface RequestActivity {
   pending: Set<Request>;
-  lastAssetSettledAt: number;
+  lastRequestSettledAt: number;
 }
 
 const activityByPage = new WeakMap<Page, RequestActivity>();
@@ -22,11 +20,10 @@ export function trackRequestActivity(page: Page): RequestActivity {
   if (existing) {
     return existing;
   }
-  const activity: RequestActivity = { pending: new Set(), lastAssetSettledAt: 0 };
+  const activity: RequestActivity = { pending: new Set(), lastRequestSettledAt: 0 };
   function settleRequest(request: Request): void {
-    activity.pending.delete(request);
-    if (ROUTE_ASSET_RESOURCE_TYPES.has(request.resourceType())) {
-      activity.lastAssetSettledAt = dayjs().valueOf();
+    if (activity.pending.delete(request)) {
+      activity.lastRequestSettledAt = performance.now();
     }
   }
   page.on("request", (request) => {
@@ -62,15 +59,15 @@ function domQuietScript(quietMs: number, budgetMs: number): string {
 
 async function waitForRenderSettled(page: Page): Promise<void> {
   const activity = trackRequestActivity(page);
-  const deadline = dayjs().valueOf() + RENDER_SETTLE_TIMEOUT_MS;
-  while (!page.isClosed() && dayjs().valueOf() < deadline) {
+  const deadline = performance.now() + RENDER_SETTLE_TIMEOUT_MS;
+  while (!page.isClosed() && performance.now() < deadline) {
     try {
-      await page.evaluate(domQuietScript(RENDER_QUIET_MS, deadline - dayjs().valueOf()));
+      await page.evaluate(domQuietScript(RENDER_QUIET_MS, deadline - performance.now()));
     } catch {
       await new Promise((resolve) => setTimeout(resolve, EVALUATE_RETRY_MS));
       continue;
     }
-    if (activity.pending.size === 0 && dayjs().valueOf() - activity.lastAssetSettledAt >= RENDER_QUIET_MS) {
+    if (activity.pending.size === 0 && performance.now() - activity.lastRequestSettledAt >= RENDER_QUIET_MS) {
       return;
     }
   }

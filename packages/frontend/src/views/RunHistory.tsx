@@ -104,7 +104,7 @@ export function RunHistory() {
                     <td>{RUN_MODE_LABELS[run.mode]}</td>
                     <td>{run.charter}</td>
                     <td>
-                      <StatusIcon status={run.status} unverifiedGoalReason={unverifiedGoalReason} />
+                      <StatusIcon status={run.status} unverifiedGoalReason={unverifiedGoalReason} decorative={unverifiedGoalReason !== undefined} />
                       {unverifiedGoalReason && <span className="status-badge status-badge--unverified">Goal not verified</span>}
                     </td>
                     <td>{run.triggeredBy ?? "unknown"}</td>
