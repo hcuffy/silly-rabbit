@@ -40,6 +40,13 @@ export default tseslint.config(
   },
   eslintConfigPrettier,
   {
+    files: ["packages/frontend/public/theme-boot.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: { document: "readonly", window: "readonly" },
+    },
+  },
+  {
     files: ["packages/frontend/src/vite-env.d.ts"],
     rules: {
       "unicorn/name-replacements": "off",

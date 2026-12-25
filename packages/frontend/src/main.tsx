@@ -9,7 +9,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App.js";
+import { initializeTheme } from "./lib/theme.js";
 import "./styles.css";
+
+initializeTheme();
 
 const queryClient = new QueryClient();
 

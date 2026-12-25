@@ -1,11 +1,12 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* Base surfaces */
   --bg: #ffffff;
   --surface: #ffffff;
   --surface-alt: #f8fafc;
   --border: #e2e8f0;
+  --control-border: #e2e8f0;
 
   /* Text */
   --text: #14181f;
@@ -14,11 +15,13 @@
   /* Accent — teal */
   --accent: #0f766e;
   --accent-hover: #115e59;
+  --on-accent: #ffffff;
   --accent-tint-bg: rgba(15, 118, 110, 0.08);
   --accent-soft: #14b8a6;
 
   /* Semantic tints */
   --tint-critical-bg: #fef2f2;
+  --tint-critical-bg-hover: #fee2e2;
   --tint-critical-text: #dc2626;
   --tint-pass-bg: #f0fdf4;
   --tint-pass-text: #15803d;
@@ -45,6 +48,61 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   font-family: var(--font-sans);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1217;
+    --surface: #161a21;
+    --surface-alt: #1e242d;
+    --border: #2c3440;
+    --control-border: #6b7789;
+    --text: #e6e9ee;
+    --text-muted: #a3adbb;
+    --accent: #2dd4bf;
+    --accent-hover: #5eead4;
+    --on-accent: #042f2e;
+    --accent-tint-bg: rgba(45, 212, 191, 0.12);
+    --accent-soft: #14b8a6;
+    --tint-critical-bg: #3a1618;
+    --tint-critical-bg-hover: #4a1b1e;
+    --tint-critical-text: #fca5a5;
+    --tint-pass-bg: #10301f;
+    --tint-pass-text: #86efac;
+    --tint-warning-bg: #33260a;
+    --tint-warning-text: #fcd34d;
+    --tint-neutral-bg: #252c36;
+    --tint-neutral-text: #aab4c2;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1217;
+  --surface: #161a21;
+  --surface-alt: #1e242d;
+  --border: #2c3440;
+  --control-border: #6b7789;
+  --text: #e6e9ee;
+  --text-muted: #a3adbb;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --on-accent: #042f2e;
+  --accent-tint-bg: rgba(45, 212, 191, 0.12);
+  --accent-soft: #14b8a6;
+  --tint-critical-bg: #3a1618;
+  --tint-critical-bg-hover: #4a1b1e;
+  --tint-critical-text: #fca5a5;
+  --tint-pass-bg: #10301f;
+  --tint-pass-text: #86efac;
+  --tint-warning-bg: #33260a;
+  --tint-warning-text: #fcd34d;
+  --tint-neutral-bg: #252c36;
+  --tint-neutral-text: #aab4c2;
 }
 
 body {
@@ -119,6 +177,30 @@ body {
 .app-shell__collapse-toggle:hover {
   color: var(--text);
   border-color: var(--text-muted);
+}
+
+.app-shell__theme-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.app-shell--collapsed .app-shell__theme-toggle {
+  padding: var(--space-1);
+}
+
+.app-shell__theme-toggle:hover {
+  color: var(--text);
 }
 
 .app-shell__link {
@@ -254,6 +336,7 @@ input[type="checkbox"]:focus-visible,
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
+  border-color: var(--control-border);
   border-radius: var(--radius-sm);
 }
 
@@ -291,7 +374,7 @@ input[type="checkbox"]:focus-visible,
 
 .button--primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 .button--primary:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -300,7 +383,7 @@ input[type="checkbox"]:focus-visible,
 .button--secondary {
   background: var(--surface);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--control-border);
 }
 .button--secondary:hover:not(:disabled) {
   background: var(--surface-alt);
@@ -312,7 +395,7 @@ input[type="checkbox"]:focus-visible,
   border-color: var(--tint-critical-text);
 }
 .button--destructive:hover:not(:disabled) {
-  background: #fee2e2;
+  background: var(--tint-critical-bg-hover);
 }
 
 .button:disabled {
@@ -795,7 +878,7 @@ input[type="checkbox"]:focus-visible,
   padding: var(--space-2);
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
 }
 

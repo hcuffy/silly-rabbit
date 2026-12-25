@@ -26,7 +26,7 @@ Staff-level pairing engineer fluent in:
 - **License:** MIT. Settled.
 - **Naming:** TARGET\_\* env vars only, never app name in committed files.
 - **Auto-login:** app-agnostic login.ts — real keystrokes + blur for reveal-on-input apps, wait-visible before force-fill (Ember-swap-safe), force:true kept as defense-in-depth. Navigation check compares pathname AND hash (hash-routed apps supported).
-- **Design tokens:** light-theme system in `packages/frontend/src/styles.css` `:root` — teal `#0f766e` accent (WCAG AA verified both directions), `--radius-sm/md/lg/pill` and `--space-1..6` scales. Reuse these, don't reintroduce hardcoded `rem` literals or invent parallel values.
+- **Design tokens:** light + dark themes in `packages/frontend/src/styles.css`. Light values live in `:root` (teal `#0f766e` accent, WCAG AA verified both directions). Dark values are declared twice, identically (`prefers-color-scheme: dark` fallback and `:root[data-theme="dark"]`); every new color token needs both. Preference is System / Light / Dark (`lib/theme.ts`, pre-paint `public/theme-boot.js`; no inline script). `--radius-sm/md/lg/pill` and `--space-1..6` scales. Reuse these, don't reintroduce hardcoded `rem` literals or invent parallel values.
 - **Form validation:** `noValidate` on every form + `lib/requiredFieldValidation.ts` (`findEmptyRequiredFields`/`focusFirstInvalidField`) is the standard pattern going forward — native HTML5 bubbles are suppressed app-wide, replaced with inline `role="alert"` errors reusing each field's own Zod message text, `aria-invalid` driving the border color. Don't add native-bubble-reliant validation to new forms.
 
 ## How to work
