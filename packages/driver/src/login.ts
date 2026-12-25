@@ -68,14 +68,14 @@ export async function login(page: Page, creds: LoginCreds, onBeforeNavigate?: (u
   let lastSnapshot = await page.ariaSnapshot();
   while (hasLoadingIndicator(lastSnapshot)) {
     if (Date.now() >= readyDeadline) {
-      throw new Error(`post-login readiness timeout: still loading after ${readyTimeout}ms\n${lastSnapshot}`);
+      throw new Error(`post-login readiness timeout: still loading after ${readyTimeout}ms`);
     }
     await page.waitForTimeout(READINESS_POLL_INTERVAL_MS);
     lastSnapshot = await page.ariaSnapshot();
   }
 
   if (isOnLoginPage(new URL(page.url()))) {
-    throw new Error(`login failed at ${creds.loginUrl}: still on login page after readiness wait\n${lastSnapshot}`);
+    throw new Error(`login failed at ${creds.loginUrl}: still on login page after readiness wait`);
   }
 
   await onBeforeNavigate?.(page.url());

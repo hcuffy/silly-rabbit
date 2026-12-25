@@ -1,5 +1,6 @@
-import { AuthProfileCaptureRequestSchema, type AuthProfileCaptureStatus } from "@silly-rabbit/shared";
+import { AuthProfileCaptureRequestSchema, type AuthProfileCaptureRequest, type AuthProfileCaptureStatus } from "@silly-rabbit/shared";
 import { useState, type KeyboardEvent } from "react";
+import { ApiError } from "../lib/apiClient.js";
 import {
   useAuthProfileCapture,
   useCancelAuthProfileCapture,
@@ -7,6 +8,7 @@ import {
   useStartAuthProfileCapture,
 } from "../lib/authProfileQueries.js";
 import { defaultLoginName } from "../lib/defaultLoginName.js";
+import { useCancelCaptureOnUnmount } from "../lib/useCancelCaptureOnUnmount.js";
 
 const TERMINAL_MESSAGES: Partial<Record<AuthProfileCaptureStatus, string>> = {
   CANCELLED: "Capture cancelled.",
@@ -32,6 +34,8 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
   const captureQuery = useAuthProfileCapture(captureName, captureId);
   const confirmMutation = useConfirmAuthProfileCapture(captureName, captureId);
   const cancelMutation = useCancelAuthProfileCapture(captureName, captureId);
+  const captureTracker = useCancelCaptureOnUnmount();
+  const [savedWarning, setSavedWarning] = useState<string | undefined>(undefined);
 
   const status = captureQuery.data?.status;
   const isCapturing =
@@ -43,6 +47,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
     setCaptureUrl(targetUrl.trim());
     setValidationError(undefined);
     setSavedName(undefined);
+    setSavedWarning(undefined);
     setCaptureId(undefined);
     setIsOpen(true);
   }
@@ -54,17 +59,28 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
       return;
     }
     setValidationError(undefined);
-    startMutation.mutate(parsed.data, {
-      onSuccess: (capture) => {
+    void startCapture(parsed.data);
+  }
+
+  async function startCapture(input: AuthProfileCaptureRequest): Promise<void> {
+    try {
+      const capture = await startMutation.mutateAsync(input);
+      if (captureTracker.track(capture)) {
         setCaptureName(capture.name);
         setCaptureId(capture.captureId);
-      },
-    });
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "AUTH_PROFILE_EXISTS" && window.confirm(`Overwrite the saved login “${input.name}”?`)) {
+        await startCapture({ ...input, overwrite: true });
+      }
+    }
   }
 
   function handleConfirm(): void {
     confirmMutation.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: (capture) => {
+        captureTracker.release();
+        setSavedWarning(capture.warning);
         setIsOpen(false);
         setCaptureId(undefined);
         setSavedName(captureName);
@@ -74,7 +90,12 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
   }
 
   function handleCancel(): void {
-    cancelMutation.mutate(undefined, { onSuccess: () => setCaptureId(undefined) });
+    cancelMutation.mutate(undefined, {
+      onSuccess: () => {
+        captureTracker.release();
+        setCaptureId(undefined);
+      },
+    });
   }
 
   function handleFieldKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -133,6 +154,11 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
             </button>
           </div>
         </div>
+      )}
+      {savedWarning && (
+        <p className="form-error" role="alert">
+          {savedWarning}
+        </p>
       )}
       {errorMessage && (
         <p className="form-error" role="alert">

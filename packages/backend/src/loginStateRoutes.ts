@@ -1,5 +1,6 @@
 import {
   AuthenticationFailedError,
+  AuthProfileTooLargeError,
   buildNotConfiguredOutcome,
   deleteLoginState,
   establishAuthenticatedSession,
@@ -12,6 +13,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
 import {
+  AuthProfileExistsError,
   cancelProfileLoginCapture,
   confirmProfileLoginCapture,
   getProfileLoginCapture,
@@ -29,7 +31,7 @@ interface LoginStateRouteDeps extends AppDeps {
   storageStateDirectory: string;
 }
 
-const ProfileCaptureBodySchema = z.object({ authProfileName: AuthProfileNameSchema.optional() }).default({});
+const ProfileCaptureBodySchema = z.object({ authProfileName: AuthProfileNameSchema.optional(), overwrite: z.boolean().optional() }).default({});
 
 interface ProfileParameters {
   id: string;
@@ -72,6 +74,12 @@ async function verifyStoredLogin(profile: TargetProfile, deps: LoginStateRouteDe
 function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof LoginCaptureNotFoundError) {
     return reply.status(404).send({ error: error.message });
+  }
+  if (error instanceof AuthProfileExistsError) {
+    return reply.status(409).send({ error: error.message, code: error.code });
+  }
+  if (error instanceof AuthProfileTooLargeError) {
+    return reply.status(413).send({ error: error.message });
   }
   if (error instanceof LoginCaptureConflictError) {
     return reply.status(409).send({ error: error.message });
@@ -134,9 +142,11 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
       const capture = await startProfileLoginCapture({
         profileId: profile.id,
         authProfileName: body.data.authProfileName,
+        overwrite: body.data.overwrite,
         loginUrl,
         allowedDomains: profile.allowedDomains,
         targetOrigin: new URL(profile.baseUrl).origin,
+        productionUrlPatterns: deps.productionUrlPatterns,
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
       });

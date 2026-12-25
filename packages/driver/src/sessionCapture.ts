@@ -25,12 +25,13 @@ function isJsonResponse(contentType: string | undefined): boolean {
 }
 
 interface RawCapturedEvent {
-  action: "click" | "fill";
+  action: "click" | "fill" | "check" | "select";
   selectorStrategy: "role" | "css";
   role?: string;
   accessibleName?: string;
   cssSelector?: string;
   value?: string;
+  values?: string[];
 }
 
 const CAPTURE_BINDING_NAME = "__sillyRabbitRecordStep";
@@ -151,6 +152,26 @@ const installPageListeners = (bindingName: string): void => {
     return IMPLICIT_ROLE_BY_TAG[element.tagName];
   };
 
+  const isToggle = (element: Element): element is HTMLInputElement =>
+    element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
+
+  const isChangeRecorded = (element: Element): boolean => {
+    const control = element.closest("label")?.control ?? element.closest("select, input");
+    return control !== null && (control instanceof HTMLSelectElement || isToggle(control));
+  };
+
+  const labelTextFor = (element: Element): string => {
+    if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) {
+      return "";
+    }
+    const label = element.labels?.[0]?.cloneNode(true);
+    if (!(label instanceof HTMLElement)) {
+      return "";
+    }
+    label.querySelectorAll("input, select, textarea").forEach((control) => control.remove());
+    return label.textContent?.trim() ?? "";
+  };
+
   const accessibleNameFor = (element: Element): string => {
     const ariaLabel = element.getAttribute("aria-label");
     if (ariaLabel) {
@@ -162,6 +183,13 @@ const installPageListeners = (bindingName: string): void => {
       if (labelElement?.textContent) {
         return labelElement.textContent.trim();
       }
+    }
+    const labelText = labelTextFor(element);
+    if (labelText) {
+      return labelText;
+    }
+    if (element instanceof HTMLSelectElement) {
+      return "";
     }
     const placeholder = element.getAttribute("placeholder");
     if (placeholder) {
@@ -211,7 +239,7 @@ const installPageListeners = (bindingName: string): void => {
   document.addEventListener(
     "click",
     (domEvent) => {
-      if (!(domEvent.target instanceof Element)) {
+      if (!(domEvent.target instanceof Element) || isChangeRecorded(domEvent.target)) {
         return;
       }
       report({ action: "click", ...describeSelector(domEvent.target) });
@@ -223,13 +251,27 @@ const installPageListeners = (bindingName: string): void => {
     "input",
     (domEvent) => {
       const target = domEvent.target;
-      if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLTextAreaElement)) {
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) || isToggle(target)) {
         return;
       }
       // Never capture a real password value — redacted at the point of capture, in-browser, not after
       // (a recorded session may be against a real login form with a real credential).
       const isPassword = target instanceof HTMLInputElement && target.type === "password";
       report({ action: "fill", ...describeSelector(target), value: isPassword ? "[REDACTED]" : target.value });
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "change",
+    (domEvent) => {
+      const target = domEvent.target;
+      if (target instanceof HTMLSelectElement) {
+        const values = Array.from(target.selectedOptions, (option) => option.label);
+        report({ action: "select", ...describeSelector(target), values });
+      } else if (target instanceof Element && isToggle(target)) {
+        report({ action: "check", ...describeSelector(target), value: String(target.checked) });
+      }
     },
     true,
   );

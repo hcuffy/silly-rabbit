@@ -24,6 +24,7 @@ import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingR
 import { settlePage } from "./settlePage.js";
 
 interface RouteFailure {
+  videoOffsetMs: number | undefined;
   url: string;
   error: Error;
 }
@@ -140,14 +141,16 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
 
     const routeFailures: RouteFailure[] = [];
 
-    function noteRouteFailure(url: string, error: unknown): void {
+    function noteRouteFailure(failure: { url: string; error: unknown; videoOffsetMs: number | undefined }): void {
+      const { url, error } = failure;
       if (error instanceof AuthenticationFailedError || page.isClosed()) {
         throw error;
       }
-      routeFailures.push({ url, error: error instanceof Error ? error : new Error(String(error)) });
+      routeFailures.push({ url, error: error instanceof Error ? error : new Error(String(error)), videoOffsetMs: failure.videoOffsetMs });
     }
 
     async function visitStep(step: (typeof steps)[number]): Promise<void> {
+      const videoOffsetMs = recording?.elapsedMs();
       handle.reset();
       let requestedUrl: string | undefined;
       let responseStatus: number | undefined;
@@ -163,7 +166,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
           responseStatus = response?.status();
         } catch (error) {
           if (!excludedRouteBlocked) {
-            noteRouteFailure(requestedUrl, error);
+            noteRouteFailure({ url: requestedUrl, error, videoOffsetMs });
           }
           return;
         }
@@ -192,7 +195,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
           if (error instanceof SafetyViolation) {
             throw error;
           }
-          noteRouteFailure(page.url(), error);
+          noteRouteFailure({ url: page.url(), error, videoOffsetMs });
           return;
         }
       }
@@ -207,7 +210,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       }
       const observation = await captureObservation(page, handle);
       observations.push(observation);
-      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: recording?.elapsedMs() });
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs });
     }
 
     for (const step of steps) {
@@ -227,7 +230,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         consoleErrors: [`route failed to load: ${failure.error.message}`],
       };
       observations.push(observation);
-      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: recording?.elapsedMs() });
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: failure.videoOffsetMs });
     }
 
     if (observations.length === 0 && steps.length > 0) {

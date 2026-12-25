@@ -94,7 +94,7 @@ describe("login post-login readiness wait (bug #3, auto-login-spec §2/§6)", ()
     });
   });
 
-  it("throws a clear readiness-timeout error, with the final snapshot, when the spinner never clears", async () => {
+  it("throws a clear readiness-timeout error, without any page snapshot, when the spinner never clears", async () => {
     await withContext(async (context) => {
       await context.route(`${LOGIN_URL}**`, (route) => route.fulfill({ contentType: "text/html", body: stuckSpinnerLoginHtml() }));
       const page = await context.newPage();
@@ -112,7 +112,8 @@ describe("login post-login readiness wait (bug #3, auto-login-spec §2/§6)", ()
       }
       expect(caught).toBeInstanceOf(Error);
       expect((caught as Error).message).toContain("post-login readiness timeout: still loading after 500ms");
-      expect((caught as Error).message).toContain("Loading");
+      expect((caught as Error).message).not.toContain("\n");
+      expect((caught as Error).message).not.toContain("- img");
       expect((caught as Error).message).not.toContain(TEST_CREDS.password);
     });
   });

@@ -15,6 +15,7 @@ RETURN:    <what to report back, where to write it, and who gets it>
 ```
 
 Rules for briefs:
+
 - One brief, one role, one goal.
 - DONE WHEN lists things that can be checked, not effort ("tests pass", not "work hard").
 - RETURN always names the private handoff file where proof goes.

@@ -21,6 +21,7 @@ export {
   readLoginStateMetadata,
   resolveStorageStateDirectory,
   saveAuthProfileStorageState,
+  assertAuthProfileFits,
   saveLoginState,
   storageStatePathForAuthProfile,
   storageStatePathForProfile,
@@ -77,3 +78,4 @@ export {
 } from "./runFiles.js";
 export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";
 export * from "./ownerProcess.js";
+export { describeCapturedLoginProblem } from "./loginCaptureVerification.js";

@@ -9,7 +9,7 @@ import {
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
 import { attachCapture, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
-import type { Baseline, Finding, SessionRecordingStep } from "@silly-rabbit/shared";
+import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
@@ -29,12 +29,12 @@ export interface SessionReplayStepInput {
 }
 
 export interface SessionReplayStepResult {
-  status: "executed" | "drift" | "error";
+  status: "executed" | "drift" | "error" | "skipped";
   newBaseline?: Baseline;
   findings: Finding[];
 }
 
-function describeStepSelector(step: SessionRecordingStep): string {
+function describeStepSelector(step: Pick<SessionRecordingStep, "selectorStrategy" | "role" | "accessibleName" | "cssSelector">): string {
   if (step.selectorStrategy === "role") {
     return `role=${step.role ?? "?"} name="${step.accessibleName ?? "?"}"`;
   }
@@ -89,6 +89,30 @@ async function resolveReplayLocator(page: Page, step: SessionRecordingStep): Pro
   return undefined;
 }
 
+type GuardedStep = Pick<SessionRecordingStep, "action" | "selectorStrategy" | "role" | "accessibleName" | "cssSelector">;
+
+async function applyElementAction(locator: Locator, input: SessionReplayStepInput): Promise<void> {
+  const { step } = input;
+  if (step.action === "click") {
+    await locator.click();
+  } else if (step.action === "check") {
+    await locator.setChecked(step.value === "true");
+  } else if (step.action === "select") {
+    const values = step.values ?? [];
+    for (const value of values) {
+      await input.onBeforeAction?.({ role: "option", accessibleName: value });
+    }
+    await locator.selectOption(values);
+  }
+}
+
+function describeUnguardable(step: GuardedStep): string {
+  return (
+    `${step.action} step has no accessible role/name to check against the destructive-action guard — ` +
+    `refusing to ${step.action} blind (${describeStepSelector(step)})`
+  );
+}
+
 async function performStepAction(input: SessionReplayStepInput): Promise<SessionReplayStepResult | undefined> {
   const { page, step } = input;
 
@@ -99,6 +123,10 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
     await input.onBeforeNavigate?.(step.value);
     await page.goto(step.value);
     return undefined;
+  }
+
+  if (step.action === "fill" && step.value === REDACTED_PASSWORD_VALUE) {
+    return { status: "skipped", findings: [] };
   }
 
   const locator = await resolveReplayLocator(page, step);
@@ -117,24 +145,17 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
     };
   }
 
-  if (step.action === "click") {
-    if (step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
-      return {
-        status: "drift",
-        findings: [
-          buildStepFailureFinding(
-            input,
-            `click step has no accessible role/name to check against the destructive-action guard — ` +
-              `refusing to click blind (${describeStepSelector(step)})`,
-          ),
-        ],
-      };
+  if (step.action === "fill") {
+    if (step.value !== undefined) {
+      await locator.fill(step.value);
     }
-    await input.onBeforeAction?.({ role: step.role, accessibleName: step.accessibleName });
-    await locator.click();
-  } else if (step.action === "fill" && step.value !== undefined) {
-    await locator.fill(step.value);
+    return undefined;
   }
+  if (step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
+    return { status: "drift", findings: [buildStepFailureFinding(input, describeUnguardable(step))] };
+  }
+  await input.onBeforeAction?.({ role: step.role, accessibleName: step.accessibleName });
+  await applyElementAction(locator, input);
 
   return undefined;
 }
@@ -155,7 +176,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     drafts.push({
       screenId,
       type: "STATE_DIVERGENCE",
-      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked },
+      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked, fingerprint },
       maskedSignature: fingerprint,
     });
   }
@@ -213,12 +234,27 @@ async function reconcileStepFailure(input: SessionReplayStepInput, result: Sessi
   return { ...result, findings };
 }
 
+const captureByPage = new WeakMap<Page, CaptureHandle>();
+
+function captureFor(page: Page): CaptureHandle {
+  const existing = captureByPage.get(page);
+  if (existing) {
+    return existing;
+  }
+  const handle = attachCapture(page);
+  captureByPage.set(page, handle);
+  return handle;
+}
+
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
-  const handle = attachCapture(input.page);
+  const handle = captureFor(input.page);
   handle.reset();
 
   try {
     const driftOrError = await performStepAction(input);
+    if (driftOrError?.status === "skipped") {
+      return driftOrError;
+    }
     if (driftOrError) {
       return reconcileStepFailure(input, driftOrError);
     }

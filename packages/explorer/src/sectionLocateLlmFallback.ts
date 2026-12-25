@@ -1,4 +1,4 @@
-import { BudgetExhaustedError, DEFAULT_SONNET_MODEL, type AnthropicLike } from "@silly-rabbit/engine";
+import { BudgetExhaustedError, DEFAULT_SONNET_MODEL, type AnthropicLike, describeModelProviderSetup } from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
 
@@ -114,8 +114,8 @@ export async function matchSectionWithLlm(
     const message = error instanceof Error ? error.message : String(error);
     console.error(
       `sectionLocate LLM fallback: ${model} unavailable — section-matching falls back to exact-match only, ` +
-        `this fuzzy-match attempt returns no match. Set ANTHROPIC_API_KEY to enable fuzzy section matching ` +
-        `(or check network/rate-limits if a key is already configured). Detail: ${message}`,
+        `this fuzzy-match attempt returns no match. ${describeModelProviderSetup(model)} to enable fuzzy section matching ` +
+        `(or check network/rate-limits if it is already configured). Detail: ${message}`,
     );
     return { confidence: 0 };
   }

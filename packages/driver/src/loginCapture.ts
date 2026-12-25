@@ -11,6 +11,7 @@ export interface StartLoginCaptureOptions {
 export interface LoginCaptureSnapshot {
   storageState: BrowserStorageState;
   capturedFromOrigin: string;
+  capturedFromUrl: string;
 }
 
 export interface LoginCaptureSession {
@@ -19,14 +20,14 @@ export interface LoginCaptureSession {
   close: () => Promise<void>;
 }
 
-function currentOrigin(context: BrowserContext, fallbackUrl: string): string {
+function currentUrl(context: BrowserContext, fallbackUrl: string): URL {
   for (const page of [...context.pages()].reverse()) {
-    const origin = new URL(page.url(), fallbackUrl).origin;
-    if (origin !== "null") {
-      return origin;
+    const url = new URL(page.url(), fallbackUrl);
+    if (url.origin !== "null") {
+      return url;
     }
   }
-  return new URL(fallbackUrl).origin;
+  return new URL(fallbackUrl);
 }
 
 async function closeBrowser(browser: Browser): Promise<void> {
@@ -51,7 +52,8 @@ export async function startLoginCapture(options: StartLoginCaptureOptions): Prom
           throw new Error("the login window was closed before the login was captured");
         }
         const storageState = filterStorageStateToDomains(await context.storageState({ indexedDB: true }), options.allowedDomains);
-        return { storageState, capturedFromOrigin: currentOrigin(context, options.loginUrl) };
+        const landedAt = currentUrl(context, options.loginUrl);
+        return { storageState, capturedFromOrigin: landedAt.origin, capturedFromUrl: landedAt.toString() };
       },
       close: () => closeBrowser(browser),
     };

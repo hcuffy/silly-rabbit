@@ -182,8 +182,8 @@ describe("runExplorerTestRun — full D8 pipeline (explorer-spec §3/§10, real 
       expect(beforeScreenshotBytes.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
       const rowsRemainingAfterRollback = await page.getByRole("row").all();
-      expect(rowsRemainingAfterRollback).toHaveLength(2);
-      expect(await page.getByText("Test Location").count()).toBe(1);
+      expect(rowsRemainingAfterRollback).toHaveLength(1);
+      expect(await page.getByText("Test Location").count()).toBe(0);
     },
   );
 });

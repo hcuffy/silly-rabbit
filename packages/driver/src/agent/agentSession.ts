@@ -60,6 +60,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
   const recorded: CapturedObservation[] = [];
   let pendingBlockedActions: BlockedActionRecord[] = [];
   let visionAvailable = false;
+  let stepStartOffsetMs = options.readVideoOffsetMs?.();
 
   return {
     observations: () => [...recorded],
@@ -112,7 +113,9 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
       recorded.push(observation);
       const blockedActions = pendingBlockedActions;
       pendingBlockedActions = [];
-      await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs: options.readVideoOffsetMs?.() });
+      const videoOffsetMs = stepStartOffsetMs;
+      stepStartOffsetMs = options.readVideoOffsetMs?.();
+      await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs });
       return observation;
     },
 

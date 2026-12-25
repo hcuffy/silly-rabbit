@@ -6,7 +6,19 @@ import { stripUndefinedKeys } from "./mongoDocument.js";
 
 type TargetProfileDocument = Omit<TargetProfile, "id"> & { _id: string };
 
-const TargetProfilePatchSchema = TargetProfileSchema.omit({ id: true, createdAt: true }).partial();
+const TargetProfilePatchSchema = z.object({
+  ...TargetProfileSchema.omit({ id: true, createdAt: true }).partial().shape,
+  loginUrl: TargetProfileSchema.shape.loginUrl.nullable(),
+  email: TargetProfileSchema.shape.email.nullable(),
+  password: TargetProfileSchema.shape.password.nullable(),
+  emailSelector: TargetProfileSchema.shape.emailSelector.nullable(),
+  passwordSelector: TargetProfileSchema.shape.passwordSelector.nullable(),
+  submitSelector: TargetProfileSchema.shape.submitSelector.nullable(),
+  nextSelector: TargetProfileSchema.shape.nextSelector.nullable(),
+  timeoutMs: TargetProfileSchema.shape.timeoutMs.nullable(),
+  loginReadyTimeoutMs: TargetProfileSchema.shape.loginReadyTimeoutMs.nullable(),
+  locationsPath: TargetProfileSchema.shape.locationsPath.nullable(),
+});
 export type TargetProfilePatch = z.infer<typeof TargetProfilePatchSchema>;
 
 /**
@@ -45,13 +57,15 @@ export class TargetProfileRepo {
   async update(id: string, patch: TargetProfilePatch): Promise<void> {
     const parsed = TargetProfilePatchSchema.parse(patch);
     const { email, password, ...rest } = parsed;
-    const update = stripUndefinedKeys({
+    const changes = Object.entries({
       ...rest,
-      email: email !== undefined ? encryptCredential(email, this.credentialEncryptionKey) : undefined,
-      password: password !== undefined ? encryptCredential(password, this.credentialEncryptionKey) : undefined,
+      email: typeof email === "string" ? encryptCredential(email, this.credentialEncryptionKey) : email,
+      password: typeof password === "string" ? encryptCredential(password, this.credentialEncryptionKey) : password,
       updatedAt: new Date(),
-    });
-    await this.collection.updateOne({ _id: id }, { $set: update });
+    }).filter(([, value]) => value !== undefined);
+    const set = Object.fromEntries(changes.filter(([, value]) => value !== null));
+    const unset = Object.fromEntries(changes.filter(([, value]) => value === null).map(([field]) => [field, "" as const]));
+    await this.collection.updateOne({ _id: id }, { $set: set, ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}) });
   }
 
   async delete(id: string): Promise<void> {

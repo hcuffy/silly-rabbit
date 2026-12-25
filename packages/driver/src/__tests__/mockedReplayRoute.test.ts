@@ -73,12 +73,10 @@ describe("installMockedReplayRoute (session-replay-spec §4.3/§5.3), real chrom
       await installMockedReplayRoute(page, networkCaptures);
       await page.goto(FIXTURE_URL);
 
-      const results = await page.evaluate(
-        async (): Promise<{ count: number }[]> => [
-          (await (await fetch("/api/poll")).json()) as { count: number },
-          (await (await fetch("/api/poll")).json()) as { count: number },
-        ],
-      );
+      const results = await page.evaluate(async (): Promise<{ count: number }[]> => [
+        (await (await fetch("/api/poll")).json()) as { count: number },
+        (await (await fetch("/api/poll")).json()) as { count: number },
+      ]);
 
       expect(results).toEqual([{ count: 1 }, { count: 2 }]);
     },

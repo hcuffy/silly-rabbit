@@ -134,7 +134,7 @@ describe(
         const finalRun = await sessionReplayRunRepo.get(runId);
         expect(finalRun?.status).toBe("COMPLETED");
         expect(finalRun?.completedAt).toBeInstanceOf(Date);
-        expect(finalRun?.summary).toEqual({ stepsExecuted: 3, stepsDrifted: 0, stepsErrored: 0 });
+        expect(finalRun?.summary).toEqual({ stepsExecuted: 3, stepsDrifted: 0, stepsErrored: 0, stepsSkipped: 0 });
       },
       20_000,
     );

@@ -6,12 +6,12 @@ import { RunFindingsTab } from "../components/RunFindingsTab.js";
 import { RunHeader } from "../components/RunHeader.js";
 import { RunReplayTab } from "../components/RunReplayTab.js";
 import { SafetyCheckBanner } from "../components/SafetyCheckBanner.js";
+import { TriageStatus } from "../components/TriageStatus.js";
 import { panelId, TabList, tabId, type TabDefinition } from "../components/Tabs.js";
-import type { FeedbackVerdict, TriageSnapshot } from "../lib/apiClient.js";
 import { useCycle } from "../lib/cycleQueries.js";
 import { DEFAULT_FINDING_FILTERS, filterFindings, isOpenFinding, type FindingFilters } from "../lib/findingFilters.js";
-import { isTerminalStatus, useFindingFeedback, useRunDetail, useTargetStats } from "../lib/queries.js";
-import { useUndoFindingFeedback } from "../lib/undoFeedbackQueries.js";
+import { isTerminalStatus, useRunDetail, useTargetStats } from "../lib/queries.js";
+import { useFindingTriage } from "../lib/useFindingTriage.js";
 import { useTriageShortcuts } from "../lib/useTriageShortcuts.js";
 
 type RunTab = "findings" | "replay" | "details";
@@ -24,12 +24,6 @@ const RUN_TABS: readonly TabDefinition<RunTab>[] = [
 
 const TAB_ID_PREFIX = "run-detail";
 
-const TRIAGE_DONE_LABELS: Record<FeedbackVerdict, string> = {
-  confirmed_issue: "Finding confirmed.",
-  intended_behavior: "Finding marked as intended.",
-  dismiss: "Finding dismissed.",
-};
-
 interface RunDetailProps {
   runId: string;
   runNumber?: number;
@@ -38,9 +32,6 @@ interface RunDetailProps {
 
 export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
   const runQuery = useRunDetail(runId);
-  const feedbackMutation = useFindingFeedback(runId);
-  const undoMutation = useUndoFindingFeedback(runId);
-  const [lastTriage, setLastTriage] = useState<TriageSnapshot | undefined>(undefined);
   const [activeFindingIndex, setActiveFindingIndex] = useState(0);
   const [filters, setFilters] = useState<FindingFilters>(DEFAULT_FINDING_FILTERS);
   const [chosenTab, setChosenTab] = useState<RunTab | undefined>(undefined);
@@ -50,6 +41,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
   const visibleFindings = filterFindings(allFindings, filters);
   const clampedActiveIndex = Math.min(activeFindingIndex, Math.max(visibleFindings.length - 1, 0));
   const activeTab: RunTab = chosenTab ?? (isTerminalStatus(run?.status) ? "findings" : "replay");
+  const triage = useFindingTriage(runId, allFindings);
   const targetStats = useTargetStats(run?.targetBaseUrl).data;
   const cycleName = useCycle(run?.cycleId).data?.name;
 
@@ -57,36 +49,19 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
     setActiveFindingIndex(0);
     setFilters(DEFAULT_FINDING_FILTERS);
     setChosenTab(undefined);
-    setLastTriage(undefined);
   }, [runId]);
-
-  function submitFeedback(findingId: string, verdict: FeedbackVerdict): void {
-    const finding = allFindings.find((candidate) => candidate.id === findingId);
-    if (!finding) {
-      return;
-    }
-    const snapshot: TriageSnapshot = { findingId, verdict, previousStatus: finding.status, previousHumanVerdict: finding.humanVerdict };
-    undoMutation.reset();
-    feedbackMutation.mutate({ findingId, verdict }, { onSuccess: () => setLastTriage(snapshot) });
-  }
-
-  function undoLastTriage(): void {
-    if (lastTriage) {
-      undoMutation.mutate(lastTriage, { onSuccess: () => setLastTriage(undefined) });
-    }
-  }
 
   useTriageShortcuts({
     findings: activeTab === "findings" ? visibleFindings : [],
     activeIndex: clampedActiveIndex,
     onNavigate: setActiveFindingIndex,
-    onFeedback: submitFeedback,
+    onFeedback: triage.submitFeedback,
   });
 
   if (runQuery.isPending) {
     return <LoadingSkeleton label="Loading run…" />;
   }
-  if (runQuery.isError) {
+  if (!runQuery.data) {
     return (
       <p className="form-error" role="alert">
         Failed to load run: {runQuery.error.message}
@@ -109,24 +84,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
           Error: {loadedRun.error}
         </p>
       )}
-      {feedbackMutation.isError && (
-        <p className="form-error" role="alert">
-          Failed to save triage: {feedbackMutation.error.message}
-        </p>
-      )}
-      {undoMutation.isError && (
-        <p className="form-error" role="alert">
-          Failed to undo triage: {undoMutation.error.message}
-        </p>
-      )}
-      {lastTriage && (
-        <p className="triage-undo" role="status">
-          {TRIAGE_DONE_LABELS[lastTriage.verdict]}{" "}
-          <button type="button" className="button button--secondary button--small" disabled={undoMutation.isPending} onClick={undoLastTriage}>
-            Undo
-          </button>
-        </p>
-      )}
+      <TriageStatus triage={triage} />
       <TabList label="Run sections" idPrefix={TAB_ID_PREFIX} tabs={RUN_TABS} activeId={activeTab} onChange={setChosenTab} />
       <div id={panelId(TAB_ID_PREFIX, activeTab)} role="tabpanel" aria-labelledby={tabId(TAB_ID_PREFIX, activeTab)}>
         {activeTab === "findings" && (
@@ -140,8 +98,9 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
             onFiltersChange={setFilters}
             activeIndex={clampedActiveIndex}
             onSelect={setActiveFindingIndex}
-            onFeedback={submitFeedback}
-            feedbackPendingId={feedbackMutation.isPending ? feedbackMutation.variables.findingId : undefined}
+            onFeedback={triage.submitFeedback}
+            feedbackPendingId={triage.pendingFindingId}
+            onAcceptBaseline={triage.acceptBaseline}
           />
         )}
         {activeTab === "replay" && <RunReplayTab run={loadedRun} />}

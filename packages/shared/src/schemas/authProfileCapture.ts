@@ -5,6 +5,7 @@ import { AuthProfileNameSchema } from "./authProfileName.js";
 export const AuthProfileCaptureRequestSchema = z.object({
   name: AuthProfileNameSchema,
   targetUrl: HttpUrlSchema,
+  overwrite: z.boolean().optional(),
 });
 
 export const AuthProfileCaptureStatusSchema = z.enum(["AWAITING_LOGIN", "SAVING", "SAVED", "CANCELLED", "CLOSED", "TIMED_OUT", "FAILED"]);
@@ -14,6 +15,7 @@ export const AuthProfileCaptureViewSchema = z.object({
   name: AuthProfileNameSchema,
   status: AuthProfileCaptureStatusSchema,
   loginUrl: z.string(),
+  warning: z.string().optional(),
 });
 
 export type AuthProfileCaptureRequest = z.infer<typeof AuthProfileCaptureRequestSchema>;

@@ -66,6 +66,7 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps 
   installRoutes?: (context: BrowserContext) => Promise<void>;
   charterNav?: CharterNavConfig;
   videoDirectory?: string;
+  videoStorageCapBytes?: number;
   judgeVideoMaxBytes?: number;
   safetyConfirmTimeoutMs?: number;
   audit?: AuditConfig;
@@ -117,9 +118,9 @@ export async function cancelRun(id: string, deps: OrchestratorDeps): Promise<boo
   return true;
 }
 
-export async function startRun(input: StartRunInput, deps: OrchestratorDeps): Promise<Run> {
+export async function startRun(input: StartRunInput, deps: OrchestratorDeps, reservedSlot?: () => void): Promise<Run> {
   assertRunConfig(input.mode ?? DEFAULT_RUN_MODE, input.allowedActions);
-  const releaseSlot = reserveRunSlot(deps.maxConcurrentRuns);
+  const releaseSlot = reservedSlot ?? reserveRunSlot(deps.maxConcurrentRuns);
   try {
     const cycleFields = await resolveRunCycleFields(input.cycleId, deps.cycleRepo);
     const run: Run = {

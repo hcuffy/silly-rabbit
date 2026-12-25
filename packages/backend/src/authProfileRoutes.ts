@@ -2,20 +2,26 @@ import { AuthProfileCaptureRequestSchema, AuthProfileNameSchema, type AuthProfil
 import { AuthProfileTooLargeError } from "@silly-rabbit/driver";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AppDeps } from "./app.js";
-import { listAuthProfileNames } from "./authProfileStore.js";
+import { AuthProfileError, deleteAuthProfile, listAuthProfileNames } from "./authProfileStore.js";
 import {
+  AuthProfileExistsError,
   authProfileCaptureKey,
   cancelProfileLoginCapture,
   confirmProfileLoginCapture,
   getProfileLoginCapture,
+  isAuthProfileCaptureActive,
   LoginCaptureConflictError,
   LoginCaptureNotFoundError,
   startProfileLoginCapture,
   type LoginCaptureView,
 } from "./loginCaptureRegistry.js";
 import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "./safety.js";
+import { withActiveProfileOverrides } from "./targetProfileResolution.js";
 
-type AuthProfileRouteDeps = Pick<AppDeps, "storageStateDirectory" | "allowedDomains" | "productionUrlPatterns" | "loginCaptureHeadless">;
+type AuthProfileRouteDeps = Pick<
+  AppDeps,
+  "storageStateDirectory" | "allowedDomains" | "productionUrlPatterns" | "loginCaptureHeadless" | "targetProfileRepo" | "activeTargetProfileRepo"
+>;
 
 interface CaptureParameters {
   name: string;
@@ -23,12 +29,21 @@ interface CaptureParameters {
 }
 
 function toCaptureView(view: LoginCaptureView, name: string): AuthProfileCaptureView {
-  return { captureId: view.captureId, name, status: view.status, loginUrl: view.loginUrl };
+  return {
+    captureId: view.captureId,
+    name,
+    status: view.status,
+    loginUrl: view.loginUrl,
+    ...(view.warning ? { warning: view.warning } : {}),
+  };
 }
 
 function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof LoginCaptureNotFoundError) {
     return reply.status(404).send({ error: error.message });
+  }
+  if (error instanceof AuthProfileExistsError) {
+    return reply.status(409).send({ error: error.message, code: error.code });
   }
   if (error instanceof LoginCaptureConflictError) {
     return reply.status(409).send({ error: error.message });
@@ -74,15 +89,18 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid capture request." });
     }
-    const { name, targetUrl } = parsed.data;
+    const { name, targetUrl, overwrite } = parsed.data;
     try {
-      assertAllowedUrl(targetUrl, deps.allowedDomains);
+      const { allowedDomains } = await withActiveProfileOverrides(deps);
+      assertAllowedUrl(targetUrl, allowedDomains);
       assertNotProductionUrl(targetUrl, deps.productionUrlPatterns);
       const capture = await startProfileLoginCapture({
         authProfileName: name,
         loginUrl: targetUrl,
-        allowedDomains: deps.allowedDomains,
+        allowedDomains,
+        overwrite,
         targetOrigin: new URL(targetUrl).origin,
+        productionUrlPatterns: deps.productionUrlPatterns,
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
       });
@@ -90,6 +108,25 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
     } catch (error) {
       return sendKnownError(reply, error);
     }
+  });
+
+  app.delete<{ Params: { name: string } }>("/auth-profiles/:name", async (request, reply) => {
+    const name = AuthProfileNameSchema.safeParse(request.params.name);
+    if (!name.success) {
+      return reply.status(400).send({ error: "auth profile name is not valid" });
+    }
+    if (isAuthProfileCaptureActive(name.data)) {
+      return reply.status(409).send({ error: `a login capture is in progress for ${name.data}` });
+    }
+    try {
+      await deleteAuthProfile(storageStateDirectory, name.data);
+    } catch (error) {
+      if (error instanceof AuthProfileError) {
+        return reply.status(404).send({ error: error.message });
+      }
+      throw error;
+    }
+    return reply.status(204).send();
   });
 
   app.get<{ Params: CaptureParameters }>("/auth-profiles/:name/capture/:captureId", (request, reply) =>

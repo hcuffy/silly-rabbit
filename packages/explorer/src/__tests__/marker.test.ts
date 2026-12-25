@@ -1,6 +1,6 @@
 import type { ResearchInventory } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
-import { generateMarker, injectMarker, selectFreeTextField } from "../marker.js";
+import { generateMarker, injectMarker, selectFreeTextFields } from "../marker.js";
 
 function research(overrides: Partial<ResearchInventory> = {}): ResearchInventory {
   return {
@@ -32,24 +32,24 @@ describe("generateMarker (explorer-spec §8.5)", () => {
   });
 });
 
-describe("selectFreeTextField (explorer-spec §8.5)", () => {
+describe("selectFreeTextFields (explorer-spec §8.5)", () => {
   it("picks a free-text ('input' kind) field from inputValues", () => {
-    const field = selectFreeTextField({ Name: "Acme", Region: "West" }, research());
+    const [field] = selectFreeTextFields({ Name: "Acme", Region: "West" }, research());
     expect(field).toBe("Name");
   });
 
   it("never selects a field affecting routing/auth/destructive semantics, even if kind is input", () => {
-    const field = selectFreeTextField({ Email: "a@b.com" }, research());
+    const [field] = selectFreeTextFields({ Email: "a@b.com" }, research());
     expect(field).toBeUndefined();
   });
 
   it("returns undefined when no field in inputValues is free-text-capable", () => {
-    const field = selectFreeTextField({ Region: "West" }, research());
+    const [field] = selectFreeTextFields({ Region: "West" }, research());
     expect(field).toBeUndefined();
   });
 
   it("returns undefined for a field not present in the research inventory", () => {
-    const field = selectFreeTextField({ Ghost: "x" }, research());
+    const [field] = selectFreeTextFields({ Ghost: "x" }, research());
     expect(field).toBeUndefined();
   });
 });

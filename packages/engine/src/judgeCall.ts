@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { AnthropicMediaLike, AnthropicToolDefinition } from "./anthropicTypes.js";
 import { BudgetExhaustedError } from "./budget.js";
 import { buildJudgeContent, planJudgeMedia, planJudgeMediaWithoutVideo, type JudgeMediaInput, type JudgeMediaPlan } from "./judgeMedia.js";
-import { ProviderRequestError } from "./llm/providerErrors.js";
+import { findCatalogEntry } from "./llm/modelCatalog.js";
+import { ProviderRequestError, providerSetupHint } from "./llm/providerErrors.js";
 import { computeCostUsd, InvalidModelPricingError, UnpricedModelError, type ModelPricingTable } from "./modelPricing.js";
 
 const MAX_TOKENS = 1024;
@@ -27,6 +28,7 @@ export interface JudgeCallResult {
   usage: JudgeUsage;
   evidence: JudgeEvidence;
   infraError?: string;
+  setupHint?: string;
   videoRejected?: boolean;
 }
 
@@ -105,12 +107,13 @@ async function requestVerdict(attempt: VerdictAttempt, client: AnthropicMediaLik
       return { verdict: undefined, usage, evidence: plan.evidence, videoRejected: true };
     }
     const message = error instanceof Error ? error.message : String(error);
+    const setupHint = providerSetupHint(findCatalogEntry(model)?.providerId ?? "anthropic");
     console.error(
       `judge: ${model} unavailable — this finding will show as NEEDS_HUMAN without a reasoned verdict. ` +
-        `Set ANTHROPIC_API_KEY to enable full judging (or check network/rate-limits if a key is already ` +
+        `${setupHint} to enable full judging (or check network/rate-limits if it is already ` +
         `configured). Detail: ${message}`,
     );
-    return { verdict: undefined, usage, evidence: plan.evidence, infraError: message };
+    return { verdict: undefined, usage, evidence: plan.evidence, infraError: message, setupHint };
   }
 }
 

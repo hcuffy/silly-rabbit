@@ -23,7 +23,11 @@ const TargetProfileWriteBodySchema = z.object({
   allowedDomains: z.array(z.string()).min(1),
 });
 
-const TargetProfilePatchBodySchema = TargetProfileWriteBodySchema.partial();
+const CLEARABLE_FIELDS = TargetProfileWriteBodySchema.omit({ name: true, baseUrl: true, allowedDomains: true }).shape;
+
+const TargetProfilePatchBodySchema = TargetProfileWriteBodySchema.partial().extend(
+  Object.fromEntries(Object.entries(CLEARABLE_FIELDS).map(([field, schema]) => [field, schema.nullable()])),
+);
 
 /**
  * Credential values (email/password) must never reach the client, under any field name,

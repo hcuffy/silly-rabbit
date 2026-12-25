@@ -4,6 +4,7 @@ import { z } from "zod";
 
 const RunIdSchema = z.string().uuid();
 const VIDEO_FILE_EXTENSION = ".webm";
+export const DEFAULT_VIDEO_STORAGE_CAP_BYTES = 2048 * 1024 * 1024;
 
 export class InvalidRunVideoIdError extends Error {}
 

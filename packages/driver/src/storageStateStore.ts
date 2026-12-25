@@ -138,11 +138,16 @@ export function storageStatePathForAuthProfile(directory: string, name: string):
   return candidate;
 }
 
-export async function saveAuthProfileStorageState(directory: string, name: string, storageState: BrowserStorageState): Promise<void> {
+export function assertAuthProfileFits(name: string, storageState: BrowserStorageState): string {
   const contents = JSON.stringify(storageState);
   if (Buffer.byteLength(contents) > MAX_AUTH_PROFILE_FILE_BYTES) {
     throw new AuthProfileTooLargeError(name);
   }
+  return contents;
+}
+
+export async function saveAuthProfileStorageState(directory: string, name: string, storageState: BrowserStorageState): Promise<void> {
+  const contents = assertAuthProfileFits(name, storageState);
   await writePrivateFileAtomically(directory, storageStatePathForAuthProfile(directory, name), contents);
 }
 

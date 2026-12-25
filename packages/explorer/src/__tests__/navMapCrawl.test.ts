@@ -137,12 +137,15 @@ describe("crawlNavMap (app-mapping-spec.md §5) — real chromium, synthetic mul
     },
   );
 
-  it("rethrows a violation from any other guard", async () => {
+  it("skips only the offending entry on a violation from any other guard and keeps crawling", async () => {
     const onBeforeAction = (): void => {
       throw new SafetyViolation("ALLOWLIST", "refused");
     };
 
-    await expect(crawlNavMap(page, { onBeforeAction })).rejects.toThrow(SafetyViolation);
+    const entries = await crawlNavMap(page, { onBeforeAction });
+
+    expect(entries.length).toBeGreaterThan(1);
+    expect(entries.every((entry) => entry.pageStructure === undefined)).toBe(true);
   });
 
   it("respects a flat count cap — stops registering new entries once the cap is reached (CONFIRM-3)", async () => {

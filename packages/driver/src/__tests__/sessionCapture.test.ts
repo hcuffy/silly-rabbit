@@ -84,7 +84,8 @@ describe(
 
         await page.getByRole("textbox", { name: "Location name" }).pressSequentially("abc");
 
-        const steps = await waitForStepCount(capture, 1);
+        await vi.waitFor(() => expect(capture.getSteps().at(-1)?.value).toBe("abc"));
+        const steps = capture.getSteps();
         expect(steps).toHaveLength(1);
         expect(steps[0]).toMatchObject({ action: "fill", value: "abc" });
       },

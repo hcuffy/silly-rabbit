@@ -4,17 +4,12 @@ import type { BoundaryCheck, CheckOutcome, Finding, ResearchInventory } from "@s
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
 import { buildDedupSignature } from "./dedupSignature.js";
-import {
-  describeExcludedAction,
-  findElementByAccessibleName,
-  fillElement,
-  performResolvedActionClick,
-  resolveActionButton,
-} from "./happyPathExecutor.js";
-import { generateMarker, injectMarker, selectFreeTextField } from "./marker.js";
+import { describeExcludedAction, findElementByAccessibleName, performResolvedActionClick, resolveActionButton } from "./happyPathExecutor.js";
+import { fillElement } from "./fillElement.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
 import { readPasswordValues } from "./passwordValues.js";
-import { rollback, type RollbackLocator, type RollbackOptions, type RollbackResult } from "./rollback.js";
+import type { RollbackOptions, RollbackResult } from "./rollback.js";
+import { cleanUpTestRecord, planTestRecordCleanup } from "./testRecordCleanup.js";
 import { settlePage } from "@silly-rabbit/driver";
 
 export interface BoundaryCheckInput {
@@ -64,43 +59,6 @@ function buildSkippedResult(input: BoundaryCheckInput, reasoning: string, screen
   };
 }
 
-const CLEANUP_NOT_POSSIBLE_REASON = "cleanup not possible: no free-text field to carry a unique test marker";
-
-function describeRollbackTarget(locator: RollbackLocator | undefined, inputValues: Record<string, string>): string {
-  return locator ? `marker: ${locator.marker}` : `inputValues: ${JSON.stringify(inputValues)}`;
-}
-
-interface RollbackFailureFindingInput {
-  runId: string;
-  screenId: string;
-  featureId: string;
-  check: BoundaryCheck;
-  rollbackTarget: string;
-  reason: string;
-}
-
-function buildRollbackFailureFinding(input: RollbackFailureFindingInput): Finding {
-  const maskedSignature = `rollback-failed:${input.reason}:${input.check.description}`;
-  const draft: FindingDraft = { screenId: input.screenId, type: "OTHER", evidence: {}, maskedSignature };
-  const now = new Date();
-  return {
-    id: randomUUID(),
-    runId: input.runId,
-    screenId: input.screenId,
-    featureId: input.featureId,
-    type: "OTHER",
-    verdict: "NEEDS_HUMAN",
-    severity: "WARNING",
-    reasoning: `Rollback failed (${input.reason}) for boundary check "${input.check.description}". ${input.rollbackTarget}. Manual cleanup required.`,
-    confidence: 1,
-    evidence: {},
-    dedupKey: computeDedupKey(draft),
-    status: "NEW",
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
 export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<BoundaryCheckResult> {
   const { page, research, check } = input;
   const preflightScreenId = deriveScreenId({ url: page.url(), ariaSnapshot: research.ariaSnapshotMasked }).screenId;
@@ -125,21 +83,12 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     return buildSkippedResult(input, reasoning, preflightScreenId);
   }
 
-  const originalInputValues = check.inputValues ?? {};
-  const isMutatingCheck = check.action === "submit";
-  const markerField = isMutatingCheck ? selectFreeTextField(originalInputValues, research) : undefined;
-  let locator: RollbackLocator | undefined;
-  let filledValues: Record<string, string> = originalInputValues;
-  if (markerField) {
-    const marker = generateMarker();
-    filledValues = injectMarker(originalInputValues, markerField, marker);
-    locator = { kind: "marker", marker };
-  }
+  const cleanup = await planTestRecordCleanup(page, check, research);
 
   const handle = attachCapture(page);
   handle.reset();
 
-  for (const [fieldName, value] of Object.entries(filledValues)) {
+  for (const [fieldName, value] of Object.entries(cleanup.filledValues)) {
     const element = findElementByAccessibleName(research, fieldName);
     if (element) {
       await fillElement(page, element, { value, onBeforeAction: input.onBeforeAction });
@@ -209,23 +158,17 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
     checkOutcome = { hypothesisId: input.hypothesisId, check: "boundary", result: "failed" };
   }
 
-  let rollbackResult: RollbackResult | undefined;
-  if (locator) {
-    rollbackResult = await rollback(page, locator, { onBeforeRollbackDelete: input.onBeforeRollbackDelete });
-  } else if (isMutatingCheck) {
-    rollbackResult = { status: "FAILED", reason: CLEANUP_NOT_POSSIBLE_REASON };
-  }
-  if (rollbackResult?.status === "FAILED") {
-    findings.push(
-      buildRollbackFailureFinding({
-        runId: input.runId,
-        screenId,
-        featureId: research.featureId,
-        check,
-        rollbackTarget: describeRollbackTarget(locator, originalInputValues),
-        reason: rollbackResult.reason,
-      }),
-    );
+  const { rollbackResult, finding: cleanupFinding } = await cleanUpTestRecord({
+    page,
+    cleanup,
+    runId: input.runId,
+    screenId,
+    featureId: research.featureId,
+    check,
+    onBeforeRollbackDelete: input.onBeforeRollbackDelete,
+  });
+  if (cleanupFinding) {
+    findings.push(cleanupFinding);
   }
 
   return {

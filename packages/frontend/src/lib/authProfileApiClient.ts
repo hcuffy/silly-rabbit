@@ -35,3 +35,7 @@ export async function confirmAuthProfileCapture(name: string, captureId: string)
 export async function cancelAuthProfileCapture(name: string, captureId: string): Promise<void> {
   await request(capturePath(name, captureId), { method: "DELETE" });
 }
+
+export async function deleteAuthProfile(name: string): Promise<void> {
+  await request(`/auth-profiles/${encodeURIComponent(name)}`, { method: "DELETE" });
+}

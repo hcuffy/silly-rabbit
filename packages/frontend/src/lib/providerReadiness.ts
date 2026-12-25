@@ -48,6 +48,7 @@ function describeVideoJudgeFix(status: ProvidersStatus): string {
 export function describeProviderReadiness(status: ProvidersStatus): ProviderReadiness {
   const apiProviders = status.configuredProviderIds.filter(isApiKeyProvider).map((providerId) => API_KEY_PROVIDER_NAMES[providerId]);
   const claudeReady = status.configuredProviderIds.includes("claude-cli");
+  const claudeNote = status.providers.find((provider) => provider.id === "claude-cli")?.note;
   const anyProviderReady = status.configuredProviderIds.length > 0;
   const cheapestModel = status.recommendedDefault?.model;
   const apiKeyVariables = Object.values(API_KEY_ENVIRONMENT_VARIABLES).join(", ");
@@ -60,9 +61,11 @@ export function describeProviderReadiness(status: ProvidersStatus): ProviderRead
     rows: [
       {
         label: "Claude Login",
-        value: claudeReady ? "Ready" : "Not enabled",
+        value: claudeNote ?? (claudeReady ? "Ready" : "Not enabled"),
         ready: claudeReady,
-        ...(claudeReady ? {} : { fixHint: `Set ${CLAUDE_LOGIN_ENVIRONMENT_VARIABLE} in .env to use your local Claude login.` }),
+        ...(claudeReady
+          ? {}
+          : { fixHint: `Set ${CLAUDE_LOGIN_ENVIRONMENT_VARIABLE} in .env and run "claude auth login" to use your local Claude login.` }),
       },
       {
         label: "API keys",

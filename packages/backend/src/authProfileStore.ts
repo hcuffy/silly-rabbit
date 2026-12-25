@@ -1,7 +1,7 @@
 import { MAX_AUTH_PROFILE_FILE_BYTES, type BrowserStorageState } from "@silly-rabbit/driver";
 import { AUTH_PROFILE_NAME_PATTERN, AuthProfileNameSchema, INTERNAL_AUTH_PROFILE_NAME_PATTERN } from "@silly-rabbit/shared";
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { lstat, open, readdir, realpath, rm } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { z } from "zod";
 
@@ -64,7 +64,7 @@ export async function listAuthProfileNames(directory: string): Promise<string[]>
   return names.toSorted((left, right) => left.localeCompare(right));
 }
 
-export async function resolveAuthProfilePath(directory: string, requestedName: string): Promise<string> {
+async function resolveAuthProfileFile(directory: string, requestedName: string): Promise<{ path: string; size: number }> {
   const parsedName = AuthProfileNameSchema.safeParse(requestedName);
   if (!parsedName.success || !AUTH_PROFILE_NAME_PATTERN.test(requestedName) || INTERNAL_AUTH_PROFILE_NAME_PATTERN.test(requestedName)) {
     throw new AuthProfileError("auth profile name is not valid");
@@ -85,10 +85,20 @@ export async function resolveAuthProfilePath(directory: string, requestedName: s
   if (!realCandidate.startsWith(`${realDirectory}${sep}`)) {
     throw new AuthProfileError("auth profile must live inside the configured storage state directory");
   }
-  if (candidateStats.size > MAX_AUTH_PROFILE_FILE_BYTES) {
+  return { path: realCandidate, size: candidateStats.size };
+}
+
+export async function resolveAuthProfilePath(directory: string, requestedName: string): Promise<string> {
+  const { path, size } = await resolveAuthProfileFile(directory, requestedName);
+  if (size > MAX_AUTH_PROFILE_FILE_BYTES) {
     throw new AuthProfileError("auth profile file is too large");
   }
-  return realCandidate;
+  return path;
+}
+
+export async function deleteAuthProfile(directory: string, name: string): Promise<void> {
+  const { path } = await resolveAuthProfileFile(directory, name);
+  await rm(path, { force: true });
 }
 
 export async function readAuthProfileStorageState(path: string): Promise<BrowserStorageState> {

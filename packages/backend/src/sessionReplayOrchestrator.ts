@@ -41,6 +41,7 @@ export interface SessionReplaySummary {
   stepsExecuted: number;
   stepsDrifted: number;
   stepsErrored: number;
+  stepsSkipped: number;
   findings: Finding[];
 }
 
@@ -64,6 +65,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
   let stepsExecuted = 0;
   let stepsDrifted = 0;
   let stepsErrored = 0;
+  let stepsSkipped = 0;
   const findings: Finding[] = [];
 
   /**
@@ -106,6 +108,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       stepsExecuted++;
     } else if (result.status === "drift") {
       stepsDrifted++;
+    } else if (result.status === "skipped") {
+      stepsSkipped++;
     } else {
       stepsErrored++;
     }
@@ -119,19 +123,19 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
     }
 
     await deps.sessionReplayRunRepo.update(runId, {
-      summary: { stepsExecuted, stepsDrifted, stepsErrored },
+      summary: { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped },
       ...(deps.usageTotals ? { llmCallsUsed: deps.usageTotals.llmCallsUsed, costUsd: deps.usageTotals.costUsd } : {}),
     });
 
     if (await isCancelled()) {
-      return { stepsExecuted, stepsDrifted, stepsErrored, findings };
+      return { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped, findings };
     }
   }
 
   if (await isCancelled()) {
-    return { stepsExecuted, stepsDrifted, stepsErrored, findings };
+    return { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped, findings };
   }
   await deps.sessionReplayRunRepo.update(runId, { status: "COMPLETED", completedAt: new Date() });
 
-  return { stepsExecuted, stepsDrifted, stepsErrored, findings };
+  return { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped, findings };
 }

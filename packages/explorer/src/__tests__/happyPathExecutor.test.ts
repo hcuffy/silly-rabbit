@@ -216,6 +216,6 @@ describe("executeHappyPathCheck (explorer-spec §8.1/§8.2/§8.4, real chromium)
       judge: { clientFactory: () => client },
     });
 
-    expect(await page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("Distinctive Test Value");
+    expect(await page.getByRole("textbox", { name: "Name" }).inputValue()).toMatch(/^silly-rabbit-test-[0-9a-f]{8} Distinctive Test Value$/);
   });
 });

@@ -31,7 +31,7 @@ interface SessionCaptureStorageOptions {
   captureStorageCapBytes: number;
 }
 
-async function persistNetworkCaptures(
+export async function persistNetworkCaptures(
   sessionId: string,
   rawCaptures: RawNetworkCapture[],
   storage: SessionCaptureStorageOptions,
@@ -45,7 +45,7 @@ async function persistNetworkCaptures(
 
   const persisted: NetworkCapture[] = [];
   for (const [index, raw] of rawCaptures.entries()) {
-    const bodyPath = join(sessionDirectory, `${index}.json`);
+    const bodyPath = resolve(sessionDirectory, `${index}.json`);
     await writeFile(bodyPath, raw.body);
     await enforceSessionCaptureStorageCap(storage.captureDirectory, storage.captureStorageCapBytes);
     persisted.push({ url: raw.url, method: raw.method, status: raw.status, bodyPath, timestampOffsetMs: raw.timestampOffsetMs });
@@ -54,7 +54,7 @@ async function persistNetworkCaptures(
 }
 
 export function logDestructiveAttempt(step: SessionRecordingStep): void {
-  if (step.action !== "click" || step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
+  if (step.action === "navigate" || step.action === "fill" || step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
     return;
   }
 

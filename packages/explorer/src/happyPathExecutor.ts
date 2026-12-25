@@ -3,7 +3,10 @@ import { attachCapture, captureObservation, type ActionDescriptor } from "@silly
 import type { Check, CheckOutcome, Finding, ResearchInventory, SectionElement } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
+import { fillElement } from "./fillElement.js";
 import { buildDedupSignature } from "./dedupSignature.js";
+import type { RollbackOptions } from "./rollback.js";
+import { cleanUpTestRecord, planTestRecordCleanup } from "./testRecordCleanup.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
 import { readPasswordValues } from "./passwordValues.js";
 import { settlePage } from "@silly-rabbit/driver";
@@ -24,11 +27,13 @@ export interface HappyPathCheckInput {
   judge: OutcomeJudgeOptions;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+  onBeforeRollbackDelete?: RollbackOptions["onBeforeRollbackDelete"];
 }
 
 export interface HappyPathCheckResult {
   checkOutcome: CheckOutcome;
   finding: Finding | undefined;
+  cleanupFinding?: Finding;
   screenshotBuffer?: Buffer;
   beforeScreenshotBuffer?: Buffer;
 }
@@ -85,22 +90,6 @@ export function resolveActionButton(research: ResearchInventory, check: Check): 
   const lowerDescription = check.description.toLowerCase();
   const described = buttons.find((button) => lowerDescription.includes(button.accessibleName.toLowerCase()));
   return described ? resolveFoundButton(described) : { status: "unresolved" };
-}
-
-export interface FillRequest {
-  value: string;
-  onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
-}
-
-export async function fillElement(page: Page, element: SectionElement, request: FillRequest): Promise<void> {
-  const { value, onBeforeAction } = request;
-  if (element.kind === "dropdown") {
-    await page.getByRole(element.role as PlaywrightRole, { name: element.accessibleName }).click();
-    await onBeforeAction?.({ role: "option", accessibleName: value });
-    await page.getByRole("option", { name: value }).click();
-    return;
-  }
-  await page.getByRole(element.role as PlaywrightRole, { name: element.accessibleName }).fill(value);
 }
 
 async function resolveFormActionUrl(page: Page, buttonLocator: ReturnType<Page["getByRole"]>): Promise<string | undefined> {
@@ -181,10 +170,11 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     return buildSkippedResult(input, reasoning, preflightScreenId);
   }
 
+  const cleanup = await planTestRecordCleanup(page, check, research);
   const handle = attachCapture(page);
   handle.reset();
 
-  for (const [fieldName, value] of Object.entries(check.inputValues ?? {})) {
+  for (const [fieldName, value] of Object.entries(cleanup.filledValues)) {
     const element = findElementByAccessibleName(research, fieldName);
     if (element) {
       await fillElement(page, element, { value, onBeforeAction: input.onBeforeAction });
@@ -220,11 +210,21 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
     input.judge,
   );
 
+  const { finding: cleanupFinding } = await cleanUpTestRecord({
+    page,
+    cleanup,
+    runId: input.runId,
+    screenId,
+    featureId: research.featureId,
+    check,
+    onBeforeRollbackDelete: input.onBeforeRollbackDelete,
+  });
   const confident = judged.confidence >= DEFAULT_CONFIDENCE_THRESHOLD;
   if (judged.passed && confident) {
     return {
       checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "passed" },
       finding: undefined,
+      cleanupFinding,
     };
   }
 
@@ -260,6 +260,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
   return {
     checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "failed" },
     finding,
+    cleanupFinding,
     screenshotBuffer: observation.screenshotBuffer,
     beforeScreenshotBuffer,
   };

@@ -5,16 +5,16 @@ Every handoff and every agent dispatch uses the 7-field brief (BRIEF FOR, ROLE, 
 
 ## Roles
 
-| Role | Job | Model family |
-| --- | --- | --- |
-| Owner | Product calls; merges every PR | Human |
-| Planner | Turns intent into small, buildable issues with clear acceptance criteria | — |
-| Builder | Builds on a feature branch, opens the PR, fixes review findings | Usually Claude |
-| Design reviewer | Reviews UI PRs for design; gives DESIGN PASS or DESIGN FAIL | — |
-| Cross-model reviewer | Read-only review of the diff by a different model family | Grok 4.7 reviews Claude-written code; a Claude model reviews Grok-written code |
-| Store checker | Checks store-facing changes (sign-in, payments, privacy, video, store listing or build) | — |
-| Gate | Final code review and proof check on the private handoff file | — |
-| Dispatcher | Owns the technical picture; starts builders and reviewers; routes findings | — |
+| Role                 | Job                                                                                     | Model family                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Owner                | Product calls; merges every PR                                                          | Human                                                                          |
+| Planner              | Turns intent into small, buildable issues with clear acceptance criteria                | —                                                                              |
+| Builder              | Builds on a feature branch, opens the PR, fixes review findings                         | Usually Claude                                                                 |
+| Design reviewer      | Reviews UI PRs for design; gives DESIGN PASS or DESIGN FAIL                             | —                                                                              |
+| Cross-model reviewer | Read-only review of the diff by a different model family                                | Grok 4.7 reviews Claude-written code; a Claude model reviews Grok-written code |
+| Store checker        | Checks store-facing changes (sign-in, payments, privacy, video, store listing or build) | —                                                                              |
+| Gate                 | Final code review and proof check on the private handoff file                           | —                                                                              |
+| Dispatcher           | Owns the technical picture; starts builders and reviewers; routes findings              | —                                                                              |
 
 ## Flow
 

@@ -50,7 +50,7 @@ export const DEFAULT_CONFIDENCE_THRESHOLD = 0.5;
 
 function describeJudgeFailure(result: JudgeCallResult): string {
   return result.infraError
-    ? `Judge unavailable — showing NEEDS_HUMAN without a reasoned verdict. Set ANTHROPIC_API_KEY to ` +
+    ? `Judge unavailable — showing NEEDS_HUMAN without a reasoned verdict. ${result.setupHint} to ` +
         `enable full judging (detail: ${result.infraError}).`
     : "Judge returned no parseable verdict.";
 }

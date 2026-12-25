@@ -34,6 +34,7 @@ describe("TargetProfileForm (Settings page — target profile create/edit)", () 
         baseUrl: "https://dev.example.com",
         allowedDomains: ["dev.example.com", "other.example.com"],
       }),
+      {},
     );
   });
 
@@ -75,7 +76,7 @@ describe("TargetProfileForm (Settings page — target profile create/edit)", () 
     await user.type(screen.getByLabelText("Login password"), "new-password");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ password: "new-password" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ password: "new-password" }), {});
   });
 
   it("marks the real required fields (per TargetProfileWriteInputSchema) with the native required attribute", () => {

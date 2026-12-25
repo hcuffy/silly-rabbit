@@ -1,7 +1,14 @@
 import { Fragment, useState, type FormEvent } from "react";
 import { FieldLabel } from "../components/FieldLabel.js";
 import { findEmptyRequiredFields, focusFirstInvalidField } from "../lib/requiredFieldValidation.js";
-import { TargetProfileWriteInputSchema, type SafeTargetProfile, type TargetProfileWriteInput } from "../lib/targetProfileApiClient.js";
+import { findClearedFields } from "../lib/clearedTargetProfileFields.js";
+import {
+  TargetProfileWriteInputSchema,
+  type ClearedTargetProfileFields,
+  type SafeTargetProfile,
+  type TargetProfileWriteInput,
+} from "../lib/targetProfileApiClient.js";
+import { buildOptionalFields } from "./targetProfileFields.js";
 
 const NAME_REQUIRED_MESSAGE = "Name is required.";
 const BASE_URL_REQUIRED_MESSAGE = "Base URL is required.";
@@ -10,7 +17,7 @@ const ALLOWED_DOMAINS_REQUIRED_MESSAGE = "At least one allowed domain is require
 interface TargetProfileFormProperties {
   mode: "create" | "edit";
   initial?: SafeTargetProfile;
-  onSubmit: (payload: TargetProfileWriteInput) => void;
+  onSubmit: (payload: TargetProfileWriteInput, cleared: ClearedTargetProfileFields) => void;
   onCancel?: () => void;
   isSubmitting: boolean;
   submitError?: string;
@@ -29,6 +36,7 @@ export function TargetProfileForm({ mode, initial, onSubmit, onCancel, isSubmitt
   const [allowedDomains, setAllowedDomains] = useState((initial?.allowedDomains ?? []).join(", "));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [clearCredentials, setClearCredentials] = useState(false);
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
 
@@ -61,8 +69,8 @@ export function TargetProfileForm({ mode, initial, onSubmit, onCancel, isSubmitt
         .split(",")
         .map((domain) => domain.trim())
         .filter((domain) => domain.length > 0),
-      ...(email ? { email } : {}),
-      ...(password ? { password } : {}),
+      ...(email && !clearCredentials ? { email } : {}),
+      ...(password && !clearCredentials ? { password } : {}),
     };
 
     const parsed = TargetProfileWriteInputSchema.safeParse(payload);
@@ -71,92 +79,20 @@ export function TargetProfileForm({ mode, initial, onSubmit, onCancel, isSubmitt
       return;
     }
     setValidationError(undefined);
-    onSubmit(parsed.data);
+    onSubmit(parsed.data, findClearedFields({ initial, payload: parsed.data, clearCredentials }));
   }
 
-  const optionalFields = [
-    {
-      id: "tp-loginUrl",
-      label: "Login URL",
-      hint: "The login page URL for this target, if it requires auto-login. Leave blank to skip login entirely for runs using this profile.",
-      value: loginUrl,
-      onChange: setLoginUrl,
-      placeholder: "https://release.rabbit.example/#/login",
-    },
-    {
-      id: "tp-email",
-      label: "Login email",
-      hint: "The login email/username value for this target. Write-only — never shown again after saving, including in Edit mode.",
-      type: "email" as const,
-      value: email,
-      onChange: setEmail,
-      placeholder: mode === "edit" ? "leave blank to keep current value" : "test@example.com",
-    },
-    {
-      id: "tp-password",
-      label: "Login password",
-      hint:
-        "The login password value for this target. Encrypted at rest, write-only — leave blank in " +
-        "Edit mode to keep the current password unchanged.",
-      type: "password" as const,
-      value: password,
-      onChange: setPassword,
-      placeholder: mode === "edit" ? "leave blank to keep current value" : "",
-    },
-    {
-      id: "tp-emailSelector",
-      label: "Email field selector",
-      hint: 'CSS selector for the login email/username input on the login page, e.g. [data-cy-id="login.email"].',
-      value: emailSelector,
-      onChange: setEmailSelector,
-      placeholder: '[data-cy-id="login.email"]',
-    },
-    {
-      id: "tp-passwordSelector",
-      label: "Password field selector",
-      hint: "CSS selector for the login password input on the login page.",
-      value: passwordSelector,
-      onChange: setPasswordSelector,
-      placeholder: '[data-cy-id="login.password"]',
-    },
-    {
-      id: "tp-submitSelector",
-      label: "Submit button selector",
-      hint: "CSS selector for the login form's submit button.",
-      value: submitSelector,
-      onChange: setSubmitSelector,
-      placeholder: '[data-cy-id="login.button"]',
-    },
-    {
-      id: "tp-nextSelector",
-      label: '"Next" button selector (2-step login)',
-      hint:
-        'CSS selector for an intermediate "Next" button, only needed for 2-step logins where email and ' +
-        "password are on separate screens. Leave blank for single-step logins.",
-      value: nextSelector,
-      onChange: setNextSelector,
-      placeholder: "optional",
-    },
-    {
-      id: "tp-timeoutMs",
-      label: "Login timeout (ms)",
-      hint: "Milliseconds to wait for each login step before timing out. Leave blank for the default (10000ms).",
-      type: "number" as const,
-      value: timeoutMs,
-      onChange: setTimeoutMs,
-      placeholder: "10000",
-    },
-    {
-      id: "tp-locationsPath",
-      label: "Locations path override",
-      hint:
-        'Overrides the default route the explorer\'s built-in "go to locations" charter step navigates to. ' +
-        "Leave blank unless this target's locations flow uses a non-default route.",
-      value: locationsPath,
-      onChange: setLocationsPath,
-      placeholder: "optional",
-    },
-  ];
+  const optionalFields = buildOptionalFields(mode, {
+    loginUrl: [loginUrl, setLoginUrl],
+    email: [email, setEmail],
+    password: [password, setPassword],
+    emailSelector: [emailSelector, setEmailSelector],
+    passwordSelector: [passwordSelector, setPasswordSelector],
+    submitSelector: [submitSelector, setSubmitSelector],
+    nextSelector: [nextSelector, setNextSelector],
+    timeoutMs: [timeoutMs, setTimeoutMs],
+    locationsPath: [locationsPath, setLocationsPath],
+  });
 
   return (
     <form className="new-run-form target-profile-form" onSubmit={handleSubmit} noValidate>
@@ -204,6 +140,13 @@ export function TargetProfileForm({ mode, initial, onSubmit, onCancel, isSubmitt
           />
         </Fragment>
       ))}
+
+      {mode === "edit" && (
+        <label>
+          <input type="checkbox" checked={clearCredentials} onChange={(event) => setClearCredentials(event.target.checked)} />
+          Clear saved login email and password
+        </label>
+      )}
 
       <FieldLabel
         htmlFor="tp-allowedDomains"
