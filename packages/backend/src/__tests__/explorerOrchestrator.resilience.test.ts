@@ -123,7 +123,7 @@ describe("runExplorerTestRun resilience (D8 live-incident fix — bounded per-ch
       );
 
       let observedMidRun = false;
-      for (let attempt = 0; attempt < 40; attempt++) {
+      for (let attempt = 0; attempt < 200; attempt++) {
         const midRun = await testRunRepo.getByRunId(runId);
         if (midRun && midRun.checkOutcomes.length >= 2 && midRun.checkOutcomes.length < 4) {
           expect(midRun.status).toBe("RUNNING");

@@ -1,13 +1,4 @@
-import type { AgentRunSummary, AgentStopReason } from "@silly-rabbit/shared";
-
-const STOP_REASON_LABELS: Record<AgentStopReason, string> = {
-  goal_reported: "Agent reported the goal",
-  turn_cap: "Turn cap reached",
-  budget_exhausted: "LLM budget exhausted",
-  stuck: "Agent got stuck",
-  no_actions: "Agent proposed no actions",
-  safety_check_aborted: "Halted at a provider safety check",
-};
+import { AGENT_STOP_REASON_LABELS, type AgentRunSummary } from "@silly-rabbit/shared";
 
 function describeVerification(summary: AgentRunSummary): string {
   if (!summary.goalClaimed) {
@@ -21,7 +12,8 @@ export function AgentSummaryPanel({ summary }: { summary: AgentRunSummary }) {
     <section className="agent-summary" aria-label="Agent summary">
       <h3>Agent summary</h3>
       <p className="finding-stats">
-        {STOP_REASON_LABELS[summary.stopReason]} · {summary.turnsUsed} turn{summary.turnsUsed === 1 ? "" : "s"} · {summary.actionsExecuted} action
+        {AGENT_STOP_REASON_LABELS[summary.stopReason]} · {summary.turnsUsed} turn{summary.turnsUsed === 1 ? "" : "s"} · {summary.actionsExecuted}{" "}
+        action
         {summary.actionsExecuted === 1 ? "" : "s"} executed
       </p>
       {summary.actionsBlockedByScenario > 0 && (

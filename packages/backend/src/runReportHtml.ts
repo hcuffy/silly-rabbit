@@ -24,11 +24,15 @@ function describeJudgeEvidence(evidence: ReportRunMetadata["judgeEvidence"]): st
   return evidence.model ? `${evidence.mode} (${evidence.model})` : evidence.mode;
 }
 
+function statusBadge(run: ReportRunMetadata): SafeMarkup {
+  return run.unverifiedGoalReason ? badge(`Goal not verified · ${run.unverifiedGoalReason}`, "warning") : badge(run.status);
+}
+
 function headerSection(report: RunReport): SafeMarkup {
   const { run } = report;
   return markup`<header>
 <h1>Silly Rabbit audit report</h1>
-<p class="badges">${badge(run.status)}</p>
+<p class="badges">${statusBadge(run)}</p>
 <dl class="card facts">
 ${fact("Target", linkOrText(run.targetUrl))}
 ${fact("Run ID", run.id)}

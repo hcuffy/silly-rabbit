@@ -1,4 +1,5 @@
 export * from "./schemas/agentAction.js";
+export * from "./agentGoal.js";
 export * from "./schemas/allowedActions.js";
 export * from "./schemas/judgeEvidence.js";
 export * from "./schemas/safetyPause.js";

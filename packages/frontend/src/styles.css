@@ -574,6 +574,11 @@ input[type="checkbox"]:focus-visible,
   color: var(--tint-warning-text);
 }
 
+.status-badge--unverified {
+  background: var(--tint-warning-bg);
+  color: var(--tint-warning-text);
+}
+
 .status-badge--inactive {
   background: var(--tint-neutral-bg);
   color: var(--tint-neutral-text);
@@ -602,6 +607,10 @@ input[type="checkbox"]:focus-visible,
 
 .status-icon--completed {
   background: var(--tint-pass-text);
+}
+
+.status-icon--unverified {
+  background: var(--tint-warning-text);
 }
 
 .status-icon--failed {

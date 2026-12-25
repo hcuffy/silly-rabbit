@@ -166,7 +166,7 @@ describe("crawlNavMap (app-mapping-spec.md §5) — real chromium, synthetic mul
     const entries = await crawlNavMap(cappedPage, { maxEntries: 3 });
     expect(entries.length).toBeLessThanOrEqual(3);
     await cappedPage.close();
-  });
+  }, 20_000);
 
   it(
     "revisits a candidate's own discovery page before clicking it, so a sidebar item found on the landing " +

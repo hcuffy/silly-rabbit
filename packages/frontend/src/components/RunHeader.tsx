@@ -1,3 +1,4 @@
+import { describeUnverifiedGoal } from "@silly-rabbit/shared";
 import dayjs from "dayjs";
 import type { RunDetail } from "../lib/apiClient.js";
 import { formatCostUsd } from "../lib/formatCost.js";
@@ -30,7 +31,7 @@ export function RunHeader({ run, runLabel, openFindingCount, onDeleted }: RunHea
     <header className="run-header">
       <div className="run-header__title-row">
         <h2 className="run-header__title">{hostnameOf(run.targetBaseUrl)}</h2>
-        <StatusBadge status={run.status} />
+        <StatusBadge status={run.status} unverifiedGoalReason={describeUnverifiedGoal(run)} />
       </div>
       <p className="run-header__subtitle">
         {runLabel} · <RunId id={run.id} /> · Started {dayjs(run.startedAt).format("YYYY-MM-DD HH:mm")}
