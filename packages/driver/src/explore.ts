@@ -22,6 +22,7 @@ import { isRouteExcluded } from "./routeScope.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingRequest } from "./videoRecording.js";
 import { settlePage } from "./settlePage.js";
+import { captureStepThumbnail, type StepThumbnailOptions } from "./stepThumbnail.js";
 
 interface RouteFailure {
   videoOffsetMs: number | undefined;
@@ -54,6 +55,7 @@ export interface ExploreOptions {
   recordVideo?: VideoRecordingRequest;
   agent?: AgentExploration;
   audit?: AuditConfig;
+  stepThumbnails?: StepThumbnailOptions;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
@@ -131,6 +133,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         onBeforeNavigate: options.onBeforeNavigate,
         onBeforeAction: options.onBeforeAction,
         onObservation: options.onObservation,
+        stepThumbnails: options.stepThumbnails,
         readVideoOffsetMs: () => recording?.elapsedMs(),
       });
       await flushLateAudit(agentObservations, handle.audit);
@@ -209,8 +212,10 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         await options.onAuthOutcome?.(authOutcome);
       }
       const observation = await captureObservation(page, handle);
+      const wantsThumbnail = observations.length < (options.stepThumbnails?.maxCount ?? 0);
+      const thumbnail = wantsThumbnail ? await captureStepThumbnail(page) : undefined;
       observations.push(observation);
-      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs });
+      await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs, thumbnail });
     }
 
     for (const step of steps) {

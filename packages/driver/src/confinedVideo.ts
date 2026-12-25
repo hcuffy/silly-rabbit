@@ -3,7 +3,7 @@ import { sep } from "node:path";
 import type { JudgeVideoAttachment } from "@silly-rabbit/engine";
 import { JUDGE_VIDEO_MEDIA_TYPE } from "@silly-rabbit/engine";
 
-export interface ConfinedVideoFile {
+export interface ConfinedFile {
   path: string;
   sizeBytes: number;
 }
@@ -14,7 +14,7 @@ export interface JudgeVideoLoadRequest {
   maxBytes: number;
 }
 
-export async function resolveConfinedVideoFile(directory: string, candidatePath: string): Promise<ConfinedVideoFile | undefined> {
+export async function resolveConfinedFile(directory: string, candidatePath: string): Promise<ConfinedFile | undefined> {
   const [realDirectory, realFile] = await Promise.all([realpath(directory), realpath(candidatePath)]).catch(() => [undefined, undefined]);
   if (realDirectory === undefined || realFile === undefined || !realFile.startsWith(`${realDirectory}${sep}`)) {
     return undefined;
@@ -24,7 +24,7 @@ export async function resolveConfinedVideoFile(directory: string, candidatePath:
 }
 
 export async function loadJudgeVideoAttachment(request: JudgeVideoLoadRequest): Promise<JudgeVideoAttachment> {
-  const confined = await resolveConfinedVideoFile(request.directory, request.candidatePath);
+  const confined = await resolveConfinedFile(request.directory, request.candidatePath);
   if (!confined) {
     return { kind: "unavailable", reason: "no_video" };
   }

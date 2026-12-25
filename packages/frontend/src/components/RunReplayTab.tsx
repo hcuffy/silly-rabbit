@@ -32,7 +32,13 @@ export function RunReplayTab({ run }: { run: RunDetail }) {
         <p className="field-note run-replay__no-video">{isTerminalStatus(run.status) ? "No recording for this run." : "No recording yet."}</p>
       )}
       {showTimeline && (
-        <RunStepTimeline steps={steps} status={run.status} onSeek={run.hasVideo ? seekToStep : undefined} activeStepIndex={activeStepIndex} />
+        <RunStepTimeline
+          runId={run.id}
+          steps={steps}
+          status={run.status}
+          onSeek={run.hasVideo ? seekToStep : undefined}
+          activeStepIndex={activeStepIndex}
+        />
       )}
     </div>
   );

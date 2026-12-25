@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { readStepScreenshotLimits } from "./stepScreenshotLimits.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -75,6 +76,7 @@ async function main(): Promise<void> {
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const videoDirectory = process.env.RUN_VIDEO_DIR ?? "./run-videos";
   const screenshotStorageCapBytes = readPositiveNumber(process.env, "SCREENSHOT_STORAGE_CAP_MB", DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
+  const { stepScreenshotMaxPerRun, stepScreenshotStorageCapBytes } = readStepScreenshotLimits(process.env);
   const videoStorageCapBytes = readPositiveNumber(process.env, "VIDEO_STORAGE_CAP_MB", DEFAULT_VIDEO_STORAGE_CAP_MB) * BYTES_PER_MB;
   const maxLlmCalls = readNonNegativeInteger(process.env, "MAX_LLM_CALLS", 50);
   const maxUsdPerRun = readNonNegativeNumber(process.env, "MAX_USD_PER_RUN", 1.0);
@@ -136,6 +138,8 @@ async function main(): Promise<void> {
     reproSpecDirectory,
     screenshotDirectory,
     screenshotStorageCapBytes,
+    stepScreenshotMaxPerRun,
+    stepScreenshotStorageCapBytes,
     videoDirectory,
     videoStorageCapBytes,
     judgeClientFactory,

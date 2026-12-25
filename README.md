@@ -31,7 +31,7 @@ Both exploration modes are built and code-complete, including the safety floor a
 
 **Dashboard analytics** — findings show a new-vs-suppressed count, a judge-escalation badge (Sonnet vs Opus), and a judge-accuracy score (how often a human agreed with the judge's verdict) — each shown both for the current run and as an all-time total for that target.
 
-**Screenshots** — every finding captures a screenshot; local storage is capped by total size, oldest deleted first once the cap is hit (`SCREENSHOT_STORAGE_CAP_MB`, see `.env.example`). Run videos have their own cap (`VIDEO_STORAGE_CAP_MB`, default 2048).
+**Screenshots** — every finding captures a screenshot; local storage is capped by total size, oldest deleted first once the cap is hit (`SCREENSHOT_STORAGE_CAP_MB`, see `.env.example`). Each run step also keeps a JPEG thumbnail (at most 960px wide and 200 KB, `STEP_SCREENSHOT_MAX_PER_RUN` per run, default 100), shown live in the step timeline and deleted with the run; their total is capped separately (`STEP_SCREENSHOT_STORAGE_CAP_MB`, default 200). Thumbnails show whatever the target page showed, so treat that directory as sensitive. Run videos have their own cap (`VIDEO_STORAGE_CAP_MB`, default 2048).
 
 **Hosting** — not deployed anywhere yet. Env-driven groundwork is in place (`TRUST_PROXY`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, all default to safe localhost behavior) — see `MILESTONES.md`'s Hosting checklist for the actual flip-list once there's a real URL to point at.
 

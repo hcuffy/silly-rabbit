@@ -22,6 +22,10 @@ export function runVideoUrl(runId: string): string {
   return `${API_BASE_URL}/runs/${runId}/video`;
 }
 
+export function stepScreenshotUrl(runId: string, stepIndex: number): string {
+  return `${API_BASE_URL}/runs/${runId}/steps/${stepIndex}/screenshot`;
+}
+
 export interface SafetyConfirmInput {
   runId: string;
   decision: SafetyConfirmDecision;

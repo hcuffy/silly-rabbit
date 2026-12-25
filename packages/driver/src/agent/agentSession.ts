@@ -18,6 +18,7 @@ import {
 } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
 import { captureObservation, type CaptureHandle } from "../capture.js";
+import { captureStepThumbnail, type StepThumbnailOptions } from "../stepThumbnail.js";
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
@@ -28,6 +29,7 @@ export const DEFAULT_ACTION_TIMEOUT_MS = 5000;
 export interface ObservationContext {
   blockedActions: BlockedActionRecord[];
   videoOffsetMs?: number;
+  thumbnail?: Buffer;
 }
 
 export interface AgentSessionOptions {
@@ -42,6 +44,7 @@ export interface AgentSessionOptions {
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
   readVideoOffsetMs?: () => number | undefined;
+  stepThumbnails?: StepThumbnailOptions;
 }
 
 export interface DriverAgentSession extends AgentPageSession {
@@ -110,12 +113,14 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     async recordObservation(): Promise<CapturedObservation> {
       await settlePage(page);
       const observation = await captureObservation(page, capture);
+      const wantsThumbnail = recorded.length < (options.stepThumbnails?.maxCount ?? 0);
+      const thumbnail = wantsThumbnail ? await captureStepThumbnail(page) : undefined;
       recorded.push(observation);
       const blockedActions = pendingBlockedActions;
       pendingBlockedActions = [];
       const videoOffsetMs = stepStartOffsetMs;
       stepStartOffsetMs = options.readVideoOffsetMs?.();
-      await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs });
+      await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs, thumbnail });
       return observation;
     },
 

@@ -48,6 +48,10 @@ export async function enforceScreenshotStorageCap(screenshotDirectory: string, m
   await enforceStorageCap(screenshotDirectory, { extension: ".png", maxTotalBytes });
 }
 
+export async function enforceStepScreenshotStorageCap(stepDirectory: string, maxTotalBytes: number): Promise<void> {
+  await enforceStorageCap(stepDirectory, { extension: ".jpg", maxTotalBytes });
+}
+
 export async function enforceVideoStorageCap(videoDirectory: string, maxTotalBytes: number): Promise<void> {
   await enforceStorageCap(videoDirectory, { extension: ".webm", maxTotalBytes });
 }
