@@ -12,6 +12,8 @@ const MAX_EVIDENCE_ITEMS = 10;
 const MAX_TEXT_LENGTH = 2000;
 const URL_IN_TEXT_PATTERN = /\b(?:https?|wss?|ftp):\/\/[^\s"'<>`]+/gi;
 const URL_USERINFO_PATTERN = /\b((?:https?|wss?|ftp):\/\/)[^\s/@?#]*@/gi;
+const OAUTH_PARAMETER_NAMES: ReadonlySet<string> = new Set(["code", "state"]);
+const BIDI_CONTROL_PATTERN = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 const ALLOWED_CONTROL_CODES: ReadonlySet<number> = new Set([9, 10, 13]);
 const DELETE_CODE = 127;
 const FIRST_PRINTABLE_CODE = 32;
@@ -97,7 +99,7 @@ export interface RunReport {
 }
 
 export function redactUrlsInText(text: string): string {
-  return text.replace(URL_IN_TEXT_PATTERN, (candidate) => redactSensitiveQueryValues(candidate));
+  return text.replace(URL_IN_TEXT_PATTERN, (candidate) => redactSensitiveQueryValues(candidate, OAUTH_PARAMETER_NAMES));
 }
 
 export function redactCredentialsInText(text: string): string {
@@ -109,6 +111,9 @@ export function redactCredentialsInText(text: string): string {
 }
 
 function isAllowedCharacter(character: string): boolean {
+  if (BIDI_CONTROL_PATTERN.test(character)) {
+    return false;
+  }
   const code = character.codePointAt(0) ?? FIRST_PRINTABLE_CODE;
   return ALLOWED_CONTROL_CODES.has(code) || (code >= FIRST_PRINTABLE_CODE && code !== DELETE_CODE);
 }

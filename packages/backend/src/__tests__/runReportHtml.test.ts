@@ -1,7 +1,8 @@
 import type { Finding, Run } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
-import { isLinkableUrl } from "../htmlMarkup.js";
+import { isLinkableUrl, markup, type SafeMarkup } from "../htmlMarkup.js";
 import { buildRunReport } from "../runReportData.js";
+import { renderRunReportMarkdown } from "../runReportMarkdown.js";
 import { renderRunReportHtml } from "../runReportHtml.js";
 
 const GENERATED_AT = new Date("2026-03-04T10:30:00.000Z");
@@ -135,6 +136,51 @@ describe("run report html", () => {
     expect(html.replaceAll(/="[^"]*"/g, '=""')).not.toMatch(/<[^>]*\sonerror=/);
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain("&quot;&#39;&gt;&lt;img");
+  });
+
+  it("locks the content security policy down to inline styles", () => {
+    const policy = "default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;";
+    expect(render(makeRun())).toContain(`http-equiv="Content-Security-Policy" content="${policy}"`);
+  });
+
+  it("redacts oauth code and state from step urls in every format", () => {
+    const step = { index: 0, observedAt: GENERATED_AT, consoleErrorCount: 0, httpErrorCount: 0 };
+    const report = buildRunReport(
+      makeRun({
+        steps: [
+          { ...step, url: "https://app.example.com/callback?code=OAUTHCODE&state=ST&token=SECRET&page=2" },
+          { ...step, index: 1, url: "https://app.example.com/#/callback?CODE=HASHCODE&State=HASHSTATE" },
+        ],
+      }),
+      [],
+      GENERATED_AT,
+    );
+    for (const output of [renderRunReportHtml(report), renderRunReportMarkdown(report), JSON.stringify(report)]) {
+      expect(output).not.toMatch(/OAUTHCODE|=ST\b|SECRET|HASHCODE|HASHSTATE/);
+    }
+    expect(renderRunReportHtml(report)).toContain("page=2");
+    expect(JSON.stringify(report)).toContain("page=2");
+  });
+
+  it("rejects forged markup objects instead of rendering them raw", () => {
+    const forged = { markup: "<b>raw</b>" } as unknown as SafeMarkup;
+    expect(() => markup`<p>${forged}</p>`).toThrow(TypeError);
+    expect(() => markup`<p>${[forged]}</p>`).toThrow(TypeError);
+  });
+
+  it("strips unicode bidi control characters", () => {
+    const controls = [0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];
+    const charter = `safe${String.fromCodePoint(...controls)}text \u202Egpj.exe`;
+    const report = buildRunReport(makeRun({ charter }), [makeFinding({ explanation: charter })], GENERATED_AT);
+    expect(report.run.charter).toBe("safetext gpj.exe");
+    expect(renderRunReportHtml(report)).not.toMatch(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/u);
+  });
+
+  it("makes the models scroll region keyboard focusable", () => {
+    const entry = { providerId: "xai" as const, model: "grok", calls: 1, inputTokens: 1, outputTokens: 1, costUsd: 0 };
+    const html = render(makeRun({ llmUsage: { routing: "auto", entries: [entry], totalInputTokens: 1, totalOutputTokens: 1 } }));
+    expect(html).toContain('<div class="table-scroll" tabindex="0" role="region" aria-label="Model usage">');
+    expect(html).toContain(".table-scroll:focus-visible");
   });
 
   it("links only http and https urls", () => {

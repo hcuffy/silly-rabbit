@@ -1,11 +1,11 @@
 import { formatVideoOffset, TEST_PILLAR_LABELS, type PerformanceSummary } from "@silly-rabbit/shared";
-import { linkOrText, markup, type SafeMarkup } from "./htmlMarkup.js";
+import { linkOrText, markup, trustedMarkup, type SafeMarkup } from "./htmlMarkup.js";
 import { REPORT_SEVERITIES, type ReportRunMetadata, type ReportStep, type RunReport } from "./runReportData.js";
 import { activeFindingsBySeverity, badge, findingsSection } from "./runReportHtmlFindings.js";
 import { REPORT_STYLES } from "./runReportHtmlStyles.js";
 import { formatDuration, formatMetric, formatTimestamp } from "./runReportText.js";
 
-export const REPORT_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:";
+export const REPORT_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 const COST_DECIMALS = 4;
 
@@ -102,7 +102,7 @@ function modelRow(entry: ReportRunMetadata["models"][number]): SafeMarkup {
 function modelsSection(run: ReportRunMetadata): SafeMarkup | false {
   return (
     run.models.length > 0 &&
-    markup`<section><h2>Models</h2><div class="table-scroll"><table>
+    markup`<section><h2>Models</h2><div class="table-scroll" tabindex="0" role="region" aria-label="Model usage"><table>
 <thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Input tokens</th><th>Output tokens</th><th>Cost</th></tr></thead>
 <tbody>${run.models.map(modelRow)}</tbody>
 </table></div></section>`
@@ -141,7 +141,7 @@ export function renderRunReportHtml(report: RunReport): string {
 <meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Silly Rabbit audit report ${report.run.id}</title>
-<style>${{ markup: REPORT_STYLES }}</style>
+<style>${trustedMarkup(REPORT_STYLES)}</style>
 </head>
 <body>
 <main>
