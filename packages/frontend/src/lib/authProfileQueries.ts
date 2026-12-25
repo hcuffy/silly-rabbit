@@ -56,6 +56,9 @@ export function useDeleteAuthProfile() {
   const queryClient = useQueryClient();
   return useMutation<void, Error, string>({
     mutationFn: deleteAuthProfile,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_PROFILES_QUERY_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["loginState"] });
+      return queryClient.invalidateQueries({ queryKey: AUTH_PROFILES_QUERY_KEY });
+    },
   });
 }

@@ -4,8 +4,9 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { startLoginCapture, type LoginCaptureSession } from "./loginCapture.js";
 import { closeMongo, connectMongo } from "./runStore.js";
-import { resolveStorageStateDirectory, saveLoginState } from "./storageStateStore.js";
-import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
+import { resolveProfileLoginName } from "./profileLogin.js";
+import { deleteLoginState, resolveStorageStateDirectory, saveAuthProfileStorageState, summarizeLoginState } from "./storageStateStore.js";
+import { linkTargetProfileLogin, resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
 
 const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
@@ -14,6 +15,8 @@ const USAGE = 'usage: capture-login --profile "<name-or-id>"';
 
 export interface CaptureLoginProfile {
   id: string;
+  name: string;
+  authProfile?: string;
   baseUrl: string;
   loginUrl?: string;
   allowedDomains: string[];
@@ -27,10 +30,11 @@ export interface CaptureLoginOptions {
   waitForConfirmation: (session: LoginCaptureSession) => Promise<CaptureConfirmation>;
   productionUrlPatterns?: readonly RegExp[];
   headless?: boolean;
+  linkProfile?: (authProfile: string) => Promise<void>;
 }
 
 export async function captureLoginForProfile(options: CaptureLoginOptions): Promise<StorageStateMetadata> {
-  const { profile, storageStateDirectory, waitForConfirmation, productionUrlPatterns = [], headless } = options;
+  const { profile, storageStateDirectory, waitForConfirmation, productionUrlPatterns = [], headless, linkProfile } = options;
   const loginUrl = profile.loginUrl ?? profile.baseUrl;
   assertAllowedUrl(loginUrl, profile.allowedDomains);
   assertNotProductionUrl(loginUrl, productionUrlPatterns);
@@ -41,7 +45,14 @@ export async function captureLoginForProfile(options: CaptureLoginOptions): Prom
       throw new Error("the login window was closed before the login was confirmed — nothing was saved");
     }
     const { storageState, capturedFromOrigin } = await session.snapshot();
-    return await saveLoginState(storageStateDirectory, profile.id, {
+    const authProfile = await resolveProfileLoginName(storageStateDirectory, profile);
+    await saveAuthProfileStorageState(storageStateDirectory, authProfile, storageState);
+    await linkProfile?.(authProfile);
+    await deleteLoginState(storageStateDirectory, profile.id);
+    return summarizeLoginState({
+      profileId: profile.id,
+      authProfile,
+      capturedAt: new Date(),
       targetOrigin: new URL(profile.baseUrl).origin,
       capturedFromOrigin,
       storageState,
@@ -85,8 +96,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       storageStateDirectory: resolveStorageStateDirectory(process.env),
       productionUrlPatterns: parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS),
       waitForConfirmation: waitForEnterOrClose,
+      linkProfile: (authProfile) => linkTargetProfileLogin(mongoConnection.db, profile.id, authProfile),
     });
-    console.log(`[capture-login] saved login for profile ${profile.id}: ${metadata.cookieCount} cookie(s), captured ${metadata.capturedAt}.`);
+    const { authProfile, cookieCount, capturedAt } = metadata;
+    console.log(`[capture-login] saved login "${authProfile}" for profile ${profile.id}: ${cookieCount} cookie(s), captured ${capturedAt}.`);
   } finally {
     await closeMongo(mongoConnection);
   }

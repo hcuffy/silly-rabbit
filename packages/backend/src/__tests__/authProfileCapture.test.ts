@@ -241,22 +241,22 @@ describe("auth profile capture — Capture Login produces a named auth profile",
     expect(unsafe.statusCode).toBe(400);
   });
 
-  it("target-profile Capture Login still saves its profile-bound login and creates no named profile unless one is requested", async () => {
+  it("target-profile Capture Login saves a named login derived from the profile name and links it, with no second store", async () => {
     const created = await injectAuthed({
       method: "POST",
       url: "/target-profiles",
-      payload: { name: "legacy-profile", baseUrl: `${target.baseUrl}/dashboard`, loginUrl: `${target.baseUrl}/sso`, allowedDomains: [target.host] },
+      payload: { name: "Linked Profile", baseUrl: `${target.baseUrl}/dashboard`, loginUrl: `${target.baseUrl}/sso`, allowedDomains: [target.host] },
     });
     const profileId = created.json<{ id: string }>().id;
-    const namesBefore = (await injectAuthed({ method: "GET", url: "/auth-profiles" })).json<AuthProfileList>().names;
 
     const started = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
     const { captureId } = started.json<{ captureId: string }>();
     const confirmed = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture/${captureId}/confirm` });
 
-    expect(confirmed.json<{ status: string; metadata: { cookieCount: number } }>()).toMatchObject({ status: "SAVED", metadata: { cookieCount: 1 } });
-    await expect(access(join(storageStateDirectory, `${profileId}.json`))).resolves.toBeUndefined();
-    expect((await injectAuthed({ method: "GET", url: "/auth-profiles" })).json<AuthProfileList>().names).toEqual(namesBefore);
+    expect(confirmed.json()).toMatchObject({ status: "SAVED", metadata: { cookieCount: 1, authProfile: "linked-profile" } });
+    await expect(access(join(storageStateDirectory, `${profileId}.json`))).rejects.toThrow();
+    expect((await injectAuthed({ method: "GET", url: "/auth-profiles" })).json<AuthProfileList>().names).toContain("linked-profile");
+    expect((await injectAuthed({ method: "GET", url: `/target-profiles/${profileId}` })).json()).toMatchObject({ authProfile: "linked-profile" });
   }, 30_000);
 
   it("target-profile Capture Login can also publish the same capture as a named auth profile, rejecting unsafe names", async () => {
@@ -284,7 +284,7 @@ describe("auth profile capture — Capture Login produces a named auth profile",
     const confirmed = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture/${captureId}/confirm` });
 
     expect(confirmed.statusCode).toBe(200);
-    await expect(access(join(storageStateDirectory, `${profileId}.json`))).resolves.toBeUndefined();
+    await expect(access(join(storageStateDirectory, `${profileId}.json`))).rejects.toThrow();
     const names = (await injectAuthed({ method: "GET", url: "/auth-profiles" })).json<AuthProfileList>().names;
     expect(names).toContain("bridged-login");
     const namedState = await readAuthProfileStorageState(await resolveAuthProfilePath(storageStateDirectory, "bridged-login"));

@@ -19,3 +19,7 @@ export async function resolveTargetProfileByNameOrId(db: Db, nameOrId: string, c
   const document = (await collection.findOne({ _id: nameOrId })) ?? (await collection.findOne({ name: nameOrId }));
   return document ? fromDocument(document, credentialEncryptionKey) : undefined;
 }
+
+export async function linkTargetProfileLogin(db: Db, profileId: string, authProfile: string): Promise<void> {
+  await db.collection<TargetProfileDocument>("targetProfiles").updateOne({ _id: profileId }, { $set: { authProfile, updatedAt: new Date() } });
+}

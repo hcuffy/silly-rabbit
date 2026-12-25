@@ -17,7 +17,8 @@ import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.j
 import type { LoginCreds } from "./login.js";
 import type { MockVariant } from "./mock/pages.js";
 import { RunStore, type RunStoreConnection } from "./runStore.js";
-import { loadLoginState, resolveStorageStateDirectory, type StoredLoginState } from "./storageStateStore.js";
+import { resolveStorageStateDirectory } from "./storageStateStore.js";
+import { loadProfileLogin, type ProfileLogin } from "./profileLogin.js";
 import { resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
 import { getTriggeredBy } from "./triggeredBy.js";
 
@@ -85,7 +86,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
   let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
   let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
   let loginUrl: string | undefined;
-  let storedLogin: StoredLoginState | undefined;
+  let storedLogin: ProfileLogin | undefined;
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
 
   if (request.profile) {
@@ -102,7 +103,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     allowedDomains = overrides.allowedDomains;
     locationsPath = overrides.charterNav.locationsPath;
     loginUrl = overrides.loginUrl;
-    storedLogin = loginCreds ? undefined : await loadLoginState(resolveStorageStateDirectory(process.env), overrides.profileId);
+    storedLogin = loginCreds ? undefined : await loadProfileLogin(resolveStorageStateDirectory(process.env), overrides);
   }
   if (request.target) {
     baseUrl = request.target;

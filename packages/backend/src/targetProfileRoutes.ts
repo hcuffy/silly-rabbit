@@ -1,9 +1,9 @@
-import { deleteLoginState } from "@silly-rabbit/driver";
 import type { TargetProfile } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
+import { removeProfileLogin } from "./profileLoginRemoval.js";
 import type { ActiveTargetProfileRepo } from "./repos/activeTargetProfileRepo.js";
 import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
 
@@ -49,6 +49,7 @@ function toSafeProfile(profile: TargetProfile): SafeTargetProfile {
     timeoutMs,
     loginReadyTimeoutMs,
     locationsPath,
+    authProfile,
     allowedDomains,
     createdAt,
     updatedAt,
@@ -65,6 +66,7 @@ function toSafeProfile(profile: TargetProfile): SafeTargetProfile {
     timeoutMs,
     loginReadyTimeoutMs,
     locationsPath,
+    authProfile,
     allowedDomains,
     createdAt,
     updatedAt,
@@ -145,7 +147,7 @@ export function registerTargetProfileRoutes(app: FastifyInstance, deps: AppDeps)
 
     await targetProfileRepo.delete(request.params.id);
     if (deps.storageStateDirectory) {
-      await deleteLoginState(deps.storageStateDirectory, request.params.id);
+      await removeProfileLogin(existing, { targetProfileRepo, storageStateDirectory: deps.storageStateDirectory });
     }
     return reply.status(204).send();
   });

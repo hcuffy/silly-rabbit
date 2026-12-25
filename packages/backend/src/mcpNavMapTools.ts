@@ -47,6 +47,7 @@ export function registerMcpNavMapTools(server: McpServer, deps: McpToolDeps): vo
             loginCreds: resolution.overrides.loginCreds,
             allowedDomains: resolution.overrides.allowedDomains,
             profileId: resolution.overrides.profileId,
+            authProfile: resolution.overrides.authProfile,
             loginUrl: resolution.overrides.loginUrl,
           }
         : { ...deps, navMapRepo: deps.navMapRepo };

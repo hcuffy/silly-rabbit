@@ -168,7 +168,7 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
           <SavedLoginSelect id="quickLaunchAuthProfile" value={draft.authProfile} onChange={(authProfile) => update({ authProfile })} />
           <CaptureNewLogin targetUrl={draft.targetUrl} onCaptured={(authProfile) => update({ authProfile })} />
           {draft.authProfile && profileLoginState?.configured && (
-            <p className="field-note">The saved login is used instead of the target profile&apos;s captured login.</p>
+            <p className="field-note">The saved login is used instead of the target profile&apos;s saved login.</p>
           )}
         </div>
       </div>

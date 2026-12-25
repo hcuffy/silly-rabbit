@@ -11,6 +11,11 @@ const TERMINAL_MESSAGES: Partial<Record<LoginCaptureStatus, string>> = {
   FAILED: "Saving the login failed.",
 };
 
+function describeSavedLogin(capturedAt: Date, name: string | undefined): string {
+  const label = name ? `Saved login “${name}”` : "Saved login";
+  return `${label} captured ${formatDateTime(capturedAt)}.`;
+}
+
 export function LoginCapturePanel({ profileId }: { profileId: string }) {
   const [captureId, setCaptureId] = useState<string | undefined>(undefined);
   const loginState = useLoginState(profileId);
@@ -32,7 +37,7 @@ export function LoginCapturePanel({ profileId }: { profileId: string }) {
   return (
     <div className="login-capture" aria-live="polite">
       <p className="login-capture__status">
-        {capturedAt ? `Saved login captured ${formatDateTime(capturedAt)}.` : "No saved login for this profile."}
+        {capturedAt ? describeSavedLogin(capturedAt, loginState.data?.metadata?.authProfile) : "No saved login for this profile."}
       </p>
       {!isCapturing && (
         <button type="button" className="button button--secondary" disabled={startMutation.isPending} onClick={handleStart}>

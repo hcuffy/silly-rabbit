@@ -2,11 +2,12 @@ import {
   AuthenticationFailedError,
   AuthProfileTooLargeError,
   buildNotConfiguredOutcome,
-  deleteLoginState,
   establishAuthenticatedSession,
   installNavigationGuard,
   launchChromium,
-  readLoginStateMetadata,
+  LoginCaptureLaunchError,
+  readProfileLoginMetadata,
+  resolveProfileLoginName,
 } from "@silly-rabbit/driver";
 import { AuthProfileNameSchema, type AuthOutcome, type TargetProfile } from "@silly-rabbit/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -22,6 +23,7 @@ import {
   startProfileLoginCapture,
 } from "./loginCaptureRegistry.js";
 import { resolveLoginState } from "./profileAuthentication.js";
+import { linkProfileLogin, removeProfileLogin } from "./profileLoginRemoval.js";
 import { RunCapacityError, reserveRunSlot } from "./orchestrator.js";
 import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
 import { assertAllowedUrl, assertNotProductionUrl, buildNavigationAllowedCheck, SafetyViolation } from "./safety.js";
@@ -42,7 +44,8 @@ interface CaptureParameters extends ProfileParameters {
 }
 
 async function verifyStoredLogin(profile: TargetProfile, deps: LoginStateRouteDeps): Promise<AuthOutcome> {
-  const loginState = await resolveLoginState({ profileId: profile.id, storageStateDirectory: deps.storageStateDirectory });
+  const { id: profileId, authProfile, allowedDomains } = profile;
+  const loginState = await resolveLoginState({ profileId, authProfile, allowedDomains, storageStateDirectory: deps.storageStateDirectory });
   if (!loginState) {
     return buildNotConfiguredOutcome();
   }
@@ -84,6 +87,9 @@ function sendKnownError(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof LoginCaptureConflictError) {
     return reply.status(409).send({ error: error.message });
   }
+  if (error instanceof LoginCaptureLaunchError) {
+    return reply.status(503).send({ error: error.message });
+  }
   if (error instanceof RunCapacityError) {
     return reply.status(429).send({ error: error.message });
   }
@@ -97,18 +103,22 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
   const { targetProfileRepo, storageStateDirectory } = deps;
 
   app.get<{ Params: ProfileParameters }>("/target-profiles/:id/login-state", async (request, reply) => {
-    if (!(await targetProfileRepo.get(request.params.id))) {
+    const profile = await targetProfileRepo.get(request.params.id);
+    if (!profile) {
       return reply.status(404).send({ error: "target profile not found" });
     }
-    const metadata = await readLoginStateMetadata(storageStateDirectory, request.params.id);
+    const { id: profileId, authProfile, allowedDomains } = profile;
+    const metadata = await readProfileLoginMetadata(storageStateDirectory, { profileId, authProfile, allowedDomains });
     return { configured: metadata !== undefined, metadata: metadata ?? null };
   });
 
   app.delete<{ Params: ProfileParameters }>("/target-profiles/:id/login-state", async (request, reply) => {
-    if (!(await targetProfileRepo.get(request.params.id))) {
+    const profile = await targetProfileRepo.get(request.params.id);
+    if (!profile) {
       return reply.status(404).send({ error: "target profile not found" });
     }
-    await deleteLoginState(storageStateDirectory, request.params.id);
+    await removeProfileLogin(profile, { targetProfileRepo, storageStateDirectory });
+    await targetProfileRepo.update(profile.id, { authProfile: null });
     return reply.status(204).send();
   });
 
@@ -139,10 +149,13 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
     try {
       assertAllowedUrl(loginUrl, profile.allowedDomains);
       assertNotProductionUrl(loginUrl, deps.productionUrlPatterns);
+      const requestedName = body.data.authProfileName;
+      const authProfileName = requestedName ?? (await resolveProfileLoginName(storageStateDirectory, profile));
       const capture = await startProfileLoginCapture({
         profileId: profile.id,
-        authProfileName: body.data.authProfileName,
-        overwrite: body.data.overwrite,
+        authProfileName,
+        overwrite: body.data.overwrite ?? (!requestedName && profile.authProfile !== undefined),
+        onSaved: () => linkProfileLogin(profile.id, authProfileName, { targetProfileRepo, storageStateDirectory }),
         loginUrl,
         allowedDomains: profile.allowedDomains,
         targetOrigin: new URL(profile.baseUrl).origin,
