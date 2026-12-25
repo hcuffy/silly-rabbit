@@ -232,6 +232,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       return;
     }
 
+    await deps.runRepo.updateStatus(run.id, { phase: "JUDGING" });
     const screens: ScreenInfo[] = observations.map((observation) => ({ observation, ...deriveScreenId(observation) }));
     const screenIds = screens.map((screen) => screen.screenId);
 

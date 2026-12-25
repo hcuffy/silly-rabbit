@@ -50,14 +50,15 @@ function setReadyState(video: HTMLVideoElement, readyState: number): void {
 describe("RunReplayTab — step to video seek", () => {
   const steps = [makeStep(0, 0), makeStep(1, 14_250), makeStep(2, 65_000)];
 
-  it("seeks the video to videoOffsetMs / 1000 when a step is clicked, and marks it active", async () => {
+  it("seeks to the end of the clicked step, where its result is on screen, and keeps it marked active", async () => {
     const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
     const video = getVideo(container);
     setReadyState(video, 4);
 
     await userEvent.click(screen.getByRole("button", { name: /Step 2.*Jump to 0:14/ }));
 
-    expect(video.currentTime).toBe(14.25);
+    expect(video.currentTime).toBe(64.9);
+    fireEvent.seeked(video);
     expect(screen.getByRole("button", { name: /Step 2/ })).toHaveAttribute("aria-current", "step");
     expect(screen.getByRole("button", { name: /Step 1/ })).not.toHaveAttribute("aria-current");
   });
@@ -66,15 +67,16 @@ describe("RunReplayTab — step to video seek", () => {
     const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
     const video = getVideo(container);
     setReadyState(video, 4);
+    Object.defineProperty(video, "duration", { configurable: true, value: 70 });
     const lastStep = screen.getByRole("button", { name: /Step 3/ });
     lastStep.focus();
 
     await userEvent.keyboard("{Enter}");
-    expect(video.currentTime).toBe(65);
+    expect(video.currentTime).toBe(70);
 
     video.currentTime = 0;
     await userEvent.keyboard(" ");
-    expect(video.currentTime).toBe(65);
+    expect(video.currentTime).toBe(70);
   });
 
   it("waits for loadedmetadata before seeking a video that has not loaded yet", async () => {
@@ -86,7 +88,7 @@ describe("RunReplayTab — step to video seek", () => {
     expect(video.currentTime).toBe(0);
 
     fireEvent(video, new Event("loadedmetadata"));
-    expect(video.currentTime).toBe(14.25);
+    expect(video.currentTime).toBe(64.9);
   });
 
   it("highlights the step the playhead has passed as the video plays", () => {
@@ -117,9 +119,9 @@ describe("RunReplayTab — step to video seek", () => {
     setReadyState(video, 4);
     Object.defineProperty(video, "duration", { configurable: true, value: duration });
 
-    await userEvent.click(screen.getByRole("button", { name: /Step 3/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Step 2/ }));
 
-    expect(video.currentTime).toBe(65);
+    expect(video.currentTime).toBe(64.9);
   });
 
   it("moves the highlight when the viewer scrubs a paused video", () => {
@@ -130,6 +132,16 @@ describe("RunReplayTab — step to video seek", () => {
     fireEvent.seeked(video);
 
     expect(screen.getByRole("button", { name: /Step 3/ })).toHaveAttribute("aria-current", "step");
+  });
+
+  it("keeps a step highlighted when a route failure recorded earlier in the video is listed after it", () => {
+    const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps: [makeStep(0, 0), makeStep(1, 10_000), makeStep(2, 5000)] })} />);
+    const video = getVideo(container);
+
+    video.currentTime = 12;
+    fireEvent.seeked(video);
+
+    expect(screen.getByRole("button", { name: /Step 2/ })).toHaveAttribute("aria-current", "step");
   });
 
   it("renders the formatted offset badge on each seekable step", () => {
@@ -161,5 +173,16 @@ describe("RunStepTimeline — without a seek handler", () => {
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("0:03")).not.toBeInTheDocument();
+  });
+});
+
+describe("RunStepTimeline — live activity", () => {
+  it.each([
+    [undefined, "Exploring the next page…"],
+    ["JUDGING" as const, "Judging findings…"],
+  ])("with phase %s shows %s", (phase, label) => {
+    render(<RunStepTimeline runId="run-1" status="RUNNING" phase={phase} steps={[]} />);
+
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 });

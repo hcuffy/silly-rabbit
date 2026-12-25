@@ -59,6 +59,7 @@ interface LoginCaptureRecord extends LoginCaptureView {
   timeout: NodeJS.Timeout;
 }
 
+const SIGNED_OUT_WARNING = "No sign-in was detected, so this saved login may not be signed in. Sign in, then capture it again.";
 const DEFAULT_CAPTURE_TIMEOUT_MS = 10 * 60 * 1000;
 
 const captureRecords = new Map<string, LoginCaptureRecord>();
@@ -174,7 +175,7 @@ export async function confirmProfileLoginCapture(captureKey: string, captureId: 
 
   record.status = "SAVING";
   try {
-    const { storageState, capturedFromOrigin, capturedFromUrl } = await record.session.snapshot();
+    const { storageState, capturedFromOrigin, capturedFromUrl, looksSignedOut } = await record.session.snapshot();
     const { authProfileName, profileId, storageStateDirectory, targetOrigin } = record;
     assertAuthProfileFits(authProfileName, storageState);
     await assertOverwriteAllowed(storageStateDirectory, authProfileName, record.overwrite);
@@ -185,6 +186,9 @@ export async function confirmProfileLoginCapture(captureKey: string, captureId: 
       allowedDomains: record.allowedDomains,
       productionUrlPatterns: record.productionUrlPatterns,
     });
+    if (!record.warning && looksSignedOut) {
+      record.warning = SIGNED_OUT_WARNING;
+    }
     await saveAuthProfileStorageState(storageStateDirectory, authProfileName, storageState);
     await record.onSaved?.();
     if (profileId) {

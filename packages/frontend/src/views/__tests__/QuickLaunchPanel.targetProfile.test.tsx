@@ -116,7 +116,7 @@ describe("QuickLaunchPanel — target profile picker, mode and video (live run U
       mode: "smoke",
       profileId: PROFILE_ID,
       recordVideo: false,
-      pillars: ["uiux", "security", "features", "performance"],
+      pillars: ["uiux", "security", "performance"],
     });
   });
 

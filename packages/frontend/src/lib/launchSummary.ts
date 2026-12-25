@@ -1,4 +1,4 @@
-import { TEST_PILLAR_LABELS, type RoutingPreference, type TestPillar } from "@silly-rabbit/shared";
+import { pillarsForRunMode, TEST_PILLAR_LABELS, type RoutingPreference, type TestPillar } from "@silly-rabbit/shared";
 import type { LaunchMode } from "./launchDraft.js";
 import { AUTO_ROUTING_LABEL, PROVIDER_LABELS } from "./providerLabels.js";
 
@@ -30,6 +30,8 @@ export function describeLaunchSummary({ pillars, goal, routing, cheapestModel, m
   const usesAgent = pillars.includes("features") && goal.trim().length > 0;
   const automaticLabel = usesAgent ? "Agent run toward your goal" : "Smoke audit";
   const modeLabel = mode === "auto" ? automaticLabel : EXPLICIT_MODE_LABELS[mode];
-  const pillarText = pillars.length > 0 ? pillars.map((pillar) => TEST_PILLAR_LABELS[pillar]).join(", ") : "no pillars selected";
+  const runMode = mode === "auto" ? (usesAgent ? "agent" : "smoke") : mode;
+  const runPillars = pillarsForRunMode(pillars, runMode);
+  const pillarText = runPillars.length > 0 ? runPillars.map((pillar) => TEST_PILLAR_LABELS[pillar]).join(", ") : "no pillars selected";
   return [modeLabel, pillarText, describeProvider(routing, cheapestModel)].join(" · ");
 }

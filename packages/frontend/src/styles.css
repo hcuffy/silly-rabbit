@@ -1212,6 +1212,11 @@ input[type="checkbox"]:focus-visible,
   margin: var(--space-5) 0;
 }
 
+.llm-usage__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .llm-usage__table {
   width: 100%;
   border-collapse: collapse;
@@ -1958,10 +1963,8 @@ input[type="checkbox"]:focus-visible,
     order: 1;
     flex-direction: row;
     width: 100%;
+    flex-wrap: wrap;
     gap: var(--space-2);
-    overflow-x: auto;
-    padding: var(--space-1);
-    margin: calc(-1 * var(--space-1));
   }
 
   .app-shell__link {

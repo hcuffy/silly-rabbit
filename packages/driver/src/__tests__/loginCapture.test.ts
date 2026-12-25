@@ -122,6 +122,19 @@ describe("interactive login capture → persisted storageState → reused contex
     }
   });
 
+  it.each([
+    ["/login", true],
+    ["/public", true],
+    ["/sso", false],
+  ])("flags a capture of %s without signing in as signed out: %s", async (path, expected) => {
+    const session = await startLoginCapture({ loginUrl: `${target.baseUrl}${path}`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
+    try {
+      expect((await session.snapshot()).looksSignedOut).toBe(expected);
+    } finally {
+      await session.close();
+    }
+  });
+
   it("closing the login window before confirming is reported, not silently saved empty", async () => {
     const session = await startLoginCapture({ loginUrl: `${target.baseUrl}/login`, allowedDomains: [new URL(target.baseUrl).host], headless: true });
     await session.close();

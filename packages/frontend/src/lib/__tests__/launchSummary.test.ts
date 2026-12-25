@@ -4,7 +4,7 @@ import { describeLaunchSummary } from "../launchSummary.js";
 describe("describeLaunchSummary", () => {
   it("describes a smoke audit when no goal is given, even with Features on", () => {
     expect(describeLaunchSummary({ pillars: ["uiux", "features"], goal: "  ", routing: "auto", cheapestModel: "claude-haiku-4-5" })).toBe(
-      "Smoke audit · UI/UX, Features · provider: Auto (cheapest first), starting on claude-haiku-4-5",
+      "Smoke audit · UI/UX · provider: Auto (cheapest first), starting on claude-haiku-4-5",
     );
   });
 

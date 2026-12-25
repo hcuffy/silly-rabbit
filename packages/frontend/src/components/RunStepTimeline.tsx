@@ -17,10 +17,18 @@ function describeErrors(step: RunStep): string | undefined {
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
+function describeLiveActivity(status: Run["status"], phase: Run["phase"]): string {
+  if (status === "PENDING") {
+    return "Waiting to start…";
+  }
+  return phase === "JUDGING" ? "Judging findings…" : "Exploring the next page…";
+}
+
 interface RunStepTimelineProps {
   runId: string;
   steps: RunStep[];
   status: Run["status"];
+  phase?: Run["phase"];
   onSeek?: (step: RunStep) => void;
   activeStepIndex?: number;
 }
@@ -42,8 +50,9 @@ function StepSummary({ step, errors, seekOffsetMs }: { step: RunStep; errors: st
 }
 
 export function RunStepTimeline(props: RunStepTimelineProps) {
-  const { runId, steps, status, onSeek, activeStepIndex } = props;
+  const { runId, steps, status, phase, onSeek, activeStepIndex } = props;
   const isLive = !isTerminalStatus(status);
+  const liveLabel = describeLiveActivity(status, phase);
   const [previewStep, setPreviewStep] = useState<RunStep | undefined>();
   const triggerReference = useRef<HTMLButtonElement>(null);
 
@@ -98,7 +107,7 @@ export function RunStepTimeline(props: RunStepTimelineProps) {
         {isLive && (
           <li className="run-timeline__step run-timeline__step--pending">
             <span className="run-timeline__index">…</span>
-            <span className="run-timeline__body">{status === "PENDING" ? "Waiting to start…" : "Exploring the next page…"}</span>
+            <span className="run-timeline__body">{liveLabel}</span>
           </li>
         )}
       </ol>

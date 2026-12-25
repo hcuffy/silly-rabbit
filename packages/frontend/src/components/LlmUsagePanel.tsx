@@ -14,30 +14,32 @@ export function LlmUsagePanel({ usage }: { usage: LlmUsageSummary }) {
       {usage.entries.length === 0 ? (
         <p>No LLM calls were made for this run.</p>
       ) : (
-        <table className="llm-usage__table">
-          <thead>
-            <tr>
-              <th scope="col">Provider</th>
-              <th scope="col">Model</th>
-              <th scope="col">Calls</th>
-              <th scope="col">Input tokens</th>
-              <th scope="col">Output tokens</th>
-              <th scope="col">Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {usage.entries.map((entry) => (
-              <tr key={`${entry.providerId}:${entry.model}`}>
-                <td>{PROVIDER_LABELS[entry.providerId]}</td>
-                <td>{entry.model}</td>
-                <td>{entry.calls}</td>
-                <td>{NUMBER_FORMAT.format(entry.inputTokens)}</td>
-                <td>{NUMBER_FORMAT.format(entry.outputTokens)}</td>
-                <td>${entry.costUsd.toFixed(4)}</td>
+        <div className="llm-usage__scroll" role="region" aria-label="Model usage table" tabIndex={0}>
+          <table className="llm-usage__table">
+            <thead>
+              <tr>
+                <th scope="col">Provider</th>
+                <th scope="col">Model</th>
+                <th scope="col">Calls</th>
+                <th scope="col">Input tokens</th>
+                <th scope="col">Output tokens</th>
+                <th scope="col">Cost</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {usage.entries.map((entry) => (
+                <tr key={`${entry.providerId}:${entry.model}`}>
+                  <td>{PROVIDER_LABELS[entry.providerId]}</td>
+                  <td>{entry.model}</td>
+                  <td>{entry.calls}</td>
+                  <td>{NUMBER_FORMAT.format(entry.inputTokens)}</td>
+                  <td>{NUMBER_FORMAT.format(entry.outputTokens)}</td>
+                  <td>${entry.costUsd.toFixed(4)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
