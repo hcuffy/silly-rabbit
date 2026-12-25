@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { ThemeToggle } from "../components/ThemeToggle.js";
 import { useLogin } from "../lib/queries.js";
+
+const THEME_ICON_SIZE = 18;
 
 export function LoginScreen() {
   const [password, setPassword] = useState("");
@@ -12,6 +15,9 @@ export function LoginScreen() {
 
   return (
     <div className="login-screen">
+      <div className="login-screen__theme">
+        <ThemeToggle collapsed={false} iconSize={THEME_ICON_SIZE} />
+      </div>
       <form className="login-screen__form" onSubmit={handleSubmit}>
         <h1>Silly Rabbit</h1>
         <label htmlFor="password">Password</label>

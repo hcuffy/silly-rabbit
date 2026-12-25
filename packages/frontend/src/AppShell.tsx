@@ -30,13 +30,7 @@ export function AppShell() {
         <div className="app-shell__rail-header">
           {!collapsed && (
             <span className="app-shell__brand">
-              <img
-                src="/images/silly-rabbit-logo-detailed-1024.png"
-                alt="Silly Rabbit logo"
-                className="app-shell__brand-logo"
-                width={28}
-                height={28}
-              />
+              <span role="img" aria-label="Silly Rabbit logo" className="app-shell__brand-logo" />
               Silly Rabbit
             </span>
           )}
@@ -48,12 +42,14 @@ export function AppShell() {
             <CollapseIcon size={NAV_ICON_SIZE} aria-hidden="true" />
           </button>
         </div>
-        {NAV_ITEMS.map(({ to, label, Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="app-shell__link" aria-label={collapsed ? label : undefined}>
-            <Icon size={NAV_ICON_SIZE} aria-hidden="true" />
-            {!collapsed && label}
-          </NavLink>
-        ))}
+        <div className="app-shell__links">
+          {NAV_ITEMS.map(({ to, label, Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className="app-shell__link" aria-label={collapsed ? label : undefined}>
+              <Icon size={NAV_ICON_SIZE} aria-hidden="true" />
+              {!collapsed && label}
+            </NavLink>
+          ))}
+        </div>
         <ThemeToggle collapsed={collapsed} iconSize={NAV_ICON_SIZE} />
       </nav>
       <main className="app-shell__content">
