@@ -163,6 +163,12 @@ body {
   mask: url("/images/silly-rabbit-logo-detailed-1024.png") center / 180% no-repeat;
 }
 
+@media (forced-colors: active) {
+  .app-shell__brand-logo {
+    background-color: CanvasText;
+  }
+}
+
 .app-shell__collapse-toggle {
   background: none;
   border: 1px solid var(--control-border);
@@ -1845,6 +1851,8 @@ input[type="checkbox"]:focus-visible,
     width: 100%;
     gap: var(--space-2);
     overflow-x: auto;
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
   }
 
   .app-shell__link {

@@ -80,6 +80,13 @@ describe("mobile theme toggle", () => {
     expect(links).toContain("width: 100%;");
     expect(links).toContain("overflow-x: auto;");
   });
+
+  it("leaves the scrolling link strip room for the keyboard focus ring", () => {
+    const links = ruleBody(mobileCss, ".app-shell--collapsed .app-shell__links");
+
+    expect(links).toContain("padding: var(--space-1);");
+    expect(links).toContain("margin: calc(-1 * var(--space-1));");
+  });
 });
 
 describe("brand logo", () => {
@@ -88,6 +95,12 @@ describe("brand logo", () => {
 
     expect(logo).toContain("background-color: var(--accent);");
     expect(logo).toContain('mask: url("/images/silly-rabbit-logo-detailed-1024.png")');
+  });
+
+  it("stays visible in forced-colors mode", () => {
+    const forcedColors = css.slice(css.indexOf("@media (forced-colors: active)"));
+
+    expect(ruleBody(forcedColors, ".app-shell__brand-logo")).toContain("background-color: CanvasText;");
   });
 
   it.each([
