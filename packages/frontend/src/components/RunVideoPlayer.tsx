@@ -18,7 +18,8 @@ export function RunVideoPlayer({ runId, videoReference, onTimeUpdate }: RunVideo
         controls
         preload="metadata"
         crossOrigin="use-credentials"
-        onTimeUpdate={(event) => onTimeUpdate?.(event.currentTarget.currentTime)}>
+        onTimeUpdate={(event) => onTimeUpdate?.(event.currentTarget.currentTime)}
+        onSeeked={(event) => onTimeUpdate?.(event.currentTarget.currentTime)}>
         Your browser does not support embedded video playback.
       </video>
     </section>

@@ -1,15 +1,20 @@
 const HAVE_METADATA = 1;
 
+function clampToDuration(video: HTMLVideoElement, seconds: number): number {
+  const { duration } = video;
+  return Number.isFinite(duration) && duration > 0 ? Math.min(seconds, duration) : seconds;
+}
+
 export function seekVideoToOffset(video: HTMLVideoElement, offsetMs: number): void {
   const targetSeconds = offsetMs / 1000;
   if (video.readyState >= HAVE_METADATA) {
-    video.currentTime = targetSeconds;
+    video.currentTime = clampToDuration(video, targetSeconds);
     return;
   }
   video.addEventListener(
     "loadedmetadata",
     () => {
-      video.currentTime = targetSeconds;
+      video.currentTime = clampToDuration(video, targetSeconds);
     },
     { once: true },
   );

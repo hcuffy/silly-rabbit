@@ -100,6 +100,38 @@ describe("RunReplayTab — step to video seek", () => {
     expect(screen.getByRole("button", { name: /Step 3/ })).not.toHaveAttribute("aria-current");
   });
 
+  it("clamps the seek to the end of a recording that is shorter than the step offset", async () => {
+    const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
+    const video = getVideo(container);
+    setReadyState(video, 4);
+    Object.defineProperty(video, "duration", { configurable: true, value: 30 });
+
+    await userEvent.click(screen.getByRole("button", { name: /Step 3/ }));
+
+    expect(video.currentTime).toBe(30);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0])("does not clamp when the duration is %s", async (duration) => {
+    const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
+    const video = getVideo(container);
+    setReadyState(video, 4);
+    Object.defineProperty(video, "duration", { configurable: true, value: duration });
+
+    await userEvent.click(screen.getByRole("button", { name: /Step 3/ }));
+
+    expect(video.currentTime).toBe(65);
+  });
+
+  it("moves the highlight when the viewer scrubs a paused video", () => {
+    const { container } = render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
+    const video = getVideo(container);
+
+    video.currentTime = 70;
+    fireEvent.seeked(video);
+
+    expect(screen.getByRole("button", { name: /Step 3/ })).toHaveAttribute("aria-current", "step");
+  });
+
   it("renders the formatted offset badge on each seekable step", () => {
     render(<RunReplayTab run={makeRun({ hasVideo: true, steps })} />);
 
