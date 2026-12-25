@@ -1,4 +1,7 @@
+const SAFE_MARKUP: unique symbol = Symbol("safe-markup");
+
 export interface SafeMarkup {
+  readonly [SAFE_MARKUP]: true;
   readonly markup: string;
 }
 
@@ -22,11 +25,21 @@ function serialize(value: MarkupValue): string {
   if (isMarkupList(value)) {
     return value.map(serialize).join("");
   }
-  return typeof value === "object" ? value.markup : escapeHtml(String(value));
+  if (typeof value !== "object") {
+    return escapeHtml(String(value));
+  }
+  if (value[SAFE_MARKUP] !== true) {
+    throw new TypeError("markup values must be created by this module");
+  }
+  return value.markup;
+}
+
+export function trustedMarkup(text: string): SafeMarkup {
+  return { [SAFE_MARKUP]: true, markup: text };
 }
 
 export function markup(strings: TemplateStringsArray, ...values: MarkupValue[]): SafeMarkup {
-  return { markup: strings.reduce((result, part, position) => `${result}${serialize(values[position - 1])}${part}`) };
+  return trustedMarkup(strings.reduce((result, part, position) => `${result}${serialize(values[position - 1])}${part}`));
 }
 
 export function isLinkableUrl(candidate: string): boolean {

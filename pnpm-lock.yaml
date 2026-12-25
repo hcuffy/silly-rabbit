@@ -290,6 +290,9 @@ importers:
       jsdom:
         specifier: ^31.2.0
         version: 31.2.0
+      playwright:
+        specifier: ^1.66.0
+        version: 1.66.0
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

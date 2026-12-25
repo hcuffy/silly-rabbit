@@ -71,10 +71,10 @@ export function sensitiveQueryParameterNames(rawUrl: string): string[] {
   return [...names];
 }
 
-function redactParameters(parameters: URLSearchParams): boolean {
+function redactParameters(parameters: URLSearchParams, additionalNames: ReadonlySet<string>): boolean {
   let changed = false;
   for (const name of new Set(parameters.keys())) {
-    if (isSensitiveName(name)) {
+    if (isSensitiveName(name) || additionalNames.has(name.toLowerCase())) {
       parameters.set(name, REDACTED_VALUE);
       changed = true;
     }
@@ -82,7 +82,7 @@ function redactParameters(parameters: URLSearchParams): boolean {
   return changed;
 }
 
-export function redactSensitiveQueryValues(rawUrl: string): string {
+export function redactSensitiveQueryValues(rawUrl: string, additionalNames: ReadonlySet<string> = new Set()): string {
   const url = parseUrl(rawUrl);
   if (!url) {
     return rawUrl;
@@ -90,9 +90,9 @@ export function redactSensitiveQueryValues(rawUrl: string): string {
   const userinfoChanged = url.username !== "" || url.password !== "";
   url.username = "";
   url.password = "";
-  const queryChanged = redactParameters(url.searchParams);
+  const queryChanged = redactParameters(url.searchParams, additionalNames);
   const fragment = fragmentParametersOf(url);
-  const fragmentChanged = fragment !== undefined && redactParameters(fragment.parameters);
+  const fragmentChanged = fragment !== undefined && redactParameters(fragment.parameters, additionalNames);
   if (fragment && fragmentChanged) {
     url.hash = `${fragment.prefix}${fragment.parameters.toString()}`;
   }

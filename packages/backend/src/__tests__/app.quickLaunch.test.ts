@@ -200,8 +200,12 @@ describe("quick launch — pillars, auth profiles and downloadable audit reports
     expect(html.headers["content-type"]).toBe("text/html; charset=utf-8");
     expect(html.headers["content-disposition"]).toBe(`attachment; filename="silly-rabbit-run-${runId}.html"`);
     expect(html.headers["x-content-type-options"]).toBe("nosniff");
-    expect(html.headers["content-security-policy"]).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:");
+    expect(html.headers["content-security-policy"]).toBe("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
     expect(html.body).toContain("<h1>Silly Rabbit audit report</h1>");
+
+    for (const response of [markdown, json, html]) {
+      expect(response.headers["cache-control"]).toBe("no-store");
+    }
 
     for (const body of [markdown.body, json.body, html.body]) {
       expect(body).not.toContain(SECRET_QUERY_VALUE);

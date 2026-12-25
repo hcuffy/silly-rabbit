@@ -41,6 +41,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 summary { cursor: pointer; color: var(--accent); margin-top: 8px; }
 .evidence { padding-left: 20px; margin: 0; }
 .table-scroll { overflow-x: auto; }
+.table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: normal; }
 .timeline { list-style: none; padding: 0; margin: 0; }
