@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewRunForm } from "../NewRunForm.js";
+import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
+import { openAdvanced } from "./openAdvanced.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -13,7 +14,7 @@ function renderWithClient(ui: React.ReactElement) {
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
-describe("NewRunForm (frontend-spec §5)", () => {
+describe("QuickLaunchPanel — charter and agent modes (frontend-spec §5)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -29,13 +30,14 @@ describe("NewRunForm (frontend-spec §5)", () => {
     const onCreated = vi.fn();
     const user = userEvent.setup();
 
-    renderWithClient(<NewRunForm onCreated={onCreated} />);
+    renderWithClient(<QuickLaunchPanel onCreated={onCreated} />);
+    openAdvanced("agent");
 
     await user.type(screen.getByLabelText("Charter"), "test the locations flow");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
-    expect(await screen.findByRole("button", { name: "Run" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Start audit" })).toBeEnabled();
     expect(onCreated).toHaveBeenCalledWith("run-123");
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(postCall?.[0]).toContain("/runs");
@@ -46,28 +48,31 @@ describe("NewRunForm (frontend-spec §5)", () => {
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
 
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     await user.type(screen.getByLabelText("Charter"), "test the locations flow");
-    await user.type(screen.getByLabelText("Target base URL"), "not-a-url");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "not-a-url");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/valid URL/i);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
-  it("marks Charter and Target base URL required (real, non-optional fields per CreateRunInputSchema)", () => {
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+  it("marks Charter and Target URL required (real, non-optional fields per CreateRunInputSchema)", () => {
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     expect(screen.getByLabelText("Charter")).toBeRequired();
-    expect(screen.getByLabelText("Target base URL")).toBeRequired();
+    expect(screen.getByLabelText(/^Target URL/)).toBeRequired();
   });
 
   it(
     "suppresses native validation bubbles (noValidate) — required stays for screen readers, the " +
       "browser no longer intercepts submission or shows its own illegible bubble UI",
     () => {
-      const { container } = renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+      const { container } = renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+      openAdvanced("agent");
 
       expect(container.querySelector("form")).toHaveAttribute("novalidate");
     },
@@ -75,23 +80,25 @@ describe("NewRunForm (frontend-spec §5)", () => {
 
   it(
     "empty required fields on submit: shows real inline error text (not hover-dependent), marks the " +
-      "fields aria-invalid, and focuses the first invalid field (Charter, before Target base URL)",
+      "fields aria-invalid, and focuses the first invalid field (Target URL, first in document order)",
     async () => {
       const user = userEvent.setup();
-      renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+      renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+      openAdvanced("agent");
 
-      await user.click(screen.getByRole("button", { name: "Run" }));
+      await user.click(screen.getByRole("button", { name: "Start audit" }));
 
       expect(await screen.findByText("Charter is required.")).toBeInTheDocument();
-      expect(screen.getByText("Target base URL is required.")).toBeInTheDocument();
+      expect(screen.getByText("Target URL is required.")).toBeInTheDocument();
       expect(screen.getByLabelText("Charter")).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByLabelText("Charter")).toHaveFocus();
+      expect(screen.getByLabelText(/^Target URL/)).toHaveFocus();
     },
   );
 
   it("picking an example charter fills the textarea (onboarding-friction fix)", async () => {
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     const picker = screen.getByLabelText("Insert an example charter");
     await user.selectOptions(picker, "Add a new item to the cart, proceed to checkout, and confirm the order summary shows the correct total.");
@@ -102,7 +109,7 @@ describe("NewRunForm (frontend-spec §5)", () => {
   });
 });
 
-describe("NewRunForm — cycle-select pre-fill (run-cycles-spec.md §5.1 CONFIRM-1, locked)", () => {
+describe("QuickLaunchPanel — cycle-select pre-fill (run-cycles-spec.md §5.1 CONFIRM-1, locked)", () => {
   const CYCLE_ID = "55555555-5555-4555-8555-555555555555";
 
   afterEach(() => {
@@ -135,7 +142,8 @@ describe("NewRunForm — cycle-select pre-fill (run-cycles-spec.md §5.1 CONFIRM
         ),
       );
 
-      renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+      renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+      openAdvanced("agent");
 
       await screen.findByRole("option", { name: "Release 3.22" });
       const select: HTMLSelectElement = screen.getByLabelText("Cycle");
@@ -153,30 +161,33 @@ describe("NewRunForm — cycle-select pre-fill (run-cycles-spec.md §5.1 CONFIRM
       vi.fn(() => Promise.resolve(jsonResponse([]))),
     );
 
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     const select: HTMLSelectElement = await screen.findByLabelText("Cycle");
     expect(select.value).toBe("");
   });
 
-  it("defaults to agent mode so the example charters are runnable", () => {
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+  it("defaults to Automatic mode in the Advanced drawer", () => {
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
 
-    expect(screen.getByLabelText("Mode")).toHaveValue("agent");
+    expect(screen.getByLabelText("Run mode")).toHaveValue("auto");
   });
 
   it("rejects a charter scripted mode cannot run, without POSTing", async () => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(jsonResponse([])));
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
-    await user.selectOptions(screen.getByLabelText("Mode"), "charter");
+    await user.selectOptions(screen.getByLabelText("Run mode"), "charter");
     await user.type(screen.getByLabelText("Charter"), "check the shopping cart");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Mode to Agent/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Run mode to Agent in Advanced options/);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 });

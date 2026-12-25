@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewRunForm } from "../NewRunForm.js";
+import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
+import { openAdvanced } from "./openAdvanced.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -45,23 +46,25 @@ function postedBody(fetchMock: ReturnType<typeof stubFetch>): Record<string, unk
   return JSON.parse(typeof call?.[1]?.body === "string" ? call[1].body : "{}") as Record<string, unknown>;
 }
 
-describe("NewRunForm — AI provider routing selector", () => {
+describe("QuickLaunchPanel — AI provider routing selector", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("defaults to Auto (cheapest first) and says which model routine steps start on", async () => {
     stubFetch(STATUS_WITH_ANTHROPIC_AND_XAI);
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     expect(screen.getByLabelText("AI provider")).toHaveValue("auto");
     expect(screen.getByRole("option", { name: "Auto (cheapest first)" })).toBeInTheDocument();
-    expect(await screen.findByText(/Routine steps start on grok-4-fast/)).toBeInTheDocument();
+    expect(await screen.findByText(/starting on grok-4-fast/)).toBeInTheDocument();
   });
 
   it("disables providers the server has not configured and never offers key entry", async () => {
     stubFetch(STATUS_WITH_ANTHROPIC_AND_XAI);
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
     expect(await screen.findByRole("option", { name: /OpenAI.*not configured/ })).toBeDisabled();
     expect(screen.getByRole("option", { name: /Claude CLI.*not configured/ })).toBeDisabled();
@@ -73,11 +76,12 @@ describe("NewRunForm — AI provider routing selector", () => {
     const fetchMock = stubFetch(STATUS_WITH_ANTHROPIC_AND_XAI);
     const onCreated = vi.fn();
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={onCreated} />);
+    renderWithClient(<QuickLaunchPanel onCreated={onCreated} />);
+    openAdvanced("agent");
 
     await user.type(screen.getByLabelText("Charter"), "test the locations flow");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("run-77"));
     expect(postedBody(fetchMock)).not.toHaveProperty("routing");
@@ -87,14 +91,15 @@ describe("NewRunForm — AI provider routing selector", () => {
     const fetchMock = stubFetch(STATUS_WITH_ANTHROPIC_AND_XAI);
     const onCreated = vi.fn();
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={onCreated} />);
+    renderWithClient(<QuickLaunchPanel onCreated={onCreated} />);
+    openAdvanced("agent");
 
-    await screen.findByText(/Routine steps start on/);
-    await user.selectOptions(screen.getByLabelText("Mode"), "agent");
+    await screen.findByText(/starting on grok-4-fast/);
+    await user.selectOptions(screen.getByLabelText("Run mode"), "agent");
     await user.type(screen.getByLabelText("Charter"), "sign in and open the locations list");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
     await user.selectOptions(screen.getByLabelText("AI provider"), "anthropic");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("run-77"));
     expect(postedBody(fetchMock)).toMatchObject({
@@ -108,11 +113,12 @@ describe("NewRunForm — AI provider routing selector", () => {
   it("requires a charter in agent mode before posting", async () => {
     const fetchMock = stubFetch(STATUS_WITH_ANTHROPIC_AND_XAI);
     const user = userEvent.setup();
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("agent");
 
-    await user.selectOptions(screen.getByLabelText("Mode"), "agent");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
-    await user.click(screen.getByRole("button", { name: "Run" }));
+    await user.selectOptions(screen.getByLabelText("Run mode"), "agent");
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Charter is required.");
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
@@ -120,12 +126,13 @@ describe("NewRunForm — AI provider routing selector", () => {
 
   it("warns when no provider is configured and stays usable when the status call fails", async () => {
     stubFetch({ providers: [], configuredProviderIds: [], availableTiers: [], recommendedDefault: null, videoJudgeReady: false });
-    const { unmount } = renderWithClient(<NewRunForm onCreated={vi.fn()} />);
-    expect(await screen.findByText(/No LLM provider is configured on the server/)).toBeInTheDocument();
+    const { unmount } = renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    expect(await screen.findByText(/No AI provider ready/)).toBeInTheDocument();
     unmount();
 
     stubFetch(new Error("network down"));
-    renderWithClient(<NewRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
     expect(await screen.findByText(/Provider status is unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText("AI provider")).toBeEnabled();
   });

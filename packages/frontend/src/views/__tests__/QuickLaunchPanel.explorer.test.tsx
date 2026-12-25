@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NewExplorerRunForm } from "../NewExplorerRunForm.js";
+import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
+import { openAdvanced } from "./openAdvanced.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -13,7 +14,7 @@ function renderWithClient(ui: React.ReactElement) {
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
-describe("NewExplorerRunForm (D8 dashboard trigger UI)", () => {
+describe("QuickLaunchPanel — explorer mode (D8 dashboard trigger UI)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -29,14 +30,15 @@ describe("NewExplorerRunForm (D8 dashboard trigger UI)", () => {
     const onCreated = vi.fn();
     const user = userEvent.setup();
 
-    renderWithClient(<NewExplorerRunForm onCreated={onCreated} />);
+    renderWithClient(<QuickLaunchPanel onCreated={onCreated} />);
+    openAdvanced("explorer");
 
     await user.type(screen.getByLabelText("Feature name"), "locations");
     await user.type(screen.getByLabelText("Section description"), "the locations flow");
-    await user.type(screen.getByLabelText("Target base URL"), "https://dev.rabbit.example");
-    await user.click(screen.getByRole("button", { name: "Run explorer" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
-    expect(await screen.findByRole("button", { name: "Run explorer" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Start audit" })).toBeEnabled();
     expect(onCreated).toHaveBeenCalledWith("run-456");
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(postCall?.[0]).toContain("/explorer/runs");
@@ -52,54 +54,56 @@ describe("NewExplorerRunForm (D8 dashboard trigger UI)", () => {
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
 
-    renderWithClient(<NewExplorerRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("explorer");
 
     await user.type(screen.getByLabelText("Feature name"), "locations");
     await user.type(screen.getByLabelText("Section description"), "the locations flow");
-    await user.type(screen.getByLabelText("Target base URL"), "not-a-url");
-    await user.click(screen.getByRole("button", { name: "Run explorer" }));
+    await user.type(screen.getByLabelText(/^Target URL/), "not-a-url");
+    await user.click(screen.getByRole("button", { name: "Start audit" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/valid URL/i);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
-  it(
-    "marks Feature name, Section description, and Target base URL required (real, non-optional " + "fields per CreateExplorerRunInputSchema)",
-    () => {
-      renderWithClient(<NewExplorerRunForm onCreated={vi.fn()} />);
+  it("marks Feature name, Section description, and Target URL required (real, non-optional " + "fields per CreateExplorerRunInputSchema)", () => {
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("explorer");
 
-      expect(screen.getByLabelText("Feature name")).toBeRequired();
-      expect(screen.getByLabelText("Section description")).toBeRequired();
-      expect(screen.getByLabelText("Target base URL")).toBeRequired();
-    },
-  );
+    expect(screen.getByLabelText("Feature name")).toBeRequired();
+    expect(screen.getByLabelText("Section description")).toBeRequired();
+    expect(screen.getByLabelText(/^Target URL/)).toBeRequired();
+  });
 
   it("suppresses native validation bubbles (noValidate) — required stays for screen readers", () => {
-    const { container } = renderWithClient(<NewExplorerRunForm onCreated={vi.fn()} />);
+    const { container } = renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("explorer");
 
     expect(container.querySelector("form")).toHaveAttribute("novalidate");
   });
 
   it(
     "empty required fields on submit: shows real inline error text for each, marks them aria-invalid, " +
-      "and focuses the first invalid field (Feature name, first in document order)",
+      "and focuses the first invalid field (Target URL, first in document order)",
     async () => {
       const user = userEvent.setup();
-      renderWithClient(<NewExplorerRunForm onCreated={vi.fn()} />);
+      renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+      openAdvanced("explorer");
 
-      await user.click(screen.getByRole("button", { name: "Run explorer" }));
+      await user.click(screen.getByRole("button", { name: "Start audit" }));
 
       expect(await screen.findByText("Feature name is required.")).toBeInTheDocument();
       expect(screen.getByText("Section description is required.")).toBeInTheDocument();
-      expect(screen.getByText("Target base URL is required.")).toBeInTheDocument();
+      expect(screen.getByText("Target URL is required.")).toBeInTheDocument();
       expect(screen.getByLabelText("Feature name")).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByLabelText("Feature name")).toHaveFocus();
+      expect(screen.getByLabelText(/^Target URL/)).toHaveFocus();
     },
   );
 
   it("picking an example description fills the textarea (onboarding-friction fix)", async () => {
     const user = userEvent.setup();
-    renderWithClient(<NewExplorerRunForm onCreated={vi.fn()} />);
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced("explorer");
 
     const picker = screen.getByLabelText("Insert an example section description");
     await user.selectOptions(picker, "billing and invoices");

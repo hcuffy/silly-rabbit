@@ -1,64 +1,111 @@
-import {
-  buildQuickLaunchRunRequest,
-  DEFAULT_TEST_PILLARS,
-  QuickLaunchInputSchema,
-  type RoutingPreference,
-  type TestPillar,
-} from "@silly-rabbit/shared";
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { CaptureNewLogin } from "../components/CaptureNewLogin.js";
 import { FieldHint } from "../components/FieldHint.js";
 import { PillarToggles } from "../components/PillarToggles.js";
 import { ProviderReadinessCard } from "../components/ProviderReadinessCard.js";
-import { NO_SAVED_LOGIN, SavedLoginSelect } from "../components/SavedLoginSelect.js";
-import { RoutingSelect } from "../components/RoutingSelect.js";
+import { SavedLoginSelect } from "../components/SavedLoginSelect.js";
+import { describeAdvancedOverrides } from "../lib/advancedOverrides.js";
+import { useCyclesList } from "../lib/cycleQueries.js";
+import { getLastUsedCycleId, setLastUsedCycleId } from "../lib/lastUsedCycle.js";
+import { useLoginState } from "../lib/loginStateQueries.js";
+import { createLaunchDraft, type LaunchDraft } from "../lib/launchDraft.js";
+import { buildExplorerRequest, buildRunRequest, LAUNCH_FIELD_IDS, listRequiredFields, type LaunchFieldKey } from "../lib/launchRequest.js";
 import { describeLaunchSummary } from "../lib/launchSummary.js";
 import { useProvidersStatus } from "../lib/providerQueries.js";
-import { useCreateRun } from "../lib/queries.js";
+import { useCreateExplorerRun, useCreateRun, useTargetProfilesList } from "../lib/queries.js";
 import { findEmptyRequiredFields, focusFirstInvalidField } from "../lib/requiredFieldValidation.js";
+import { AdvancedOptions } from "./AdvancedOptions.js";
 
-const URL_REQUIRED_MESSAGE = "Target URL is required.";
 const FEATURES_NEEDS_PROVIDER_REASON = "Needs Claude login or an API key";
+const ADVANCED_PANEL_ID = "quickLaunchAdvanced";
+
+function clearStaleInvalidFields(invalidFields: ReadonlySet<LaunchFieldKey>, patch: Partial<LaunchDraft>): ReadonlySet<LaunchFieldKey> {
+  if (patch.mode !== undefined) {
+    return new Set();
+  }
+  return new Set([...invalidFields].filter((key) => !(key in patch) && !(key === "targetUrl" && patch.profileId)));
+}
 
 export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => void }) {
-  const [targetUrl, setTargetUrl] = useState("");
-  const [goal, setGoal] = useState("");
-  const [selectedPillars, setSelectedPillars] = useState<TestPillar[]>([...DEFAULT_TEST_PILLARS]);
-  const [routing, setRouting] = useState<RoutingPreference>("auto");
-  const [authProfile, setAuthProfile] = useState(NO_SAVED_LOGIN);
-  const [urlMissing, setUrlMissing] = useState(false);
+  const [storedDraft, setStoredDraft] = useState(() => createLaunchDraft(getLastUsedCycleId() ?? ""));
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [invalidFields, setInvalidFields] = useState<ReadonlySet<LaunchFieldKey>>(new Set());
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const providerStatus = useProvidersStatus().data;
-  const mutation = useCreateRun();
+  const cycles = useCyclesList("active").data;
+  const profiles = useTargetProfilesList().data;
+  const profileLoginState = useLoginState(storedDraft.profileId || undefined).data;
+  const runMutation = useCreateRun();
+  const explorerMutation = useCreateExplorerRun();
 
   const noProviderReady = providerStatus !== undefined && providerStatus.configuredProviderIds.length === 0;
-  const pillars = noProviderReady ? selectedPillars.filter((pillar) => pillar !== "features") : selectedPillars;
-  const goalIgnored = !pillars.includes("features");
-  const summary = describeLaunchSummary({ pillars, goal, routing, cheapestModel: providerStatus?.recommendedDefault?.model });
+  const cycle = cycles?.find((candidate) => candidate.id === storedDraft.cycleId);
+  const draft: LaunchDraft = {
+    ...storedDraft,
+    pillars: noProviderReady ? storedDraft.pillars.filter((pillar) => pillar !== "features") : storedDraft.pillars,
+    cycleId: cycles === undefined || cycle ? storedDraft.cycleId : "",
+  };
+  const isExplorer = draft.mode === "explorer";
+  const isUrlRequired = isExplorer || !draft.profileId;
+  const activeMutation = isExplorer ? explorerMutation : runMutation;
+  const isStarting = runMutation.isPending || explorerMutation.isPending;
+  const profileName = profiles?.find((profile) => profile.id === draft.profileId)?.name;
+  const overrides = describeAdvancedOverrides(draft, { profileName, cycleName: cycle?.name });
+  const summary = describeLaunchSummary({ ...draft, cheapestModel: providerStatus?.recommendedDefault?.model });
+
+  function update(patch: Partial<LaunchDraft>): void {
+    setStoredDraft((current) => ({ ...current, ...patch }));
+    setInvalidFields((current) => clearStaleInvalidFields(current, patch));
+    if (patch.mode !== undefined) {
+      setValidationError(undefined);
+    }
+  }
+
+  function hasEmptyRequiredFields(): boolean {
+    const requiredFields = listRequiredFields(draft);
+    const emptyFields = findEmptyRequiredFields(requiredFields) as Set<LaunchFieldKey>;
+    flushSync(() => {
+      setInvalidFields(emptyFields);
+      if ([...emptyFields].some((key) => key !== "targetUrl")) {
+        setIsAdvancedOpen(true);
+      }
+    });
+    focusFirstInvalidField(requiredFields, emptyFields);
+    return emptyFields.size > 0;
+  }
+
+  function rememberCycle(): void {
+    const holdsInactiveCycle = draft.cycleId !== storedDraft.cycleId;
+    if (!holdsInactiveCycle) {
+      setLastUsedCycleId(draft.cycleId);
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const requiredFields = [{ key: "targetUrl", id: "quickLaunchUrl", value: targetUrl }];
-    const emptyFields = findEmptyRequiredFields(requiredFields);
-    setUrlMissing(emptyFields.size > 0);
-    if (emptyFields.size > 0) {
-      focusFirstInvalidField(requiredFields, emptyFields);
-      return;
-    }
-
-    const parsed = QuickLaunchInputSchema.safeParse({
-      targetUrl,
-      goal: goal || undefined,
-      pillars,
-      routing,
-      authProfile: authProfile || undefined,
-    });
-    if (!parsed.success) {
-      setValidationError(parsed.error.issues[0]?.message ?? "Invalid input.");
-      return;
-    }
     setValidationError(undefined);
-    mutation.mutate(buildQuickLaunchRunRequest(parsed.data), { onSuccess: (response) => onCreated(response.runId) });
+    if (hasEmptyRequiredFields()) {
+      return;
+    }
+    const onSuccess = (response: { runId: string }): void => onCreated(response.runId);
+    if (isExplorer) {
+      const built = buildExplorerRequest(draft);
+      if ("error" in built) {
+        setValidationError(built.error);
+        return;
+      }
+      rememberCycle();
+      explorerMutation.mutate(built.input, { onSuccess });
+      return;
+    }
+    const built = buildRunRequest(draft);
+    if ("error" in built) {
+      setValidationError(built.error);
+      return;
+    }
+    rememberCycle();
+    runMutation.mutate(built.input, { onSuccess });
   }
 
   return (
@@ -68,76 +115,85 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
       <div className="quick-launch__row">
         <div className="quick-launch__url">
           <div className="field-label">
-            <label htmlFor="quickLaunchUrl">Target URL</label>
-            <span className="field-required" aria-hidden="true">
-              *
-            </span>
+            <label htmlFor={LAUNCH_FIELD_IDS.targetUrl}>Target URL</label>
+            {isUrlRequired && (
+              <span className="field-required" aria-hidden="true">
+                *
+              </span>
+            )}
             <FieldHint text="Any http:// or https:// page. The host must be on the server's allowed-domains list." />
           </div>
           <input
-            id="quickLaunchUrl"
+            id={LAUNCH_FIELD_IDS.targetUrl}
             type="text"
             inputMode="url"
-            value={targetUrl}
-            onChange={(event) => setTargetUrl(event.target.value)}
-            placeholder="https://app.example.com"
-            required
+            value={draft.targetUrl}
+            onChange={(event) => update({ targetUrl: event.target.value })}
+            placeholder={isUrlRequired ? "https://app.example.com" : "Defaults to the selected profile's base URL"}
+            required={isUrlRequired}
             autoFocus
-            aria-invalid={urlMissing}
+            aria-invalid={invalidFields.has("targetUrl")}
           />
         </div>
-        <button type="submit" className="button button--primary quick-launch__submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Starting…" : "Start audit"}
+        <button type="submit" className="button button--primary quick-launch__submit" disabled={isStarting}>
+          {isStarting ? "Starting…" : "Start audit"}
         </button>
       </div>
-      {urlMissing && (
+      {invalidFields.has("targetUrl") && (
         <p className="form-error" role="alert">
-          {URL_REQUIRED_MESSAGE}
+          Target URL is required.
+        </p>
+      )}
+      {validationError && (
+        <p className="form-error" role="alert">
+          {validationError}
+        </p>
+      )}
+      {activeMutation.isError && (
+        <p className="form-error" role="alert">
+          {activeMutation.error.message}
         </p>
       )}
       <p className="quick-launch__summary" aria-live="polite">
         {summary}
       </p>
       <ProviderReadinessCard />
-      <PillarToggles
-        value={pillars}
-        onChange={setSelectedPillars}
-        disabledReasons={noProviderReady ? { features: FEATURES_NEEDS_PROVIDER_REASON } : {}}
-      />
-      <div className="field-label">
-        <label htmlFor="quickLaunchGoal">Test goal (optional)</label>
-        <FieldHint text="Plain English, no test ids needed. Used by the Features pillar, where an AI agent navigates for you." />
-      </div>
-      <textarea
-        id="quickLaunchGoal"
-        value={goal}
-        onChange={(event) => setGoal(event.target.value)}
-        placeholder="Add an item to the cart and check the total"
-        rows={2}
-        disabled={goalIgnored}
-      />
-      {goalIgnored && (
-        <p className="field-note">{noProviderReady ? "A goal needs an AI provider." : "Turn on Features to let an AI agent work toward a goal."}</p>
-      )}
-      <div className="quick-launch__options">
+      <div className="quick-launch__options" hidden={isExplorer}>
+        <PillarToggles
+          value={draft.pillars}
+          onChange={(pillars) => update({ pillars })}
+          disabledReasons={noProviderReady ? { features: FEATURES_NEEDS_PROVIDER_REASON } : {}}
+        />
         <div>
-          <RoutingSelect id="quickLaunchRouting" value={routing} onChange={setRouting} showReadinessNotes={false} />
-        </div>
-        <div>
-          <SavedLoginSelect id="quickLaunchAuthProfile" value={authProfile} onChange={setAuthProfile} />
-          <CaptureNewLogin targetUrl={targetUrl} onCaptured={setAuthProfile} />
+          <SavedLoginSelect id="quickLaunchAuthProfile" value={draft.authProfile} onChange={(authProfile) => update({ authProfile })} />
+          <CaptureNewLogin targetUrl={draft.targetUrl} onCaptured={(authProfile) => update({ authProfile })} />
+          {draft.authProfile && profileLoginState?.configured && (
+            <p className="field-note">The saved login is used instead of the target profile&apos;s captured login.</p>
+          )}
         </div>
       </div>
-      {validationError && (
-        <p className="form-error" role="alert">
-          {validationError}
-        </p>
-      )}
-      {mutation.isError && (
-        <p className="form-error" role="alert">
-          {mutation.error.message}
-        </p>
-      )}
+      <div className="quick-launch__advanced">
+        <button
+          type="button"
+          className="quick-launch__toggle"
+          aria-expanded={isAdvancedOpen}
+          aria-controls={ADVANCED_PANEL_ID}
+          onClick={() => setIsAdvancedOpen((open) => !open)}>
+          Advanced options
+        </button>
+        {!isAdvancedOpen && overrides.length > 0 && (
+          <ul className="quick-launch__overrides" aria-label="Active advanced options">
+            {overrides.map((override) => (
+              <li key={override} className="status-badge status-badge--neutral">
+                {override}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div id={ADVANCED_PANEL_ID} className="quick-launch__drawer" hidden={!isAdvancedOpen}>
+          <AdvancedOptions draft={draft} update={update} invalidFields={invalidFields} noProviderReady={noProviderReady} />
+        </div>
+      </div>
     </form>
   );
 }

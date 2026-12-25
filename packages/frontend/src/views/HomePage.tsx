@@ -1,5 +1,4 @@
 import { useNavigate } from "react-router";
-import { AdvancedRuns } from "./AdvancedRuns.js";
 import { QuickLaunchPanel } from "./QuickLaunchPanel.js";
 
 export function HomePage() {
@@ -9,7 +8,6 @@ export function HomePage() {
   return (
     <div className="home-page">
       <QuickLaunchPanel onCreated={onCreated} />
-      <AdvancedRuns onCreated={onCreated} />
     </div>
   );
 }
