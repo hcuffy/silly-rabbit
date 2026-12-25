@@ -158,8 +158,15 @@ body {
 .app-shell__brand-logo {
   width: 28px;
   height: 28px;
-  object-fit: contain;
   flex-shrink: 0;
+  background-color: var(--accent);
+  mask: url("/images/silly-rabbit-logo-detailed-1024.png") center / 180% no-repeat;
+}
+
+@media (forced-colors: active) {
+  .app-shell__brand-logo {
+    background-color: CanvasText;
+  }
 }
 
 .app-shell__collapse-toggle {
@@ -201,6 +208,16 @@ body {
 
 .app-shell__theme-toggle:hover {
   color: var(--text);
+}
+
+.app-shell__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app-shell--collapsed .app-shell__links {
+  align-items: center;
 }
 
 .app-shell__link {
@@ -868,6 +885,13 @@ input[type="checkbox"]:focus-visible,
   align-items: center;
   justify-content: center;
   min-height: 100vh;
+  position: relative;
+}
+
+.login-screen__theme {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
 }
 
 .login-screen__form {
@@ -1801,11 +1825,12 @@ input[type="checkbox"]:focus-visible,
   .app-shell__rail,
   .app-shell--collapsed .app-shell__rail {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     width: auto;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    overflow-x: auto;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
@@ -1817,6 +1842,17 @@ input[type="checkbox"]:focus-visible,
 
   .app-shell__collapse-toggle {
     display: none;
+  }
+
+  .app-shell__links,
+  .app-shell--collapsed .app-shell__links {
+    order: 1;
+    flex-direction: row;
+    width: 100%;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding: var(--space-1);
+    margin: calc(-1 * var(--space-1));
   }
 
   .app-shell__link {
