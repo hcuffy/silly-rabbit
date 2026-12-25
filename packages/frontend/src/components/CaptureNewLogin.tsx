@@ -30,6 +30,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
   const [captureName, setCaptureName] = useState("");
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [savedName, setSavedName] = useState<string | undefined>(undefined);
+  const [wasCancelled, setWasCancelled] = useState(false);
   const startMutation = useStartAuthProfileCapture();
   const captureQuery = useAuthProfileCapture(captureName, captureId);
   const confirmMutation = useConfirmAuthProfileCapture(captureName, captureId);
@@ -47,6 +48,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
     setCaptureUrl(targetUrl.trim());
     setValidationError(undefined);
     setSavedName(undefined);
+    setWasCancelled(false);
     setSavedWarning(undefined);
     setCaptureId(undefined);
     setIsOpen(true);
@@ -59,6 +61,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
       return;
     }
     setValidationError(undefined);
+    setWasCancelled(false);
     void startCapture(parsed.data);
   }
 
@@ -94,6 +97,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
       onSuccess: () => {
         captureTracker.release();
         setCaptureId(undefined);
+        setWasCancelled(true);
       },
     });
   }
@@ -112,6 +116,7 @@ export function CaptureNewLogin({ targetUrl, onCaptured }: CaptureNewLoginProps)
           Capture new login
         </button>
       )}
+      {wasCancelled && <p className="field-note">{TERMINAL_MESSAGES.CANCELLED}</p>}
       {savedName && <p className="capture-new-login__result">{`Saved login “${savedName}” and selected it.`}</p>}
       {isOpen && !isCapturing && (
         <div className="capture-new-login__fields" role="group" aria-label="Capture new login">

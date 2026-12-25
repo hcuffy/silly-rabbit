@@ -1,6 +1,8 @@
 import {
   buildQuickLaunchRunRequest,
+  GOALLESS_FEATURES_MESSAGE,
   isScriptedCharterSupported,
+  pillarsForRunMode,
   QuickLaunchInputSchema,
   UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE,
 } from "@silly-rabbit/shared";
@@ -80,12 +82,16 @@ export function buildRunRequest(draft: LaunchDraft): BuiltRequest<CreateRunInput
   if (draft.pillars.length === 0) {
     return { error: "Pick at least one pillar." };
   }
+  const pillars = pillarsForRunMode(draft.pillars, mode);
+  if (pillars.length === 0) {
+    return { error: GOALLESS_FEATURES_MESSAGE };
+  }
   const parsed = CreateRunInputSchema.safeParse({
     mode,
     charter: mode === "smoke" ? undefined : draft.goal,
     targetBaseUrl: draft.targetUrl.trim() || undefined,
     profileId: draft.profileId || undefined,
-    pillars: draft.pillars,
+    pillars,
     recordVideo: resolveRecordVideo(draft),
     cycleId: draft.cycleId || undefined,
     routing: draft.routing === "auto" ? undefined : draft.routing,

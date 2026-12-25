@@ -177,6 +177,7 @@ describe("QuickLaunchPanel — Capture new login", () => {
 
     expect(await screen.findByRole("button", { name: "Open login browser" })).toBeInTheDocument();
     expect(callsTo(fetchMock, `/capture/${CAPTURE_ID}`, "DELETE")).toBe(1);
+    expect(screen.getByText("Capture cancelled.")).toBeInTheDocument();
     expect(screen.getByLabelText("Saved login")).toHaveValue("");
   });
 

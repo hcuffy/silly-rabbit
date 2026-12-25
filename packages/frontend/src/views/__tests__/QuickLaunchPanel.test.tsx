@@ -113,7 +113,7 @@ describe("QuickLaunchPanel", () => {
     openAdvanced();
 
     const summary = await screen.findByText(
-      /Smoke audit · UI\/UX, Security, Features, Performance · provider: Auto \(cheapest first\), starting on claude-cli:haiku/,
+      /Smoke audit · UI\/UX, Security, Performance · provider: Auto \(cheapest first\), starting on claude-cli:haiku/,
     );
 
     await userEvent.type(screen.getByLabelText(/Test goal/), "Add an item to the cart");

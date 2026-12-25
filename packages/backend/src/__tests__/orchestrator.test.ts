@@ -89,6 +89,7 @@ describe("orchestrator (backend-spec §4) — D3 mock through the real engine, p
     );
     const run1Final = await waitForTerminal(deps.runRepo, run1.id);
     expect(run1Final.status).toBe("COMPLETED");
+    expect(run1Final.phase).toBe("JUDGING");
     expect(run1Final.stepsUsed).toBeGreaterThan(0);
     expect(run1Final.triggeredBy).toBe(getTriggeredBy());
 

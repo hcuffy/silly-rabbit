@@ -2,7 +2,7 @@ import { isExplorerRun, type RunStep } from "@silly-rabbit/shared";
 import { useRef, useState } from "react";
 import type { RunDetail } from "../lib/apiClient.js";
 import { isTerminalStatus } from "../lib/queries.js";
-import { findActiveStepIndex, seekVideoToOffset } from "../lib/seekVideo.js";
+import { findActiveStepIndex, resolveStepSeekOffsetMs, seekVideoToOffset } from "../lib/seekVideo.js";
 import { RunStepTimeline } from "./RunStepTimeline.js";
 import { RunVideoPlayer } from "./RunVideoPlayer.js";
 
@@ -17,7 +17,7 @@ export function RunReplayTab({ run }: { run: RunDetail }) {
       return;
     }
     setActiveStepIndex(step.index);
-    seekVideoToOffset(videoReference.current, step.videoOffsetMs);
+    seekVideoToOffset(videoReference.current, resolveStepSeekOffsetMs(steps, step.videoOffsetMs));
   }
 
   return (
@@ -36,6 +36,7 @@ export function RunReplayTab({ run }: { run: RunDetail }) {
           runId={run.id}
           steps={steps}
           status={run.status}
+          phase={run.phase}
           onSeek={run.hasVideo ? seekToStep : undefined}
           activeStepIndex={activeStepIndex}
         />

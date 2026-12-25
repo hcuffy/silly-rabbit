@@ -57,7 +57,7 @@ describe("login screen theme toggle", () => {
 });
 
 describe("mobile theme toggle", () => {
-  it("sits outside the scrolling link strip", () => {
+  it("sits outside the link strip", () => {
     render(
       <MemoryRouter>
         <AppShell />
@@ -70,7 +70,7 @@ describe("mobile theme toggle", () => {
     expect(within(links as HTMLElement).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("wraps the rail and scrolls only the link strip", () => {
+  it("wraps the rail and the link strip so no destination is clipped off-screen", () => {
     const rail = ruleBody(mobileCss, ".app-shell--collapsed .app-shell__rail");
     const links = ruleBody(mobileCss, ".app-shell--collapsed .app-shell__links");
 
@@ -78,14 +78,8 @@ describe("mobile theme toggle", () => {
     expect(rail).not.toContain("overflow-x");
     expect(links).toContain("order: 1;");
     expect(links).toContain("width: 100%;");
-    expect(links).toContain("overflow-x: auto;");
-  });
-
-  it("leaves the scrolling link strip room for the keyboard focus ring", () => {
-    const links = ruleBody(mobileCss, ".app-shell--collapsed .app-shell__links");
-
-    expect(links).toContain("padding: var(--space-1);");
-    expect(links).toContain("margin: calc(-1 * var(--space-1));");
+    expect(links).toContain("flex-wrap: wrap;");
+    expect(links).not.toContain("overflow-x");
   });
 });
 

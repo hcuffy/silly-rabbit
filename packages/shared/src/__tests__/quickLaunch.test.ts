@@ -21,7 +21,14 @@ describe("quick launch request mapping", () => {
       mode: "smoke",
       recordVideo: false,
     });
-    expect(buildQuickLaunchRunRequest({ targetUrl: "https://a.example", pillars: ["features"] })).toMatchObject({ mode: "smoke" });
+  });
+
+  it("drops the Features pillar from a goalless smoke run and rejects Features alone without a goal", () => {
+    expect(buildQuickLaunchRunRequest({ targetUrl: "https://a.example", pillars: [...DEFAULT_TEST_PILLARS] })).toMatchObject({
+      mode: "smoke",
+      pillars: ["uiux", "security", "performance"],
+    });
+    expect(QuickLaunchInputSchema.safeParse({ targetUrl: "https://a.example", pillars: ["features"] }).success).toBe(false);
   });
 
   it("leaves routing out for auto and carries an explicit provider and auth profile", () => {

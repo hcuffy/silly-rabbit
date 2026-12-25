@@ -20,6 +20,7 @@ export const RunSchema = z.object({
   mode: RunModeSchema.default(DEFAULT_RUN_MODE),
   targetBaseUrl: z.string().url(),
   status: RunStatusSchema,
+  phase: z.enum(["JUDGING"]).optional(),
   startedAt: z.date(),
   finishedAt: z.date().optional(),
   stepsUsed: z.number().int().min(0),
