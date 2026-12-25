@@ -10,7 +10,11 @@ export function getLastUsedCycleId(): string | undefined {
 
 export function setLastUsedCycleId(cycleId: string): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, cycleId);
+    if (cycleId) {
+      window.localStorage.setItem(STORAGE_KEY, cycleId);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
     /* empty */
   }

@@ -187,7 +187,7 @@ describe("QuickLaunchPanel — cycle-select pre-fill (run-cycles-spec.md §5.1 C
     await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
     await user.click(screen.getByRole("button", { name: "Start audit" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Mode to Agent/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Run mode to Agent in Advanced options/);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 });

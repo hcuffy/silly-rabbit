@@ -20,7 +20,8 @@ export function ExplorerFields({ draft, update, invalidFields }: ExplorerFieldsP
   return (
     <>
       <p className="field-note">
-        Explorer runs use the server&apos;s configured sign-in. Pillars, saved login, target profile, AI provider and video do not apply.
+        Explorer runs use the server&apos;s active target profile and its sign-in. Pillars, saved login, the target profile picker, AI provider and
+        video do not apply here.
       </p>
       <div className="field-label">
         <label htmlFor={LAUNCH_FIELD_IDS.featureId}>Feature name</label>

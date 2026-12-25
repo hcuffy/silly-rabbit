@@ -21,6 +21,12 @@ describe("lastUsedCycle (run-cycles-spec.md §5.1 CONFIRM-1, locked) — browser
     expect(getLastUsedCycleId()).toBe("22222222-2222-4222-8222-222222222222");
   });
 
+  it("forgets the remembered cycle when set to no cycle", () => {
+    setLastUsedCycleId("11111111-1111-4111-8111-111111111111");
+    setLastUsedCycleId("");
+    expect(getLastUsedCycleId()).toBeUndefined();
+  });
+
   it(
     "is stored in window.localStorage directly, not some other client-side mechanism — real assertion " +
       "against the storage itself, not just the helper's own round-trip",

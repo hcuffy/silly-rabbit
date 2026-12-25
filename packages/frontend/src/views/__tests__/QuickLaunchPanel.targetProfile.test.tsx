@@ -178,6 +178,26 @@ describe("QuickLaunchPanel — target profile picker, mode and video (live run U
     await waitFor(() => expect(postedRunBody(fetchMock)).toMatchObject({ mode: "agent", charter: "open the locations list", profileId: PROFILE_ID }));
   });
 
+  it("says the saved login wins over the profile's captured login when both are selected", async () => {
+    const fetchMock = stubFetch({ loginConfigured: true, captureStatus: "AWAITING_LOGIN" });
+    const respond = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.endsWith("/auth-profiles") ? Promise.resolve(jsonResponse({ names: ["work-login"] })) : (respond?.(url, init) as Promise<Response>),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<QuickLaunchPanel onCreated={vi.fn()} />);
+    openAdvanced();
+    await screen.findByRole("option", { name: /Staging/ });
+    await user.selectOptions(screen.getByLabelText("Target profile"), PROFILE_ID);
+    await screen.findByText(/Saved login captured/);
+    expect(screen.queryByText(/used instead of the target profile/)).not.toBeInTheDocument();
+
+    await screen.findByRole("option", { name: "work-login" });
+    await user.selectOptions(screen.getByLabelText("Saved login"), "work-login");
+
+    expect(screen.getByText(/used instead of the target profile/)).toBeInTheDocument();
+  });
+
   it("surfaces a capture start failure as an alert", async () => {
     vi.stubGlobal(
       "fetch",

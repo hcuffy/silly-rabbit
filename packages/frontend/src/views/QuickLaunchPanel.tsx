@@ -8,6 +8,7 @@ import { SavedLoginSelect } from "../components/SavedLoginSelect.js";
 import { describeAdvancedOverrides } from "../lib/advancedOverrides.js";
 import { useCyclesList } from "../lib/cycleQueries.js";
 import { getLastUsedCycleId, setLastUsedCycleId } from "../lib/lastUsedCycle.js";
+import { useLoginState } from "../lib/loginStateQueries.js";
 import { createLaunchDraft, type LaunchDraft } from "../lib/launchDraft.js";
 import { buildExplorerRequest, buildRunRequest, LAUNCH_FIELD_IDS, listRequiredFields, type LaunchFieldKey } from "../lib/launchRequest.js";
 import { describeLaunchSummary } from "../lib/launchSummary.js";
@@ -19,6 +20,13 @@ import { AdvancedOptions } from "./AdvancedOptions.js";
 const FEATURES_NEEDS_PROVIDER_REASON = "Needs Claude login or an API key";
 const ADVANCED_PANEL_ID = "quickLaunchAdvanced";
 
+function clearStaleInvalidFields(invalidFields: ReadonlySet<LaunchFieldKey>, patch: Partial<LaunchDraft>): ReadonlySet<LaunchFieldKey> {
+  if (patch.mode !== undefined) {
+    return new Set();
+  }
+  return new Set([...invalidFields].filter((key) => !(key in patch) && !(key === "targetUrl" && patch.profileId)));
+}
+
 export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => void }) {
   const [storedDraft, setStoredDraft] = useState(() => createLaunchDraft(getLastUsedCycleId() ?? ""));
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
@@ -27,6 +35,7 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
   const providerStatus = useProvidersStatus().data;
   const cycles = useCyclesList("active").data;
   const profiles = useTargetProfilesList().data;
+  const profileLoginState = useLoginState(storedDraft.profileId || undefined).data;
   const runMutation = useCreateRun();
   const explorerMutation = useCreateExplorerRun();
 
@@ -47,6 +56,10 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
 
   function update(patch: Partial<LaunchDraft>): void {
     setStoredDraft((current) => ({ ...current, ...patch }));
+    setInvalidFields((current) => clearStaleInvalidFields(current, patch));
+    if (patch.mode !== undefined) {
+      setValidationError(undefined);
+    }
   }
 
   function hasEmptyRequiredFields(): boolean {
@@ -63,7 +76,8 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
   }
 
   function rememberCycle(): void {
-    if (draft.cycleId) {
+    const holdsInactiveCycle = draft.cycleId !== storedDraft.cycleId;
+    if (!holdsInactiveCycle) {
       setLastUsedCycleId(draft.cycleId);
     }
   }
@@ -153,6 +167,9 @@ export function QuickLaunchPanel({ onCreated }: { onCreated: (runId: string) => 
         <div>
           <SavedLoginSelect id="quickLaunchAuthProfile" value={draft.authProfile} onChange={(authProfile) => update({ authProfile })} />
           <CaptureNewLogin targetUrl={draft.targetUrl} onCaptured={(authProfile) => update({ authProfile })} />
+          {draft.authProfile && profileLoginState?.configured && (
+            <p className="field-note">The saved login is used instead of the target profile&apos;s captured login.</p>
+          )}
         </div>
       </div>
       <div className="quick-launch__advanced">

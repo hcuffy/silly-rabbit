@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
@@ -149,6 +149,59 @@ describe("QuickLaunchPanel — Advanced options drawer", () => {
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(postedBody(fetchMock)).not.toHaveProperty("cycleId");
+  });
+
+  it("keeps no cycle across a remount once the user picks it and launches", async () => {
+    window.localStorage.setItem("silly-rabbit:last-used-cycle-id", CYCLE_ID);
+    const fetchMock = stubFetch();
+    const firstLaunch = renderPanel();
+    openAdvanced();
+    await screen.findByRole("option", { name: "Release 3.22" });
+    await userEvent.selectOptions(screen.getByLabelText("Cycle"), "");
+    await userEvent.type(screen.getByLabelText(/^Target URL/), "https://app.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
+    await waitFor(() => expect(firstLaunch).toHaveBeenCalled());
+    cleanup();
+    fetchMock.mockClear();
+
+    const secondLaunch = renderPanel();
+    openAdvanced();
+    await screen.findByRole("option", { name: "Release 3.22" });
+    await userEvent.type(screen.getByLabelText(/^Target URL/), "https://app.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
+
+    await waitFor(() => expect(secondLaunch).toHaveBeenCalled());
+    expect(postedBody(fetchMock)).not.toHaveProperty("cycleId");
+  });
+
+  it("drops the goal chip when Automatic mode will not send the goal", async () => {
+    stubFetch();
+    renderPanel();
+    openAdvanced();
+    await userEvent.type(screen.getByLabelText("Test goal (optional)"), "open the locations list");
+    await userEvent.click(toggle());
+    expect(screen.getByText("Goal set")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Features" }));
+
+    expect(screen.queryByText("Goal set")).not.toBeInTheDocument();
+  });
+
+  it("clears a field error when the run mode changes or the field is edited", async () => {
+    stubFetch();
+    renderPanel();
+    await userEvent.type(screen.getByLabelText(/^Target URL/), "https://app.example.com");
+    openAdvanced("charter");
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
+    expect(screen.getByText("Charter is required.")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Run mode"), "auto");
+    expect(screen.queryByText("Charter is required.")).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Run mode"), "agent");
+    await userEvent.click(screen.getByRole("button", { name: "Start audit" }));
+    await userEvent.type(screen.getByLabelText("Charter"), "o");
+    expect(screen.queryByText("Charter is required.")).not.toBeInTheDocument();
   });
 
   it("reopens the drawer and focuses the hidden field that fails validation", async () => {

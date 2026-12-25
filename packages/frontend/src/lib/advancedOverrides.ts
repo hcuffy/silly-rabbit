@@ -20,7 +20,8 @@ function describeMode(mode: LaunchMode): string {
 
 export function describeAdvancedOverrides(draft: LaunchDraft, names: AdvancedOverrideNames): string[] {
   const isExplorer = draft.mode === "explorer";
-  const usesGoal = !isExplorer && draft.mode !== "smoke" && draft.goal.trim().length > 0;
+  const ignoresGoal = isExplorer || draft.mode === "smoke" || (draft.mode === "auto" && !draft.pillars.includes("features"));
+  const usesGoal = !ignoresGoal && draft.goal.trim().length > 0;
   const overrides = [
     draft.mode !== "auto" && `Mode: ${describeMode(draft.mode)}`,
     usesGoal && (draft.mode === "charter" ? "Charter set" : "Goal set"),
