@@ -1,5 +1,14 @@
 import { redactSensitiveQueryValues } from "@silly-rabbit/engine";
-import type { Finding, JudgeEvidence, LlmUsageEntry, PerformanceSummary, Run, RunStep, TestPillar } from "@silly-rabbit/shared";
+import {
+  describeUnverifiedGoal,
+  type Finding,
+  type JudgeEvidence,
+  type LlmUsageEntry,
+  type PerformanceSummary,
+  type Run,
+  type RunStep,
+  type TestPillar,
+} from "@silly-rabbit/shared";
 import dayjs from "dayjs";
 
 export const REPORT_CATEGORIES = ["SECURITY", "PERFORMANCE", "UI_UX", "FUNCTIONAL"] as const;
@@ -55,6 +64,7 @@ export interface ReportRunMetadata {
   id: string;
   mode: Run["mode"];
   status: Run["status"];
+  unverifiedGoalReason?: string;
   targetUrl: string;
   charter: string;
   pillars?: TestPillar[];
@@ -190,10 +200,12 @@ function sanitizeJudgeEvidence(evidence: JudgeEvidence): JudgeEvidence {
 
 function buildRunMetadata(run: Run): ReportRunMetadata {
   const started = dayjs(run.startedAt);
+  const unverifiedGoalReason = describeUnverifiedGoal(run);
   return {
     id: run.id,
     mode: run.mode,
     status: run.status,
+    ...(unverifiedGoalReason ? { unverifiedGoalReason } : {}),
     targetUrl: sanitizeReportText(run.targetBaseUrl),
     charter: sanitizeReportText(run.charter),
     ...(run.pillars ? { pillars: run.pillars } : {}),

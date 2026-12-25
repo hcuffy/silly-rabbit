@@ -126,6 +126,9 @@ importers:
       '@silly-rabbit/shared':
         specifier: workspace:*
         version: link:../shared
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       mongodb:
         specifier: ^7.10.0
         version: 7.10.0

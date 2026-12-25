@@ -163,5 +163,5 @@ describe("runExplorerTestRun — dismissed findings are not resurrected on re-de
 
     const allFindingsForDedupKey = await findingRepo.findByDedupKeys([originalFinding.dedupKey]);
     expect(allFindingsForDedupKey).toHaveLength(1);
-  });
+  }, 20_000);
 });

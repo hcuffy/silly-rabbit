@@ -30,7 +30,7 @@ function runSection(run: ReportRunMetadata): string[] {
     ["Run", tableCode(run.id)],
     ["Target", tableCode(run.targetUrl)],
     ["Mode", run.mode],
-    ["Status", run.status],
+    ["Status", run.unverifiedGoalReason ? `${run.status} — goal not verified: ${run.unverifiedGoalReason}` : run.status],
     ["Pillars", run.pillars ? run.pillars.map((pillar) => TEST_PILLAR_LABELS[pillar]).join(", ") : "not recorded"],
     ["Started", formatTimestamp(run.startedAt)],
     ["Finished", run.finishedAt ? formatTimestamp(run.finishedAt) : "in progress"],

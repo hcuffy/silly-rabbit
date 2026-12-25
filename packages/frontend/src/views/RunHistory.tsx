@@ -11,7 +11,7 @@ import { hostnameOf } from "../lib/hostnameOf.js";
 import { useRunsList } from "../lib/queries.js";
 import { RUN_MODE_LABELS } from "../lib/runModeLabels.js";
 import { computeRunNumber } from "../lib/runNumbering.js";
-import type { Run } from "@silly-rabbit/shared";
+import { describeUnverifiedGoal, type Run } from "@silly-rabbit/shared";
 
 function runLabel(run: Run, flatRunNumber: number | undefined, cycleNameById: Map<string, string>): string {
   if (run.cycleId && run.cycleRunNumber !== undefined) {
@@ -91,6 +91,7 @@ export function RunHistory() {
               </tr>
               {group.runs.map((run) => {
                 const runNumber = runNumberById.get(run.id);
+                const unverifiedGoalReason = describeUnverifiedGoal(run);
                 const goToDetail = () => void navigate(`/runs/${run.id}`, { state: { runNumber } });
                 return (
                   <tr key={run.id} onClick={goToDetail} onKeyDown={(event) => handleRowKeyDown(event, goToDetail)} tabIndex={0}>
@@ -103,7 +104,8 @@ export function RunHistory() {
                     <td>{RUN_MODE_LABELS[run.mode]}</td>
                     <td>{run.charter}</td>
                     <td>
-                      <StatusIcon status={run.status} />
+                      <StatusIcon status={run.status} unverifiedGoalReason={unverifiedGoalReason} />
+                      {unverifiedGoalReason && <span className="status-badge status-badge--unverified">Goal not verified</span>}
                     </td>
                     <td>{run.triggeredBy ?? "unknown"}</td>
                     <td>{formatTime(run.startedAt)}</td>

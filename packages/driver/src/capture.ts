@@ -2,6 +2,16 @@ import type { CapturedObservation, HttpErrorSignal } from "@silly-rabbit/engine"
 import { parseAriaSnapshot } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
 import type { AuditHandle } from "./audit/auditHandle.js";
+import { settlePage, trackRequestActivity } from "./settlePage.js";
+
+export const MAX_CAPTURE_ATTEMPTS = 3;
+
+interface PageState {
+  url: string;
+  documentTitle: string;
+  ariaSnapshot: string;
+  screenshotBuffer: Buffer | undefined;
+}
 
 export interface CaptureHandle {
   reset(): void;
@@ -12,6 +22,8 @@ export interface CaptureHandle {
 export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
   let consoleErrors: string[] = [];
   let httpErrors: HttpErrorSignal[] = [];
+
+  trackRequestActivity(page);
 
   page.on("console", (message) => {
     if (message.type() === "error") {
@@ -42,16 +54,33 @@ export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
   };
 }
 
-export async function captureObservation(page: Page, handle: CaptureHandle): Promise<CapturedObservation> {
-  const ariaSnapshot = await page.ariaSnapshot({ boxes: true });
+async function readPageState(page: Page): Promise<PageState> {
+  const url = page.url();
   const documentTitle = await page.title();
+  const ariaSnapshot = await page.ariaSnapshot({ boxes: true });
+  const screenshotBuffer = await page.screenshot().catch(() => undefined);
+  return { url, documentTitle, ariaSnapshot, screenshotBuffer };
+}
+
+async function readConsistentPageState(page: Page): Promise<PageState> {
+  for (let attempt = 1; attempt < MAX_CAPTURE_ATTEMPTS; attempt += 1) {
+    const state = await readPageState(page);
+    if (page.url() === state.url && (await page.title()) === state.documentTitle) {
+      return state;
+    }
+    await settlePage(page);
+  }
+  return readPageState(page);
+}
+
+export async function captureObservation(page: Page, handle: CaptureHandle): Promise<CapturedObservation> {
+  const { url, documentTitle, ariaSnapshot, screenshotBuffer } = await readConsistentPageState(page);
   const tree = parseAriaSnapshot(ariaSnapshot);
   const { consoleErrors, httpErrors } = handle.read();
-  const screenshotBuffer = await page.screenshot().catch(() => undefined);
   const auditCollection = await handle.audit?.collect().catch(() => undefined);
 
   const observation: CapturedObservation = {
-    url: page.url(),
+    url,
     ariaSnapshot,
     documentTitle,
     isBlank: tree.children.length === 0,

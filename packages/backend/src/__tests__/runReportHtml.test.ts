@@ -51,6 +51,26 @@ function hrefsOf(html: string): string[] {
 }
 
 describe("run report html", () => {
+  it("never shows a green pass for a turn-capped agent goal", () => {
+    const agent = {
+      turnsUsed: 15,
+      actionsExecuted: 12,
+      stopReason: "turn_cap" as const,
+      goalClaimed: false,
+      endStateVerified: false,
+      verificationNotes: [],
+      actionsBlockedByScenario: 0,
+      safetyChecksRaised: 0,
+    };
+    const run = makeRun({ mode: "agent", agent });
+    const html = render(run);
+
+    expect(html).toContain('<span class="badge badge--warning">Goal not verified · Turn cap reached</span>');
+    expect(html).not.toContain("badge--completed");
+    expect(renderRunReportMarkdown(buildRunReport(run, [], GENERATED_AT))).toContain("goal not verified: Turn cap reached");
+    expect(render(makeRun({ mode: "agent", agent: { ...agent, goalClaimed: true, endStateVerified: true } }))).toContain("badge--completed");
+  });
+
   it("renders findings by severity, audit summary and timeline", () => {
     const run = makeRun({
       pillars: ["security", "performance"],
