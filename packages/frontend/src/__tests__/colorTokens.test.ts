@@ -207,7 +207,7 @@ describe("live-review bugfix round #2 — NavMap input matches the shared form-i
     () => {
       const sharedInputBlock = css.match(/\.new-run-form textarea,\n\.new-run-form input,\n\.new-run-form select,\n\.nav-map-panel input \{[^}]*\}/);
       expect(sharedInputBlock).not.toBeNull();
-      expect(sharedInputBlock?.[0]).toMatch(/border: 1px solid var\(--border\);/);
+      expect(sharedInputBlock?.[0]).toMatch(/border: 1px solid var\(--control-border\);/);
       expect(sharedInputBlock?.[0]).toMatch(/border-radius: var\(--radius-sm\);/);
       expect(sharedInputBlock?.[0]).toMatch(/background: var\(--surface\);/);
     },

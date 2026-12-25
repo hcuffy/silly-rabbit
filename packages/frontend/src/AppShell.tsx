@@ -1,6 +1,7 @@
 import { History, PanelLeftClose, PanelLeftOpen, Play, RefreshCw, Settings, Video, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
+import { ThemeToggle } from "./components/ThemeToggle.js";
 
 const NAV_ICON_SIZE = 18;
 
@@ -53,6 +54,7 @@ export function AppShell() {
             {!collapsed && label}
           </NavLink>
         ))}
+        <ThemeToggle collapsed={collapsed} iconSize={NAV_ICON_SIZE} />
       </nav>
       <main className="app-shell__content">
         <Outlet />
