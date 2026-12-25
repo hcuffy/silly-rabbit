@@ -1,5 +1,5 @@
 import { redactSensitiveQueryValues } from "@silly-rabbit/engine";
-import type { Finding, JudgeEvidence, LlmUsageEntry, PerformanceSummary, Run, TestPillar } from "@silly-rabbit/shared";
+import type { Finding, JudgeEvidence, LlmUsageEntry, PerformanceSummary, Run, RunStep, TestPillar } from "@silly-rabbit/shared";
 import dayjs from "dayjs";
 
 export const REPORT_CATEGORIES = ["SECURITY", "PERFORMANCE", "UI_UX", "FUNCTIONAL"] as const;
@@ -36,6 +36,9 @@ export interface ReportFinding {
   rule?: string;
   origin?: string;
   summary: string;
+  description?: string;
+  verdict?: Finding["verdict"];
+  confidence?: number;
   screenId: string;
   consoleMessages: string[];
   networkErrors: ReportNetworkError[];
@@ -66,11 +69,23 @@ export interface ReportRunMetadata {
   error?: string;
 }
 
+export interface ReportStep {
+  number: number;
+  url: string;
+  title?: string;
+  observedAt: string;
+  consoleErrorCount: number;
+  httpErrorCount: number;
+  videoOffsetMs?: number;
+  blockedActions: string[];
+}
+
 export interface RunReport {
   schemaVersion: 1;
   generatedAt: string;
   run: ReportRunMetadata;
   performanceSummary?: PerformanceSummary;
+  steps: ReportStep[];
   findings: {
     activeCount: number;
     newCount: number;
@@ -119,7 +134,17 @@ function summaryOf(finding: Finding): string {
   return sanitizeReportText(finding.audit?.summary ?? finding.explanation ?? finding.reasoning ?? finding.type);
 }
 
+function descriptionOf(finding: Finding): string | undefined {
+  const summary = summaryOf(finding);
+  const details = [finding.explanation, finding.reasoning]
+    .filter((text): text is string => Boolean(text))
+    .map(sanitizeReportText)
+    .filter((text) => text !== summary);
+  return details.length > 0 ? [...new Set(details)].join("\n\n") : undefined;
+}
+
 function toReportFinding(finding: Finding): ReportFinding {
+  const description = descriptionOf(finding);
   return {
     id: finding.id,
     category: categoryOfFinding(finding.type),
@@ -128,6 +153,9 @@ function toReportFinding(finding: Finding): ReportFinding {
     status: finding.status,
     ...(finding.audit ? { rule: sanitizeReportText(finding.audit.rule), origin: sanitizeReportText(finding.audit.origin) } : {}),
     summary: summaryOf(finding),
+    ...(description ? { description } : {}),
+    ...(finding.verdict ? { verdict: finding.verdict } : {}),
+    ...(finding.confidence === undefined ? {} : { confidence: finding.confidence }),
     screenId: sanitizeReportText(finding.screenId),
     consoleMessages: (finding.evidence.consoleMessages ?? []).slice(0, MAX_EVIDENCE_ITEMS).map(sanitizeReportText),
     networkErrors: (finding.evidence.networkErrors ?? []).slice(0, MAX_EVIDENCE_ITEMS).map((networkError) => ({
@@ -177,6 +205,19 @@ function buildRunMetadata(run: Run): ReportRunMetadata {
   };
 }
 
+function toReportStep(step: RunStep): ReportStep {
+  return {
+    number: step.index + 1,
+    url: sanitizeReportText(step.url),
+    ...(step.title ? { title: sanitizeReportText(step.title) } : {}),
+    observedAt: dayjs(step.observedAt).toISOString(),
+    consoleErrorCount: step.consoleErrorCount,
+    httpErrorCount: step.httpErrorCount,
+    ...(step.videoOffsetMs === undefined ? {} : { videoOffsetMs: step.videoOffsetMs }),
+    blockedActions: (step.blockedActions ?? []).map((blocked) => sanitizeReportText(`${blocked.description}: ${blocked.reason}`)),
+  };
+}
+
 export function buildRunReport(run: Run, findings: readonly Finding[], generatedAt: Date): RunReport {
   const activeFindings = findings.filter((finding) => finding.status === "NEW" || finding.status === "RECURRING");
   return {
@@ -184,6 +225,7 @@ export function buildRunReport(run: Run, findings: readonly Finding[], generated
     generatedAt: dayjs(generatedAt).toISOString(),
     run: buildRunMetadata(run),
     ...(run.performanceSummary ? { performanceSummary: run.performanceSummary } : {}),
+    steps: (run.steps ?? []).map(toReportStep),
     findings: {
       activeCount: activeFindings.length,
       newCount: countByStatus(findings, "NEW"),

@@ -38,6 +38,7 @@ describe("RunReportExport", () => {
   it.each([
     { button: "Export Markdown", format: "markdown", fileName: `silly-rabbit-run-${RUN_ID}.md` },
     { button: "Export JSON", format: "json", fileName: `silly-rabbit-run-${RUN_ID}.json` },
+    { button: "Download HTML", format: "html", fileName: `silly-rabbit-run-${RUN_ID}.html` },
   ])("$button downloads the $format report through the authenticated api", async ({ button, format, fileName }) => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response("# report", { status: 200 })));
     vi.stubGlobal("fetch", fetchMock);
