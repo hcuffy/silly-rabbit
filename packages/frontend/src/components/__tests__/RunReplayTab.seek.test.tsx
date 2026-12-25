@@ -125,7 +125,7 @@ describe("RunReplayTab — step to video seek", () => {
 
 describe("RunStepTimeline — without a seek handler", () => {
   it("renders steps as plain rows with no buttons", () => {
-    render(<RunStepTimeline status="COMPLETED" steps={[makeStep(0, 3000)]} />);
+    render(<RunStepTimeline runId="run-1" status="COMPLETED" steps={[makeStep(0, 3000)]} />);
 
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("0:03")).not.toBeInTheDocument();

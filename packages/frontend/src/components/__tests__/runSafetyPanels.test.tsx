@@ -81,6 +81,7 @@ describe("RunStepTimeline — blocked actions", () => {
   it("lists the actions the scenario allowlist blocked under the step they happened on", () => {
     render(
       <RunStepTimeline
+        runId="run-1"
         status="COMPLETED"
         steps={[
           { index: 0, url: "https://dev.example/", observedAt: new Date(), consoleErrorCount: 0, httpErrorCount: 0 },

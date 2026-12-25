@@ -1,4 +1,4 @@
-import { resolveConfinedVideoFile, type ConfinedVideoFile } from "@silly-rabbit/driver";
+import { resolveConfinedFile, type ConfinedFile } from "@silly-rabbit/driver";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -8,7 +8,7 @@ export const DEFAULT_VIDEO_STORAGE_CAP_BYTES = 2048 * 1024 * 1024;
 
 export class InvalidRunVideoIdError extends Error {}
 
-export type ConfinedRunVideo = ConfinedVideoFile;
+export type ConfinedRunVideo = ConfinedFile;
 
 export function runVideoPath(videoDirectory: string, runId: string): string {
   const parsed = RunIdSchema.safeParse(runId);
@@ -19,5 +19,5 @@ export function runVideoPath(videoDirectory: string, runId: string): string {
 }
 
 export async function resolveConfinedRunVideo(videoDirectory: string, runId: string): Promise<ConfinedRunVideo | undefined> {
-  return resolveConfinedVideoFile(videoDirectory, runVideoPath(videoDirectory, runId));
+  return resolveConfinedFile(videoDirectory, runVideoPath(videoDirectory, runId));
 }

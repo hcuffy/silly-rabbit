@@ -17,6 +17,7 @@ import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { assertRunConfig } from "./runConfig.js";
 import { buildRunJudgeVideoSource } from "./runJudgeVideo.js";
+import type { RunRecordingDeps } from "./runRecording.js";
 import { requestSafetyConfirmation } from "./safetyConfirmation.js";
 import { settleSafetyGate } from "./safetyGate.js";
 import { stopExploration } from "./stopExploration.js";
@@ -26,7 +27,6 @@ import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
-import type { RunRepo } from "./repos/runRepo.js";
 import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
 import { exploreForRun, resolveRunAudit, type RunExecutionScope } from "./runExploration.js";
@@ -45,8 +45,7 @@ import { assertAllowedUrl, assertNotProductionUrl } from "./safety.js";
 
 export { RunCapacityError, waitForInFlightRuns, trackInFlightRun, reserveRunSlot } from "./runConcurrency.js";
 
-export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps {
-  runRepo: RunRepo;
+export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps, RunRecordingDeps {
   findingRepo: FindingRepo;
   baselineRepo: BaselineRepo;
   appMapRepo: AppMapRepo;
@@ -65,8 +64,6 @@ export interface OrchestratorDeps extends ProfileAuthenticationDeps, RunLlmDeps 
   storageState?: string;
   installRoutes?: (context: BrowserContext) => Promise<void>;
   charterNav?: CharterNavConfig;
-  videoDirectory?: string;
-  videoStorageCapBytes?: number;
   judgeVideoMaxBytes?: number;
   safetyConfirmTimeoutMs?: number;
   audit?: AuditConfig;

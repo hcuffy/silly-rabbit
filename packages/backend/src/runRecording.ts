@@ -10,15 +10,18 @@ export interface RunRecordingDeps {
   runRepo: RunRepo;
   videoDirectory?: string;
   videoStorageCapBytes?: number;
+  stepScreenshotMaxPerRun?: number;
+  stepScreenshotStorageCapBytes?: number;
 }
 
 export interface RunStepContext {
   blockedActions?: readonly BlockedActionRecord[];
   videoOffsetMs?: number;
+  hasScreenshot?: boolean;
 }
 
 export function buildRunStep(observation: CapturedObservation, index: number, context: RunStepContext = {}): RunStep {
-  const { blockedActions = [], videoOffsetMs } = context;
+  const { blockedActions = [], videoOffsetMs, hasScreenshot } = context;
   return {
     index,
     url: redactSensitiveQueryValues(observation.url),
@@ -28,6 +31,7 @@ export function buildRunStep(observation: CapturedObservation, index: number, co
     httpErrorCount: observation.httpErrors?.length ?? 0,
     ...(blockedActions.length > 0 ? { blockedActions: [...blockedActions] } : {}),
     ...(videoOffsetMs === undefined ? {} : { videoOffsetMs }),
+    ...(hasScreenshot ? { hasScreenshot } : {}),
   };
 }
 

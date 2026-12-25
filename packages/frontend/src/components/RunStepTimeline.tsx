@@ -1,7 +1,10 @@
 import type { Run, RunStep } from "@silly-rabbit/shared";
+import { useRef, useState } from "react";
 import { formatDateTime } from "../lib/formatDateTime.js";
 import { formatVideoOffset } from "../lib/formatVideoOffset.js";
 import { isTerminalStatus } from "../lib/queries.js";
+import { StepScreenshotDialog } from "./StepScreenshotDialog.js";
+import { StepThumbnail } from "./StepThumbnail.js";
 
 function describeErrors(step: RunStep): string | undefined {
   const parts: string[] = [];
@@ -15,6 +18,7 @@ function describeErrors(step: RunStep): string | undefined {
 }
 
 interface RunStepTimelineProps {
+  runId: string;
   steps: RunStep[];
   status: Run["status"];
   onSeek?: (step: RunStep) => void;
@@ -37,8 +41,21 @@ function StepSummary({ step, errors, seekOffsetMs }: { step: RunStep; errors: st
   );
 }
 
-export function RunStepTimeline({ steps, status, onSeek, activeStepIndex }: RunStepTimelineProps) {
+export function RunStepTimeline(props: RunStepTimelineProps) {
+  const { runId, steps, status, onSeek, activeStepIndex } = props;
   const isLive = !isTerminalStatus(status);
+  const [previewStep, setPreviewStep] = useState<RunStep | undefined>();
+  const triggerReference = useRef<HTMLButtonElement>(null);
+
+  function openPreview(step: RunStep, trigger: HTMLButtonElement): void {
+    triggerReference.current = trigger;
+    setPreviewStep(step);
+  }
+
+  function closePreview(): void {
+    setPreviewStep(undefined);
+    triggerReference.current?.focus();
+  }
 
   return (
     <section className="run-timeline" aria-label="Step timeline">
@@ -65,6 +82,7 @@ export function RunStepTimeline({ steps, status, onSeek, activeStepIndex }: RunS
                   <StepSummary step={step} errors={errors} seekOffsetMs={undefined} />
                 </div>
               )}
+              {step.hasScreenshot && <StepThumbnail runId={runId} step={step} onOpen={openPreview} />}
               {step.blockedActions && step.blockedActions.length > 0 && (
                 <ul className="run-timeline__blocked" aria-label={`Blocked actions on step ${step.index + 1}`}>
                   {step.blockedActions.map((blocked) => (
@@ -84,6 +102,7 @@ export function RunStepTimeline({ steps, status, onSeek, activeStepIndex }: RunS
           </li>
         )}
       </ol>
+      {previewStep && <StepScreenshotDialog runId={runId} step={previewStep} onClose={closePreview} />}
     </section>
   );
 }

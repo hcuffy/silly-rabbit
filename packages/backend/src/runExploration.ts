@@ -6,6 +6,7 @@ import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import type { ResolvedLoginState } from "./profileAuthentication.js";
 import { buildRunStep, buildRunVideoRequest } from "./runRecording.js";
+import { DEFAULT_STEP_SCREENSHOT_MAX_PER_RUN, DEFAULT_STEP_SCREENSHOT_STORAGE_CAP_BYTES, saveStepScreenshot } from "./stepScreenshotStore.js";
 import {
   assertAllowedUrl,
   assertNotDestructive,
@@ -53,7 +54,19 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
     agent,
     audit: resolveRunAudit(deps),
-    onObservation: (observation, index, context) => deps.runRepo.appendStep(run.id, buildRunStep(observation, index, context)),
+    stepThumbnails: { maxCount: deps.stepScreenshotMaxPerRun ?? DEFAULT_STEP_SCREENSHOT_MAX_PER_RUN },
+    onObservation: async (observation, index, context) => {
+      const { thumbnail, ...stepContext } = context;
+      const hasScreenshot =
+        thumbnail !== undefined &&
+        (await saveStepScreenshot(deps.screenshotDirectory, {
+          runId: run.id,
+          stepIndex: index,
+          image: thumbnail,
+          maxTotalBytes: deps.stepScreenshotStorageCapBytes ?? DEFAULT_STEP_SCREENSHOT_STORAGE_CAP_BYTES,
+        }));
+      await deps.runRepo.appendStep(run.id, buildRunStep(observation, index, { ...stepContext, hasScreenshot }));
+    },
     onBeforeNavigate: (url) => {
       assertAllowedUrl(url, deps.allowedDomains);
       assertNotProductionUrl(url, deps.productionUrlPatterns);

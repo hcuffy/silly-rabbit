@@ -5,6 +5,7 @@ import { assessPageAuthentication, navigateForAuthentication, type StoredLoginAp
 import type { CaptureHandle } from "../capture.js";
 import { createAgentSession, type ObservationContext } from "./agentSession.js";
 import { settlePage } from "../settlePage.js";
+import type { StepThumbnailOptions } from "../stepThumbnail.js";
 
 export interface AgentExploration {
   drive: (session: AgentPageSession) => Promise<void>;
@@ -27,6 +28,7 @@ export interface AgentExplorationInput {
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
   readVideoOffsetMs?: () => number | undefined;
+  stepThumbnails?: StepThumbnailOptions;
 }
 
 export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
@@ -57,6 +59,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
     onBeforeAction: input.onBeforeAction,
     onObservation: input.onObservation,
     readVideoOffsetMs: input.readVideoOffsetMs,
+    stepThumbnails: input.stepThumbnails,
   });
   await input.agent.drive(session);
   return session.observations();

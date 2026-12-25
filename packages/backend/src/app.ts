@@ -24,6 +24,7 @@ import type { FeatureDocumentRepo } from "./repos/featureDocumentRepo.js";
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
 import { registerSessionReplayRoutes } from "./sessionReplayRoutes.js";
+import { registerStepScreenshotRoutes } from "./stepScreenshotRoutes.js";
 import type { SessionReplayRunLifecycleDeps } from "./sessionReplayRunLifecycle.js";
 import { registerTargetProfileRoutes } from "./targetProfileRoutes.js";
 import { resolveActiveProfileForRequest } from "./targetProfileResolution.js";
@@ -200,6 +201,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerProviderRoutes(app, deps);
   registerAuthProfileRoutes(app, deps);
   registerRunReportRoutes(app, deps);
+  registerStepScreenshotRoutes(app, deps);
   const { videoDirectory } = deps;
   if (videoDirectory) {
     registerRunVideoRoutes(app, { ...deps, videoDirectory });
