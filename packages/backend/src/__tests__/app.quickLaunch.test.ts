@@ -132,6 +132,7 @@ describe("quick launch — pillars, auth profiles and downloadable audit reports
   it("requires a session for the new routes", async () => {
     expect((await app.inject({ method: "GET", url: "/auth-profiles" })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/runs/anything/report" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/runs/anything/report?format=html" })).statusCode).toBe(401);
   });
 
   it("lists auth profile names only, hiding broken-looking entries, symlinks and file contents", async () => {
@@ -194,7 +195,15 @@ describe("quick launch — pillars, auth profiles and downloadable audit reports
     expect(report.run).toMatchObject({ id: runId, authProfile: "work-login", pillars: ["security"] });
     expect(report.findings.activeCount).toBeGreaterThan(0);
 
-    for (const body of [markdown.body, json.body]) {
+    const html = await injectAuthed({ method: "GET", url: `/runs/${runId}/report?format=html` });
+    expect(html.statusCode).toBe(200);
+    expect(html.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(html.headers["content-disposition"]).toBe(`attachment; filename="silly-rabbit-run-${runId}.html"`);
+    expect(html.headers["x-content-type-options"]).toBe("nosniff");
+    expect(html.headers["content-security-policy"]).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:");
+    expect(html.body).toContain("<h1>Silly Rabbit audit report</h1>");
+
+    for (const body of [markdown.body, json.body, html.body]) {
       expect(body).not.toContain(SECRET_QUERY_VALUE);
       expect(body).not.toContain(SECRET_COOKIE_VALUE);
       expect(body).not.toContain(PROFILE_COOKIE_SECRET);

@@ -20,6 +20,13 @@ export function RunReportExport({ runId }: { runId: string }) {
         onClick={() => download.mutate({ runId, format: "json" })}>
         {pendingFormat === "json" ? "Exporting…" : "Export JSON"}
       </button>
+      <button
+        type="button"
+        className="button button--secondary"
+        disabled={download.isPending}
+        onClick={() => download.mutate({ runId, format: "html" })}>
+        {pendingFormat === "html" ? "Exporting…" : "Download HTML"}
+      </button>
       {download.isError && (
         <p className="form-error" role="alert">
           {download.error.message}

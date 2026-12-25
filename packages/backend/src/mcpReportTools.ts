@@ -9,7 +9,7 @@ export function registerMcpReportTools(server: McpServer, deps: McpToolDeps): vo
     {
       title: "Export a run's audit report",
       description:
-        "Read-only. Render a clean, self-contained audit report for a run (completed or in progress) as Markdown or JSON: " +
+        "Read-only. Render a clean, self-contained audit report for a run (completed or in progress) as Markdown, JSON or standalone HTML: " +
         "run metadata, performance summary, active findings grouped by category and severity, and resolved/dismissed counts. " +
         "URLs are redacted of sensitive query values; no cookies, headers or environment values are ever included. format defaults to markdown.",
       inputSchema: { runId: z.string(), format: z.enum(REPORT_FORMATS).optional() },

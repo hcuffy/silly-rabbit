@@ -1,20 +1,7 @@
 import type { PerformanceSummary } from "@silly-rabbit/shared";
 import { TEST_PILLAR_LABELS } from "@silly-rabbit/shared";
-import dayjs from "dayjs";
-import utc from "dayjs/plugin/utc.js";
-import type { ReportCategory, ReportFinding, ReportRunMetadata, RunReport } from "./runReportData.js";
-
-dayjs.extend(utc);
-
-const CATEGORY_HEADINGS: Record<ReportCategory, string> = {
-  SECURITY: "Security",
-  PERFORMANCE: "Performance",
-  UI_UX: "UI/UX",
-  FUNCTIONAL: "Functional",
-};
-
-const TIMESTAMP_FORMAT = "YYYY-MM-DD HH:mm:ss [UTC]";
-const SECONDS_PER_MINUTE = 60;
+import type { ReportFinding, ReportRunMetadata, RunReport } from "./runReportData.js";
+import { CATEGORY_HEADINGS, formatDuration, formatMetric, formatTimestamp } from "./runReportText.js";
 
 const MARKDOWN_SPECIAL_CHARACTERS = /[\\`*_[\]()!#|<>~&]/g;
 
@@ -32,16 +19,6 @@ function inlineCode(text: string): string {
 
 function tableCode(text: string): string {
   return inlineCode(text.replaceAll("|", "\\|"));
-}
-
-function formatTimestamp(iso: string): string {
-  return dayjs(iso).utc().format(TIMESTAMP_FORMAT);
-}
-
-function formatDuration(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-  const seconds = totalSeconds % SECONDS_PER_MINUTE;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 
 function table(headers: readonly string[], rows: readonly (readonly string[])[]): string[] {
@@ -88,10 +65,6 @@ function modelsSection(run: ReportRunMetadata): string[] {
     `$${entry.costUsd.toFixed(4)}`,
   ]);
   return ["", "### Models", "", ...table(["Model", "Provider", "Calls", "Input tokens", "Output tokens", "Cost"], rows)];
-}
-
-function formatMetric(value: number | undefined, unit: string): string {
-  return value === undefined ? "n/a" : `${Number.isInteger(value) ? value : value.toFixed(3)}${unit}`;
 }
 
 function performanceSection(summary: PerformanceSummary | undefined): string[] {
