@@ -209,6 +209,17 @@ export async function cancelProfileLoginCapture(captureKey: string, captureId: s
   await record.session.close();
 }
 
+export function isProfileCaptureSaving(profileId: string): boolean {
+  return captureRecords.get(profileId)?.status === "SAVING";
+}
+
+export async function cancelActiveProfileCapture(profileId: string): Promise<void> {
+  const record = captureRecords.get(profileId);
+  if (record?.status === "AWAITING_LOGIN") {
+    await cancelProfileLoginCapture(profileId, record.captureId);
+  }
+}
+
 export async function closeAllLoginCaptures(): Promise<void> {
   const records = [...captureRecords.values()];
   captureRecords.clear();

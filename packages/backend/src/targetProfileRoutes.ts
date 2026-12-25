@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "./app.js";
+import { cancelActiveProfileCapture, isProfileCaptureSaving } from "./loginCaptureRegistry.js";
 import { removeProfileLogin } from "./profileLoginRemoval.js";
 import type { ActiveTargetProfileRepo } from "./repos/activeTargetProfileRepo.js";
 import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
@@ -145,6 +146,10 @@ export function registerTargetProfileRoutes(app: FastifyInstance, deps: AppDeps)
       return reply.status(409).send({ error: "cannot delete the active target profile — deactivate it first" });
     }
 
+    if (isProfileCaptureSaving(request.params.id)) {
+      return reply.status(409).send({ error: "a login capture is being saved for this profile — try again in a moment" });
+    }
+    await cancelActiveProfileCapture(request.params.id);
     await targetProfileRepo.delete(request.params.id);
     if (deps.storageStateDirectory) {
       await removeProfileLogin(existing, { targetProfileRepo, storageStateDirectory: deps.storageStateDirectory });

@@ -23,7 +23,7 @@ import {
   startProfileLoginCapture,
 } from "./loginCaptureRegistry.js";
 import { resolveLoginState } from "./profileAuthentication.js";
-import { linkProfileLogin, removeProfileLogin } from "./profileLoginRemoval.js";
+import { linkProfileLogin, removeProfileLogin, savedLoginExists } from "./profileLoginRemoval.js";
 import { RunCapacityError, reserveRunSlot } from "./orchestrator.js";
 import type { TargetProfileRepo } from "./repos/targetProfileRepo.js";
 import { assertAllowedUrl, assertNotProductionUrl, buildNavigationAllowedCheck, SafetyViolation } from "./safety.js";
@@ -151,10 +151,12 @@ export function registerLoginStateRoutes(app: FastifyInstance, deps: LoginStateR
       assertNotProductionUrl(loginUrl, deps.productionUrlPatterns);
       const requestedName = body.data.authProfileName;
       const authProfileName = requestedName ?? (await resolveProfileLoginName(storageStateDirectory, profile));
+      const recapturesLinkedLogin =
+        !requestedName && profile.authProfile !== undefined && (await savedLoginExists(storageStateDirectory, profile.authProfile));
       const capture = await startProfileLoginCapture({
         profileId: profile.id,
         authProfileName,
-        overwrite: body.data.overwrite ?? (!requestedName && profile.authProfile !== undefined),
+        overwrite: body.data.overwrite ?? recapturesLinkedLogin,
         onSaved: () => linkProfileLogin(profile.id, authProfileName, { targetProfileRepo, storageStateDirectory }),
         loginUrl,
         allowedDomains: profile.allowedDomains,

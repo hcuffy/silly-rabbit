@@ -1,7 +1,7 @@
 import type { AuthOutcome } from "@silly-rabbit/shared";
 import { access, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { type InjectOptions, type LightMyRequestResponse } from "fastify";
+import type { InjectOptions, LightMyRequestResponse } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { closeAllLoginCaptures } from "../loginCaptureRegistry.js";
 import { startLoginStateHarness, type LoginStateHarness, type CaptureResponseBody } from "./loginStateHarness.js";

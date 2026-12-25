@@ -15,6 +15,7 @@ import {
   startProfileLoginCapture,
   type LoginCaptureView,
 } from "./loginCaptureRegistry.js";
+import { savedLoginExists, unlinkSavedLogin } from "./profileLoginRemoval.js";
 import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "./safety.js";
 import { withActiveProfileOverrides } from "./targetProfileResolution.js";
 
@@ -97,6 +98,7 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
       const { allowedDomains } = await withActiveProfileOverrides(deps);
       assertAllowedUrl(targetUrl, allowedDomains);
       assertNotProductionUrl(targetUrl, deps.productionUrlPatterns);
+      const replacesExistingLogin = await savedLoginExists(storageStateDirectory, name);
       const capture = await startProfileLoginCapture({
         authProfileName: name,
         loginUrl: targetUrl,
@@ -107,6 +109,9 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
         storageStateDirectory,
         headless: deps.loginCaptureHeadless,
       });
+      if (!replacesExistingLogin && deps.targetProfileRepo) {
+        await unlinkSavedLogin(name, deps.targetProfileRepo);
+      }
       return reply.status(202).send(toCaptureView(capture, name));
     } catch (error) {
       return sendKnownError(reply, error);
@@ -120,6 +125,9 @@ export function registerAuthProfileRoutes(app: FastifyInstance, deps: AuthProfil
     }
     if (isAuthProfileCaptureActive(name.data)) {
       return reply.status(409).send({ error: `a login capture is in progress for ${name.data}` });
+    }
+    if (deps.targetProfileRepo) {
+      await unlinkSavedLogin(name.data, deps.targetProfileRepo);
     }
     try {
       await deleteAuthProfile(storageStateDirectory, name.data);

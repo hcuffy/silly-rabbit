@@ -39,6 +39,7 @@ export interface CaptureResponseBody {
 export interface LoginStateHarness {
   target: AuthTargetFixture;
   storageStateDirectory: string;
+  targetProfileRepo: TargetProfileRepo;
   app: FastifyInstance;
   injectAuthed: (options: InjectOptions) => Promise<LightMyRequestResponse>;
   createProfile: (overrides?: Record<string, unknown>) => Promise<string>;
@@ -52,6 +53,7 @@ export async function startLoginStateHarness(): Promise<LoginStateHarness> {
   const target = await startAuthTargetFixture();
   const storageStateDirectory = await mkdtemp(join(tmpdir(), "silly-rabbit-login-state-routes-"));
 
+  const targetProfileRepo = new TargetProfileRepo(connection.db, "c".repeat(64));
   const deps: AppDeps = {
     runRepo: new RunRepo(connection.db),
     findingRepo: new FindingRepo(connection.db),
@@ -62,7 +64,7 @@ export async function startLoginStateHarness(): Promise<LoginStateHarness> {
     featureDocumentRepo: new FeatureDocumentRepo(connection.db),
     sessionRecordingRepo: new SessionRecordingRepo(connection.db),
     sessionReplayRunRepo: new SessionReplayRunRepo(connection.db),
-    targetProfileRepo: new TargetProfileRepo(connection.db, "c".repeat(64)),
+    targetProfileRepo,
     activeTargetProfileRepo: new ActiveTargetProfileRepo(connection.db),
     reproSpecDirectory: await mkdtemp(join(tmpdir(), "silly-rabbit-repro-ls-")),
     screenshotDirectory: await mkdtemp(join(tmpdir(), "silly-rabbit-screenshot-ls-")),
@@ -115,5 +117,5 @@ export async function startLoginStateHarness(): Promise<LoginStateHarness> {
     await mongod.stop();
   }
 
-  return { target, storageStateDirectory, app, injectAuthed, createProfile, captureAndConfirm, close };
+  return { target, storageStateDirectory, targetProfileRepo, app, injectAuthed, createProfile, captureAndConfirm, close };
 }

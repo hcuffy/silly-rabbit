@@ -1,9 +1,10 @@
 import { saveLoginState } from "@silly-rabbit/driver";
 import type { AuthOutcome } from "@silly-rabbit/shared";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { closeAllLoginCaptures } from "../loginCaptureRegistry.js";
+import { linkProfileLogin } from "../profileLoginRemoval.js";
 import { startLoginStateHarness, type LoginStateHarness, type CaptureResponseBody } from "./loginStateHarness.js";
 
 describe("login-state routes — the linked saved login", () => {
@@ -116,4 +117,75 @@ describe("login-state routes — the linked saved login", () => {
     const state = await injectAuthed({ method: "GET", url: `/target-profiles/${profileId}/login-state` });
     expect(state.json()).toEqual({ configured: false, metadata: null });
   }, 30_000);
+
+  async function captureQuickLaunchLogin(name: string): Promise<string> {
+    const payload = { name, targetUrl: `${target.baseUrl}/sso` };
+    const started = await injectAuthed({ method: "POST", url: "/auth-profiles/capture", payload });
+    const { captureId } = started.json<CaptureResponseBody>();
+    await injectAuthed({ method: "POST", url: `/auth-profiles/${name}/capture/${captureId}/confirm` });
+    const path = join(storageStateDirectory, `${name}.json`);
+    await writeFile(path, JSON.stringify({ cookies: [], origins: [] }));
+    return path;
+  }
+
+  it.each([
+    ["through the saved-login list", "staging", (name: string) => injectAuthed({ method: "DELETE", url: `/auth-profiles/${name}` })],
+    ["by hand", "staging-by-hand", (name: string) => rm(join(storageStateDirectory, `${name}.json`))],
+  ])(
+    "a login removed %s and reused by Quick Launch is neither overwritten nor deleted by the profile",
+    async (_label, name, remove) => {
+      const profileId = await createProfile({ name });
+      await captureAndConfirm(profileId);
+      await remove(name);
+      const quickLaunchPath = await captureQuickLaunchLogin(name);
+      const contents = await readFile(quickLaunchPath, "utf8");
+
+      expect((await captureAndConfirm(profileId)).statusCode).toBe(200);
+      expect(await readFile(quickLaunchPath, "utf8")).toBe(contents);
+      await injectAuthed({ method: "DELETE", url: `/target-profiles/${profileId}` });
+
+      expect(await readFile(quickLaunchPath, "utf8")).toBe(contents);
+    },
+    60_000,
+  );
+
+  it("cancels an active capture when its target profile is deleted, leaving no session file", async () => {
+    const profileId = await createProfile({ name: "deleted-mid-capture" });
+    const started = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture` });
+    const { captureId } = started.json<CaptureResponseBody>();
+
+    expect((await injectAuthed({ method: "DELETE", url: `/target-profiles/${profileId}` })).statusCode).toBe(204);
+    const confirmed = await injectAuthed({ method: "POST", url: `/target-profiles/${profileId}/login-state/capture/${captureId}/confirm` });
+
+    expect(confirmed.statusCode).toBe(409);
+    await expect(access(join(storageStateDirectory, "deleted-mid-capture.json"))).rejects.toThrow();
+  }, 30_000);
+
+  it("rolls back the saved file when the profile is gone by the time the capture links it", async () => {
+    const path = join(storageStateDirectory, "orphaned.json");
+    await writeFile(path, JSON.stringify({ cookies: [], origins: [] }));
+
+    const linking = linkProfileLogin(crypto.randomUUID(), "orphaned", { targetProfileRepo: harness.targetProfileRepo, storageStateDirectory });
+
+    await expect(linking).rejects.toThrow(/deleted while its login was being captured/);
+    await expect(access(path)).rejects.toThrow();
+  });
+
+  it("treats linked names differing only in case as the same saved login", async () => {
+    const first = await createProfile();
+    const second = await createProfile();
+    for (const [profileId, authProfileName] of [
+      [first, "Cased-Login"],
+      [second, "cased-login"],
+    ]) {
+      const url = `/target-profiles/${profileId}/login-state/capture`;
+      const started = await injectAuthed({ method: "POST", url, payload: { authProfileName, overwrite: true } });
+      const { captureId } = started.json<CaptureResponseBody>();
+      await injectAuthed({ method: "POST", url: `${url}/${captureId}/confirm` });
+    }
+
+    await injectAuthed({ method: "DELETE", url: `/target-profiles/${first}` });
+
+    await expect(access(join(storageStateDirectory, "Cased-Login.json"))).resolves.toBeUndefined();
+  }, 60_000);
 });

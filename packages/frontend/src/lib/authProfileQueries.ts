@@ -40,7 +40,10 @@ export function useConfirmAuthProfileCapture(name: string, captureId: string | u
   const queryClient = useQueryClient();
   return useMutation<AuthProfileCaptureView, Error, void>({
     mutationFn: () => confirmAuthProfileCapture(name, captureId as string),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTH_PROFILES_QUERY_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["loginState"] });
+      return queryClient.invalidateQueries({ queryKey: AUTH_PROFILES_QUERY_KEY });
+    },
   });
 }
 
