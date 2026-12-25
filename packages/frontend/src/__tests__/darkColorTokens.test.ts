@@ -67,6 +67,14 @@ describe("dark-theme tokens", () => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
   });
 
+  it("colors placeholders with --text-muted at full opacity, which clears 4.5:1 on inputs", () => {
+    const placeholder = css.match(/^::placeholder \{([^}]*)\}/m)?.[1];
+
+    expect(placeholder).toContain("color: var(--text-muted);");
+    expect(placeholder).toContain("opacity: 1;");
+    expect(contrast("text-muted", "surface")).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("leaves no literal color outside the token blocks except the video letterbox", () => {
     const rules = css.replace(/^:root[^{]*\{[^}]*\}/gm, "").replace(/:root:not\([^{]*\{[^}]*\}/g, "");
     expect(rules.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g)).toEqual(["#000"]);

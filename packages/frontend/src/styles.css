@@ -164,7 +164,7 @@ body {
 
 .app-shell__collapse-toggle {
   background: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   color: var(--text-muted);
   border-radius: var(--radius-sm);
   width: 1.5rem;
@@ -335,9 +335,13 @@ input[type="checkbox"]:focus-visible,
   padding: var(--space-2);
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-color: var(--control-border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .new-run-form textarea:focus-visible,
@@ -1362,7 +1366,7 @@ input[type="checkbox"]:focus-visible,
 
 .provider-readiness__toggle {
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-muted);
@@ -1608,7 +1612,7 @@ input[type="checkbox"]:focus-visible,
 
 .filter-pills__button {
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);

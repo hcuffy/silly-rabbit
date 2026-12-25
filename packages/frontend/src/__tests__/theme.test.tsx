@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeToggle } from "../components/ThemeToggle.js";
-import { getThemePreference, initializeTheme, setThemePreference, THEME_STORAGE_KEY } from "../lib/theme.js";
+import { getThemePreference, initializeTheme, setThemePreference, subscribeThemePreference, THEME_STORAGE_KEY } from "../lib/theme.js";
 
 const BOOT_SCRIPT = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "public", "theme-boot.js"), "utf-8");
 
@@ -136,6 +136,49 @@ describe("ThemeToggle", () => {
 
     expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeInTheDocument();
     expect(screen.queryByText("Theme: System")).not.toBeInTheDocument();
+  });
+});
+
+function changeInOtherTab(key: string | null, newValue: string | null) {
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key, newValue })));
+}
+
+describe("cross-tab sync", () => {
+  it("follows a theme chosen in another tab and updates the toggle label", () => {
+    stubSystemScheme(false);
+    const cleanup = initializeTheme();
+    render(<ThemeToggle collapsed={false} iconSize={18} />);
+
+    changeInOtherTab(THEME_STORAGE_KEY, "dark");
+    expect(appliedTheme()).toBe("dark");
+    expect(screen.getByText("Theme: Dark")).toBeInTheDocument();
+
+    changeInOtherTab("unrelated", "light");
+    expect(appliedTheme()).toBe("dark");
+
+    changeInOtherTab(null, null);
+    expect(appliedTheme()).toBe("light");
+    expect(screen.getByText("Theme: System")).toBeInTheDocument();
+    cleanup();
+  });
+
+  it("stops listening after cleanup", () => {
+    stubSystemScheme(false);
+    initializeTheme()();
+
+    changeInOtherTab(THEME_STORAGE_KEY, "dark");
+    expect(getThemePreference()).toBe("system");
+    expect(appliedTheme()).toBe("light");
+  });
+
+  it("stops notifying a subscriber once it unsubscribes", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeThemePreference(listener);
+    setThemePreference("dark");
+    unsubscribe();
+    setThemePreference("light");
+
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });
 

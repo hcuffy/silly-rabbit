@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
-import { useState } from "react";
-import { getThemePreference, setThemePreference, type ThemePreference } from "../lib/theme.js";
+import { useSyncExternalStore } from "react";
+import { getThemePreference, setThemePreference, subscribeThemePreference, type ThemePreference } from "../lib/theme.js";
 
 interface ThemeOption {
   label: string;
@@ -20,20 +20,12 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ collapsed, iconSize }: ThemeToggleProps) {
-  const [preference, setPreference] = useState(getThemePreference);
+  const preference = useSyncExternalStore(subscribeThemePreference, getThemePreference);
   const { label, Icon, next } = THEME_OPTIONS[preference];
   const description = `Theme: ${label}. Switch to ${THEME_OPTIONS[next].label}`;
 
   return (
-    <button
-      type="button"
-      className="app-shell__theme-toggle"
-      aria-label={description}
-      title={description}
-      onClick={() => {
-        setThemePreference(next);
-        setPreference(next);
-      }}>
+    <button type="button" className="app-shell__theme-toggle" aria-label={description} title={description} onClick={() => setThemePreference(next)}>
       <Icon size={iconSize} aria-hidden="true" />
       {!collapsed && `Theme: ${label}`}
     </button>
