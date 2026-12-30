@@ -9,6 +9,7 @@ export interface AuditSignal {
   severity: AuditSeverity;
   signature: string;
   summary: string;
+  route?: string;
 }
 
 export interface PageMetrics {

@@ -6,6 +6,7 @@ import { attachSecurityObserver, type SecurityObserver } from "./securityObserve
 
 export interface AuditCollection {
   signals: AuditSignal[];
+  headerCheckedRoutes?: string[];
   performanceSample?: PagePerformanceSample;
 }
 
@@ -22,9 +23,10 @@ export async function attachAudit(page: Page, config: AuditConfig): Promise<Audi
 
   return {
     async collect() {
-      const [securitySignals, performanceCollection] = await Promise.all([security?.collect() ?? [], performance?.collect()]);
+      const [securityCollection, performanceCollection] = await Promise.all([security?.collect(), performance?.collect()]);
       return {
-        signals: [...securitySignals, ...(performanceCollection?.signals ?? [])],
+        signals: [...(securityCollection?.signals ?? []), ...(performanceCollection?.signals ?? [])],
+        headerCheckedRoutes: securityCollection?.headerCheckedRoutes,
         performanceSample: performanceCollection?.sample,
       };
     },

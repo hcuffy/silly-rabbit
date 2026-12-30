@@ -1,4 +1,5 @@
 import {
+  documentRoute,
   evaluateCookies,
   evaluateDocumentHeaders,
   evaluateMixedContent,
@@ -15,8 +16,13 @@ import type { Page, Response } from "playwright";
 import { isMainFrameNavigation, pageUrlOf } from "./requestContext.js";
 import { createSignalCollector } from "./signalCollector.js";
 
+export interface SecurityCollection {
+  signals: AuditSignal[];
+  headerCheckedRoutes: string[];
+}
+
 export interface SecurityObserver {
-  collect(): Promise<AuditSignal[]>;
+  collect(): Promise<SecurityCollection>;
 }
 
 const OPENER_LINK_COUNT_SCRIPT = `Array.from(document.querySelectorAll('a[target="_blank"]')).filter((link) => {
@@ -26,6 +32,7 @@ const OPENER_LINK_COUNT_SCRIPT = `Array.from(document.querySelectorAll('a[target
 
 export function attachSecurityObserver(page: Page): SecurityObserver {
   const collector = createSignalCollector();
+  const checkedRoutes = new Set<string>();
 
   const inspectErrorBody = async (response: Response): Promise<void> => {
     const headers = response.headers();
@@ -46,6 +53,9 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
     if (isMainFrameNavigation(page, request) && (status < 300 || status >= 400)) {
       for (const signal of evaluateDocumentHeaders({ url: response.url(), headers: response.headers() })) {
         collector.record(signal);
+      }
+      if (status < 300 && response.url().startsWith("http")) {
+        checkedRoutes.add(documentRoute(response.url()));
       }
     }
     if (status >= 500) {
@@ -87,7 +97,9 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
         collector.record(signal);
       }
       await Promise.allSettled([collectCookieSignals(), collectOpenerLinkSignal()]);
-      return collector.drain();
+      const headerCheckedRoutes = [...checkedRoutes];
+      checkedRoutes.clear();
+      return { signals: collector.drain(), headerCheckedRoutes };
     },
   };
 }

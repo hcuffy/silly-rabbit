@@ -19,6 +19,7 @@ export interface CapturedObservation {
   loadFailed?: boolean;
   screenshotBuffer?: Buffer;
   auditSignals?: AuditSignal[];
+  headerCheckedRoutes?: string[];
   performanceSample?: PagePerformanceSample;
 }
 
