@@ -21,6 +21,7 @@ import { captureObservation, type CaptureHandle } from "../capture.js";
 import { captureStepThumbnail, type StepThumbnailOptions } from "../stepThumbnail.js";
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
+import { leaveExcludedRoute } from "./excludedRoute.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
 import { settlePage } from "../settlePage.js";
 
@@ -45,6 +46,7 @@ export interface AgentSessionOptions {
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
   readVideoOffsetMs?: () => number | undefined;
   stepThumbnails?: StepThumbnailOptions;
+  takeExcludedVisit?: () => boolean;
 }
 
 export interface DriverAgentSession extends AgentPageSession {
@@ -88,6 +90,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           allowedActions: options.allowedActions,
           onBeforeNavigate: options.onBeforeNavigate,
           onBeforeAction: options.onBeforeAction,
+          takeExcludedVisit: options.takeExcludedVisit,
         },
         actions,
       );
@@ -97,6 +100,9 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           .map((outcome) => ({ kind: outcome.kind, description: outcome.description, reason: outcome.detail ?? "blocked" })),
       );
       await settlePage(page);
+      if (await leaveExcludedRoute(page, before.url, options.takeExcludedVisit)) {
+        await settlePage(page);
+      }
       const afterAria = await readAria(page);
       const transition = compareStates(
         before,
