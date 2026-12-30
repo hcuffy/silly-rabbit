@@ -43,3 +43,19 @@ export function findActiveStepIndex(steps: readonly { index: number; videoOffset
   }
   return activeIndex;
 }
+
+export function findAdjacentStep<Step extends { index: number; videoOffsetMs?: number }>(
+  steps: readonly Step[],
+  activeIndex: number | undefined,
+  direction: "previous" | "next",
+): Step | undefined {
+  const activeOffsetMs = steps.find((step) => step.index === activeIndex)?.videoOffsetMs ?? -1;
+  const ordered = steps
+    .filter((step) => step.videoOffsetMs !== undefined)
+    .toSorted((left, right) => (left.videoOffsetMs ?? 0) - (right.videoOffsetMs ?? 0));
+  if (direction === "previous") {
+    return ordered.findLast((step) => (step.videoOffsetMs ?? 0) < activeOffsetMs);
+  }
+  const nextOffsetMs = ordered.find((step) => (step.videoOffsetMs ?? 0) > activeOffsetMs)?.videoOffsetMs;
+  return ordered.findLast((step) => step.videoOffsetMs === nextOffsetMs);
+}
