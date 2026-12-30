@@ -77,6 +77,59 @@ describe("maskText — masking golden fixtures (engine-spec §6, §4 B.1/B.2)", 
   );
 });
 
+describe("maskText — clock times versus plain number pairs", () => {
+  it.each(["10 20", "12 30", "23 59", "Rows 10 20", "Seats 15 45 available"])("keeps the number pair in %s", (input) => {
+    expect(maskText(input)).not.toContain("<TIME>");
+    for (const number of input.match(/\d+/g) ?? []) {
+      expect(maskText(input)).toContain(number);
+    }
+  });
+
+  it("changes the masked text when a plain number pair changes", () => {
+    expect(maskText("10 20 items")).not.toBe(maskText("15 30 items"));
+  });
+
+  it.each(["00:00", "14:35", "23:59", "07 05"])("masks the real clock time %s", (input) => {
+    expect(maskText(input)).toBe("<TIME>");
+  });
+
+  it.each(["14 35 Uhr", "10 20Uhr", "11 45 am", "12 30 p.m."])("masks the space-separated time with a marker in %s", (input) => {
+    expect(maskText(input)).toMatch(/^<TIME>/);
+    expect(maskText(input)).not.toMatch(/\d/);
+  });
+
+  it("masks a space-separated time that follows a date", () => {
+    expect(maskText("25.07.2026 14 35")).toBe("<TIME> <TIME>");
+    expect(maskText("25/07/2026, 14 35")).toBe("<TIME> <TIME> <TEXT>");
+  });
+
+  it("does not read a number pair followed by an ordinary word as a marked time", () => {
+    expect(maskText("10 20 amber")).toBe("10 20 <TEXT>");
+  });
+});
+
+describe("maskText — abbreviated English relative times", () => {
+  it.each(["1 sec ago", "30 secs ago", "1 min ago", "5 mins ago", "5 min. ago", "1 hr ago", "3 hrs ago", "2 wks ago", "4 mos ago", "1 yr ago"])(
+    "masks %s",
+    (input) => {
+      expect(maskText(input)).toBe("<TIME>");
+    },
+  );
+
+  it.each(["45s ago", "10m ago", "3h ago", "2d ago", "1w ago"])("masks the compact form %s", (input) => {
+    expect(maskText(input)).toBe("<TIME>");
+  });
+
+  it("masks abbreviated future times and inline phrases", () => {
+    expect(maskText("in 5 mins")).toBe("<TIME>");
+    expect(maskText("Synced 3 hrs ago")).toBe("<TIME> <TEXT>");
+  });
+
+  it.each(["5 m ago", "3 secrets ago", "5 mins", "in 5 minor"])("leaves %s unmasked", (input) => {
+    expect(maskText(input)).not.toContain("<TIME>");
+  });
+});
+
 describe("maskErrorMessage — dedup-signature masking (engine-spec §5 C.1)", () => {
   it("masks stack line:col and other numbers, unlike maskText", () => {
     const a = maskErrorMessage("TypeError: x is undefined at app.js:42:7");

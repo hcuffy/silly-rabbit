@@ -8,8 +8,10 @@ export function isTransientNode(node: AriaNode): boolean {
 
 const ISO_TIMESTAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\b/g;
 const SIMPLE_DATE = /\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b/g;
-const RELATIVE_TIME_AGO = /\b\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b/gi;
-const RELATIVE_TIME_IN = /\bin\s+\d+\s+(?:second|minute|hour|day|week|month|year)s?\b/gi;
+const ENGLISH_TIME_UNITS = "(?:second|minute|hour|day|week|month|year)s?";
+const ABBREVIATED_TIME_UNITS = "(?:sec|min|hr|wk|mo|yr)s?";
+const RELATIVE_TIME_AGO = new RegExp(`\\b\\d+(?:\\s+${ENGLISH_TIME_UNITS}|\\s*${ABBREVIATED_TIME_UNITS}\\.?|[smhdw])\\s+ago\\b`, "gi");
+const RELATIVE_TIME_IN = new RegExp(`\\bin\\s+\\d+(?:\\s+${ENGLISH_TIME_UNITS}|\\s*${ABBREVIATED_TIME_UNITS})\\b`, "gi");
 const RELATIVE_TIME_NOW = /\bjust now\b/gi;
 
 const GERMAN_TIME_UNITS = "Sekunden?|Minuten?|Stunden?|Tage?n?|Wochen?|Monate?n?|Jahre?n?";
@@ -17,14 +19,14 @@ const RELATIVE_TIME_AGO_DE = new RegExp(`\\bvor\\s+\\d+\\s+(?:${GERMAN_TIME_UNIT
 const RELATIVE_TIME_IN_DE = new RegExp(`\\bin\\s+\\d+\\s+(?:${GERMAN_TIME_UNITS})\\b`, "gi");
 const RELATIVE_TIME_NOW_DE = /\bgerade eben\b/gi;
 
-// Digit-adjacency lookaround, not \b: a locale suffix glued with no separator (e.g. German
-// "08:35Uhr") is a word→word transition, so \b never fires and the match silently fails.
-// ISO_TIMESTAMP/SIMPLE_DATE/relative-time/ID_PATTERNS above are still \b-bounded and share this
-// risk class in theory — none has a confirmed real-target trigger yet, so left as-is.
-const BARE_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])[:\s][0-5]\d(?!\d)/g;
+const CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3]):[0-5]\d(?!\d)/g;
+const ZERO_PADDED_SPACED_CLOCK_TIME = /(?<!\d)0\d\s[0-5]\d(?!\d)/g;
+const MARKED_SPACED_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])\s[0-5]\d(?=\s*(?:uhr|[ap]\.?m(?![a-z])))/gi;
+const DATED_SPACED_CLOCK_TIME = /(?<=\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s+)(?:[01]\d|2[0-3])\s[0-5]\d(?!\d)/g;
 
 export const TIME_PATTERNS = [
   ISO_TIMESTAMP,
+  DATED_SPACED_CLOCK_TIME,
   SIMPLE_DATE,
   RELATIVE_TIME_AGO,
   RELATIVE_TIME_IN,
@@ -32,7 +34,9 @@ export const TIME_PATTERNS = [
   RELATIVE_TIME_AGO_DE,
   RELATIVE_TIME_IN_DE,
   RELATIVE_TIME_NOW_DE,
-  BARE_CLOCK_TIME,
+  CLOCK_TIME,
+  ZERO_PADDED_SPACED_CLOCK_TIME,
+  MARKED_SPACED_CLOCK_TIME,
 ];
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
