@@ -513,8 +513,21 @@ input[type="checkbox"]:focus-visible,
 
 .run-id {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+}
+
+.run-id__fallback {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: var(--space-1);
+}
+
+.run-id__full {
+  font-family: var(--font-mono);
+  max-width: 100%;
 }
 
 .run-id__short {
