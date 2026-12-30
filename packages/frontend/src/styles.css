@@ -420,7 +420,7 @@ input[type="checkbox"]:focus-visible,
   background: var(--accent);
   color: var(--on-accent);
 }
-.button--primary:hover:not(:disabled) {
+.button--primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent-hover);
 }
 
@@ -429,7 +429,7 @@ input[type="checkbox"]:focus-visible,
   color: var(--text);
   border-color: var(--control-border);
 }
-.button--secondary:hover:not(:disabled) {
+.button--secondary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--surface-alt);
 }
 
@@ -438,11 +438,12 @@ input[type="checkbox"]:focus-visible,
   color: var(--tint-critical-text);
   border-color: var(--tint-critical-text);
 }
-.button--destructive:hover:not(:disabled) {
+.button--destructive:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--tint-critical-bg-hover);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   background: var(--tint-neutral-bg);
   color: var(--text-muted);
   border-color: var(--border);
@@ -451,6 +452,30 @@ input[type="checkbox"]:focus-visible,
 
 .form-error {
   color: var(--tint-critical-text);
+}
+
+.run-history__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.run-history__filters label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.run-history__filters input,
+.run-history__filters select {
+  font: inherit;
+  padding: var(--space-2);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
 }
 
 .run-history {
