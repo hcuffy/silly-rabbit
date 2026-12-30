@@ -119,7 +119,12 @@ describe("executeHappyPathCheck (explorer-spec §8.1/§8.2/§8.4, real chromium)
     });
 
     expect(result.finding).toBeUndefined();
-    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "happy", result: "passed", confirmedScreenId: expect.any(String) as string });
+    expect(result.checkOutcome).toEqual({
+      hypothesisId: HYPOTHESIS_ID,
+      check: "happy",
+      result: "passed",
+      confirmedScreenId: expect.any(String) as string,
+    });
   });
 
   it("a confident fail produces a REGRESSION Finding, checkOutcome result 'failed' (§8.2 contract)", async () => {
