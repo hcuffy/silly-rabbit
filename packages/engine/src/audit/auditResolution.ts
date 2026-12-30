@@ -2,7 +2,7 @@ import type { AuditConfig, Finding } from "@silly-rabbit/shared";
 import { isAuditFindingType } from "../dedup.js";
 import { addOccurrence } from "../recurrence.js";
 
-export type AuditCategoryToggles = Pick<AuditConfig, "securityEnabled" | "performanceEnabled">;
+export type AuditCategoryToggles = Pick<AuditConfig, "securityEnabled" | "performanceEnabled"> & Partial<Pick<AuditConfig, "accessibilityEnabled">>;
 
 export interface StaleAuditFindingsInput {
   existingFindings: readonly Finding[];
@@ -17,6 +17,9 @@ export interface StaleAuditFindingsInput {
 function isCategoryEnabled(type: Finding["type"], audit: AuditCategoryToggles | undefined): boolean {
   if (type === "SECURITY") {
     return audit?.securityEnabled === true;
+  }
+  if (type === "ACCESSIBILITY") {
+    return audit?.accessibilityEnabled === true;
   }
   return type === "PERFORMANCE" && audit?.performanceEnabled === true;
 }

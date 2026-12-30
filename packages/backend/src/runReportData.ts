@@ -142,7 +142,8 @@ export function categoryOfFinding(type: Finding["type"]): ReportCategory {
   if (type === "SECURITY" || type === "PERFORMANCE") {
     return type;
   }
-  return type === "VISUAL" || type === "BLANK_SCREEN" || type === "STATE_DIVERGENCE" ? "UI_UX" : "FUNCTIONAL";
+  const isUiType = type === "VISUAL" || type === "BLANK_SCREEN" || type === "STATE_DIVERGENCE" || type === "ACCESSIBILITY";
+  return isUiType ? "UI_UX" : "FUNCTIONAL";
 }
 
 function summaryOf(finding: Finding): string {

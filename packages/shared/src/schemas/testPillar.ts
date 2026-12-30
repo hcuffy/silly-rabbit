@@ -25,5 +25,6 @@ export function resolvePillarAudit(pillars: readonly TestPillar[], base: AuditCo
     ...base,
     securityEnabled: base.securityEnabled && pillars.includes("security"),
     performanceEnabled: base.performanceEnabled && pillars.includes("performance"),
+    accessibilityEnabled: base.accessibilityEnabled && pillars.includes("uiux"),
   };
 }

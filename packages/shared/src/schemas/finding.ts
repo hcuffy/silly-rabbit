@@ -18,6 +18,7 @@ export const FindingSchema = z.object({
     "BEHAVIOR_CHECK_FAILED",
     "SECURITY",
     "PERFORMANCE",
+    "ACCESSIBILITY",
   ]),
   verdict: z.enum(["REGRESSION", "INTENDED_CHANGE", "NEEDS_HUMAN", "KNOWN"]).optional(),
   severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL", "WARNING"]).optional(),

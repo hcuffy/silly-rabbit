@@ -11,7 +11,7 @@ const LOCATION_HREF = "/fleet/auth/platform/locations/1";
 const LOCATION_NAME = "Main Warehouse";
 
 function page(body: string): string {
-  return `<!doctype html><html><head><title>rabbit</title></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><title>rabbit</title></head><body>${body}</body></html>`;
 }
 
 export function renderHomeHtml(): string {

@@ -3,7 +3,7 @@ import type { Finding } from "@silly-rabbit/shared";
 import type { FindingDraft } from "./types.js";
 
 export function isAuditFindingType(type: Finding["type"]): boolean {
-  return type === "SECURITY" || type === "PERFORMANCE";
+  return type === "SECURITY" || type === "PERFORMANCE" || type === "ACCESSIBILITY";
 }
 
 export function computeDedupKey(draft: FindingDraft): string {

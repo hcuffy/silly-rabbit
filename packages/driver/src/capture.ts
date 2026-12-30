@@ -78,6 +78,8 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   const tree = parseAriaSnapshot(ariaSnapshot);
   const { consoleErrors, httpErrors } = handle.read();
   const auditCollection = await handle.audit?.collect().catch(() => undefined);
+  const accessibilitySignals = (await handle.audit?.inspect?.().catch(() => [])) ?? [];
+  const auditSignals = [...(auditCollection?.signals ?? []), ...accessibilitySignals];
 
   const observation: CapturedObservation = {
     url,
@@ -91,8 +93,8 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   if (httpErrors.length > 0) {
     observation.httpErrors = httpErrors;
   }
-  if (auditCollection && auditCollection.signals.length > 0) {
-    observation.auditSignals = auditCollection.signals;
+  if (auditSignals.length > 0) {
+    observation.auditSignals = auditSignals;
   }
   if (auditCollection?.performanceSample) {
     observation.performanceSample = auditCollection.performanceSample;
