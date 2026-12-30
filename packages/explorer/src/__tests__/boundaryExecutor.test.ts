@@ -92,7 +92,7 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
       judge: { clientFactory: () => client },
     });
 
-    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "boundary", result: "passed" });
+    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "boundary", result: "passed", confirmedScreenId: expect.any(String) as string });
     expect(result.findings).toHaveLength(0);
     expect(result.rollback).toEqual({ status: "OK" });
     expect(await page.getByText("Test Location").count()).toBe(0);

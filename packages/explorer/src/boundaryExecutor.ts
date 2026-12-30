@@ -129,7 +129,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
   let checkOutcome: CheckOutcome;
 
   if (judged.passed && confident) {
-    checkOutcome = { hypothesisId: input.hypothesisId, check: "boundary", result: "passed" };
+    checkOutcome = { hypothesisId: input.hypothesisId, check: "boundary", result: "passed", confirmedScreenId: screenId };
   } else {
     const now = new Date();
     const evidence: Finding["evidence"] = {

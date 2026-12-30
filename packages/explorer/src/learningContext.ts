@@ -1,5 +1,5 @@
 import type { Learning, TestRun } from "@silly-rabbit/shared";
-import { computeCheckDedupKey } from "./dedupSignature.js";
+import { computeCheckDedupKey, computeScreenCheckDedupKey } from "./dedupSignature.js";
 
 export interface LearningRepoLike {
   findActiveByFeatureId(featureId: string): Promise<Learning[]>;
@@ -42,13 +42,19 @@ export async function refreshLearningConfirmations(
 
     const check = outcome.check === "happy" ? hypothesis.happyPathCheck : hypothesis.boundaryCheck;
     const category = outcome.check === "boundary" ? hypothesis.boundaryCheck.category : undefined;
-    const dedupKey = computeCheckDedupKey(testRun.research, check.description, category);
-
-    const learning = learningsByDedupKey.get(dedupKey);
-    if (!learning || learning.lastConfirmedRunId === testRun.runId) {
-      continue;
+    const dedupKeys = new Set([computeCheckDedupKey(testRun.research, check.description, category)]);
+    if (outcome.confirmedScreenId) {
+      dedupKeys.add(computeScreenCheckDedupKey(outcome.confirmedScreenId, check.description, category));
     }
 
-    await learningRepo.upsert({ ...learning, lastConfirmedRunId: testRun.runId, updatedAt: new Date() });
+    for (const dedupKey of dedupKeys) {
+      const learning = learningsByDedupKey.get(dedupKey);
+      if (!learning || learning.lastConfirmedRunId === testRun.runId) {
+        continue;
+      }
+
+      await learningRepo.upsert({ ...learning, lastConfirmedRunId: testRun.runId, updatedAt: new Date() });
+      learningsByDedupKey.set(dedupKey, { ...learning, lastConfirmedRunId: testRun.runId });
+    }
   }
 }
