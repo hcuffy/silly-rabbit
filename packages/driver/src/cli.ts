@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
 import type { MockVariant } from "./mock/pages.js";
+import { validateRunFile } from "./runFileValidation.js";
 import { closeMongo, connectMongo } from "./runStore.js";
 
 const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
@@ -15,6 +16,7 @@ Usage:
   explore --charter <text> --run <run-id> [options]
   explore --mode smoke --run <run-id> [options]
   explore --config <name-or-path> [--run <run-id>] [options]
+  explore --validate <name-or-path>
 
 Required (without --config):
   --run <id>         An identifier for this run (yours to pick, e.g. "local-1")
@@ -28,6 +30,9 @@ Options:
                      current directory, anything with a / or ending in .yaml is read as a path. Cannot be
                      combined with --charter, --mode or --profile. Budgets in the file can only lower
                      MAX_LLM_CALLS / MAX_USD_PER_RUN, never raise them
+  --validate <ref>   Check a run file and print its normalized settings (URL credentials redacted) or its
+                     errors, without starting a run. Needs no browser, database or AI provider.
+                     Exits 0 when the file is valid and 1 otherwise
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)
   --state <path>     Local baseline/finding store (default: .silly-rabbit/driver-state.json)
   --out <dir>        Directory for generated repro specs (default: ./repro-specs)
@@ -59,6 +64,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       charter: { type: "string" },
       mode: { type: "string" },
       config: { type: "string" },
+      validate: { type: "string" },
       run: { type: "string" },
       variant: { type: "string", default: "baseline" },
       state: { type: "string", default: ".silly-rabbit/driver-state.json" },
@@ -73,6 +79,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   if (values.help) {
     console.log(HELP_TEXT);
+    return;
+  }
+
+  if (values.validate !== undefined) {
+    process.exitCode = (await validateRunFile(values.validate, process.cwd(), values)) ? 0 : 1;
     return;
   }
 
