@@ -50,7 +50,7 @@ export function registerCharterTools(server: McpServer, deps: CharterToolDeps): 
       if (arguments_.allowedActions !== undefined) {
         return errorResult(ALLOWED_ACTIONS_UNAVAILABLE_MESSAGE);
       }
-      if (mode === "charter" && arguments_.charter === undefined) {
+      if (mode === "charter" && !arguments_.charter?.trim()) {
         return errorResult("charter is required when mode is charter");
       }
       if (deps.jobs.hasRunningJob()) {
