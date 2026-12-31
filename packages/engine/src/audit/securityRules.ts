@@ -1,3 +1,4 @@
+import { normalizeUrl } from "../screenId.js";
 import type { AuditSignal } from "./auditSignal.js";
 import { originOf, parseUrl, redactUrl, sensitiveQueryParameterNames } from "./urlRedaction.js";
 
@@ -114,6 +115,11 @@ function disclosureSignals(origin: string, headers: Map<string, string>): AuditS
   return signals;
 }
 
+export function documentRoute(url: string): string {
+  const [withoutFragment = ""] = normalizeUrl(url).split("#");
+  return withoutFragment === new URL(url).origin ? `${withoutFragment}/` : withoutFragment;
+}
+
 export function evaluateDocumentHeaders(input: DocumentResponseInput): AuditSignal[] {
   const url = parseUrl(input.url);
   if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -121,7 +127,8 @@ export function evaluateDocumentHeaders(input: DocumentResponseInput): AuditSign
   }
   const headers = lowercaseHeaders(input.headers);
   const missing = missingHeaderSignals(url, headers).filter((signal) => !(signal.rule === "hsts-missing" && isLoopbackHost(url)));
-  return [...missing, ...disclosureSignals(url.origin, headers)];
+  const route = documentRoute(input.url);
+  return [...missing, ...disclosureSignals(url.origin, headers)].map((signal) => ({ ...signal, route }));
 }
 
 export interface CookieFlags {

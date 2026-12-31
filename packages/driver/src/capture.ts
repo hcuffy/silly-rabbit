@@ -99,6 +99,9 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   if (auditCollection && auditCollection.signals.length > 0) {
     observation.auditSignals = auditCollection.signals;
   }
+  if (auditCollection?.headerCheckedRoutes && auditCollection.headerCheckedRoutes.length > 0) {
+    observation.headerCheckedRoutes = auditCollection.headerCheckedRoutes;
+  }
   if (auditCollection?.performanceSample) {
     observation.performanceSample = auditCollection.performanceSample;
   }

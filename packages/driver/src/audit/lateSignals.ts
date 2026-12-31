@@ -28,6 +28,9 @@ export async function flushLateAudit(observations: readonly CapturedObservation[
   if (collection.signals.length > 0) {
     last.auditSignals = [...(last.auditSignals ?? []), ...collection.signals];
   }
+  if (collection.headerCheckedRoutes && collection.headerCheckedRoutes.length > 0) {
+    last.headerCheckedRoutes = [...(last.headerCheckedRoutes ?? []), ...collection.headerCheckedRoutes];
+  }
   if (collection.performanceSample) {
     last.performanceSample = last.performanceSample
       ? mergeSamples(last.performanceSample, collection.performanceSample)

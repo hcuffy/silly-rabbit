@@ -3,6 +3,7 @@ import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
+import { readHeaderCoverage, withAffectedRoutes } from "./audit/headerRoutes.js";
 import { recurFinding } from "./recurrence.js";
 import { resolveStaleScreenFindings } from "./screenResolution.js";
 import { originOf } from "./audit/urlRedaction.js";
@@ -119,6 +120,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const seenAuditDedupKeys = new Set<string>();
   const passedScreenIds = new Set<string>();
   const comparedScreenIds = new Set<string>();
+  const headerCoverage = readHeaderCoverage(input.observations);
 
   for (const observation of input.observations) {
     const { screenId } = deriveScreenId(observation);
@@ -172,11 +174,10 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       }
 
       const existing = findingByDedupKey.get(dedupKey);
-      if (existing) {
-        findings.push(recurFinding(existing, { runId: input.runId, seenAt: now, evidence: draft.evidence }));
-      } else {
-        findings.push(await buildFinding({ draft, dedupKey, runId: input.runId, now, context }));
-      }
+      const sighted = existing
+        ? recurFinding(existing, { runId: input.runId, seenAt: now, evidence: draft.evidence })
+        : await buildFinding({ draft, dedupKey, runId: input.runId, now, context });
+      findings.push(withAffectedRoutes(sighted, headerCoverage, existing));
     }
   }
 
@@ -197,6 +198,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       seenDedupKeys: seenAuditDedupKeys,
       visitedOrigins: new Set(input.observations.filter((observation) => !observation.loadFailed).map((observation) => originOf(observation.url))),
       visitedScreenIds: passedScreenIds,
+      headerCheckedRoutes: headerCoverage.checkedRoutes,
       audit: input.audit,
       runId: input.runId,
       now,
