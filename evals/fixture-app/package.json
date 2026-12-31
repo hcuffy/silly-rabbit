@@ -1,0 +1,20 @@
+{
+  "name": "@silly-rabbit/fixture-app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "eval": "tsx src/cli.ts eval",
+    "serve": "tsx src/cli.ts serve",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@silly-rabbit/driver": "workspace:*",
+    "@silly-rabbit/engine": "workspace:*",
+    "playwright": "^1.66.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}
