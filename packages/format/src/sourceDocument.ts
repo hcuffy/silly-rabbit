@@ -1,4 +1,4 @@
-import { isMap, isNode, isScalar, LineCounter, parseDocument, type Document } from "yaml";
+import { isMap, isNode, isScalar, LineCounter, parseDocument, visit, type Document } from "yaml";
 import type { FormatError } from "./errors.js";
 
 export type PathSegment = string | number;
@@ -37,12 +37,26 @@ export function openSourceDocument(file: string, source: string): OpenedSourceDo
 
 export type DocumentData = { ok: true; data: unknown } | { ok: false; error: FormatError };
 
+function locationOfUnresolvedAlias(source: SourceDocument): SourceLocation {
+  let location: SourceLocation = { line: 1, column: 1 };
+  visit(source.document, {
+    Alias(_key, alias) {
+      if (alias.resolve(source.document) !== undefined) {
+        return undefined;
+      }
+      location = locationOfOffset(source, alias.range?.[0] ?? 0);
+      return visit.BREAK;
+    },
+  });
+  return location;
+}
+
 export function documentToData(source: SourceDocument): DocumentData {
   try {
     return { ok: true, data: source.document.toJS() };
   } catch (error) {
     const message = error instanceof Error ? error.message : "could not read the document";
-    return { ok: false, error: { file: source.file, line: 1, column: 1, message } };
+    return { ok: false, error: { file: source.file, ...locationOfUnresolvedAlias(source), message } };
   }
 }
 
