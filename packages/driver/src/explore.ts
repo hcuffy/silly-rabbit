@@ -114,6 +114,15 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
     const handle = attachCapture(page, await attachAudit(page, options.audit ?? resolveAuditConfig(process.env)));
 
+    const takeExcludedVisit = (): boolean => {
+      const excluded = excludedRouteBlocked || isRouteExcluded(page.url(), options.routes?.exclude);
+      excludedRouteBlocked = false;
+      if (excluded) {
+        handle.reset();
+      }
+      return excluded;
+    };
+
     let authOutcome: AuthOutcome | undefined;
     if (options.loginCreds) {
       authOutcome = await loginWithCredentials(page, options.loginCreds, options.onBeforeNavigate);
@@ -121,6 +130,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
 
     if (options.agent) {
+      excludedRouteBlocked = false;
       const agentObservations = await runAgentExploration({
         page,
         capture: handle,
@@ -135,6 +145,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         onObservation: options.onObservation,
         stepThumbnails: options.stepThumbnails,
         readVideoOffsetMs: () => recording?.elapsedMs(),
+        takeExcludedVisit,
       });
       await flushLateAudit(agentObservations, handle.audit);
       return agentObservations;

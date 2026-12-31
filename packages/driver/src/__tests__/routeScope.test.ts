@@ -37,3 +37,34 @@ describe("isRouteExcluded", () => {
     expect(isRouteExcluded("https://app.example.com/logout", [])).toBe(false);
   });
 });
+
+describe("isRouteExcluded — encoded and hash-routed spellings", () => {
+  it.each([
+    "https://app.example.com/%61dmin/users",
+    "https://app.example.com//admin/users",
+    "https://app.example.com/admin%2Fusers",
+    "https://app.example.com/%61dmin/%zz",
+    "https://app.example.com/#/%61dmin/users",
+    "https://app.example.com/#!/admin/users",
+    "https://app.example.com/#%2Fadmin",
+    "https://app.example.com/#/admin#top",
+    "https://app.example.com/#/admin?tab=1",
+  ])("excludes %s", (url) => {
+    expect(isRouteExcluded(url, ["/admin/**"])).toBe(true);
+  });
+
+  it.each([
+    "https://app.example.com/%61dministrator",
+    "https://app.example.com/reports?next=%2Fadmin",
+    "https://app.example.com/#administrator",
+    "https://app.example.com/#/reports",
+    "https://app.example.com/%zz",
+  ])("keeps %s", (url) => {
+    expect(isRouteExcluded(url, ["/admin/**"])).toBe(false);
+  });
+
+  it("matches a non-ASCII pattern written literally or percent-encoded", () => {
+    expect(isRouteExcluded("https://app.example.com/café", ["/café"])).toBe(true);
+    expect(isRouteExcluded("https://app.example.com/café", ["/caf%C3%A9"])).toBe(true);
+  });
+});

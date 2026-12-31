@@ -29,6 +29,7 @@ export interface AgentExplorationInput {
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
   readVideoOffsetMs?: () => number | undefined;
   stepThumbnails?: StepThumbnailOptions;
+  takeExcludedVisit?: () => boolean;
 }
 
 export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
@@ -36,6 +37,9 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
   await input.onBeforeNavigate?.(baseUrl);
   const response = await navigateForAuthentication({ page, url: baseUrl, storedLogin });
   await settlePage(page);
+  if (input.takeExcludedVisit?.()) {
+    throw new Error("the start page is excluded by routes.exclude; nothing to explore");
+  }
   if (!input.authAssessed) {
     const outcome = await assessPageAuthentication({
       page,
@@ -60,6 +64,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
     onObservation: input.onObservation,
     readVideoOffsetMs: input.readVideoOffsetMs,
     stepThumbnails: input.stepThumbnails,
+    takeExcludedVisit: input.takeExcludedVisit,
   });
   await input.agent.drive(session);
   return session.observations();
