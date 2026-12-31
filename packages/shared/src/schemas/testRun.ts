@@ -4,9 +4,9 @@ import { ResearchInventorySchema } from "./researchInventory.js";
 
 export const CheckOutcomeSchema = z.object({
   hypothesisId: z.string().uuid(),
+  unverified: z.boolean().optional(),
   check: z.enum(["happy", "boundary"]),
   result: z.enum(["passed", "failed", "skipped", "timed_out"]),
-  unverified: z.boolean().optional(),
 });
 
 export const TestRunSchema = z.object({
