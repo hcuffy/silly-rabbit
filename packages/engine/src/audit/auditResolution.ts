@@ -9,6 +9,7 @@ export interface StaleAuditFindingsInput {
   seenDedupKeys: ReadonlySet<string>;
   visitedOrigins: ReadonlySet<string>;
   visitedScreenIds: ReadonlySet<string>;
+  headerCheckedRoutes: ReadonlySet<string>;
   audit: AuditCategoryToggles | undefined;
   runId: string;
   now: Date;
@@ -24,8 +25,13 @@ function isCategoryEnabled(type: Finding["type"], audit: AuditCategoryToggles | 
   return type === "PERFORMANCE" && audit?.performanceEnabled === true;
 }
 
+function wasRechecked(prior: Finding, input: StaleAuditFindingsInput): boolean {
+  const routes = prior.audit?.routes;
+  return routes ? routes.every((route) => input.headerCheckedRoutes.has(route)) : input.visitedScreenIds.has(prior.screenId);
+}
+
 export function resolveStaleAuditFindings(input: StaleAuditFindingsInput): Finding[] {
-  const { existingFindings, seenDedupKeys, visitedOrigins, visitedScreenIds, audit, runId, now } = input;
+  const { existingFindings, seenDedupKeys, visitedOrigins, audit, runId, now } = input;
   return existingFindings
     .filter(
       (prior) =>
@@ -33,7 +39,7 @@ export function resolveStaleAuditFindings(input: StaleAuditFindingsInput): Findi
         (prior.status === "NEW" || prior.status === "RECURRING") &&
         prior.audit !== undefined &&
         visitedOrigins.has(prior.audit.origin) &&
-        visitedScreenIds.has(prior.screenId) &&
+        wasRechecked(prior, input) &&
         isCategoryEnabled(prior.type, audit) &&
         !seenDedupKeys.has(prior.dedupKey),
     )

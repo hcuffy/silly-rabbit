@@ -420,7 +420,7 @@ input[type="checkbox"]:focus-visible,
   background: var(--accent);
   color: var(--on-accent);
 }
-.button--primary:hover:not(:disabled) {
+.button--primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent-hover);
 }
 
@@ -429,7 +429,7 @@ input[type="checkbox"]:focus-visible,
   color: var(--text);
   border-color: var(--control-border);
 }
-.button--secondary:hover:not(:disabled) {
+.button--secondary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--surface-alt);
 }
 
@@ -438,11 +438,12 @@ input[type="checkbox"]:focus-visible,
   color: var(--tint-critical-text);
   border-color: var(--tint-critical-text);
 }
-.button--destructive:hover:not(:disabled) {
+.button--destructive:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--tint-critical-bg-hover);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   background: var(--tint-neutral-bg);
   color: var(--text-muted);
   border-color: var(--border);
@@ -451,6 +452,37 @@ input[type="checkbox"]:focus-visible,
 
 .form-error {
   color: var(--tint-critical-text);
+}
+
+.run-history__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.run-history__filters label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.run-history__filters input,
+.run-history__filters select {
+  font: inherit;
+  padding: var(--space-2);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+}
+
+.recording-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .run-history {
@@ -513,8 +545,21 @@ input[type="checkbox"]:focus-visible,
 
 .run-id {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+}
+
+.run-id__fallback {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: var(--space-1);
+}
+
+.run-id__full {
+  font-family: var(--font-mono);
+  max-width: 100%;
 }
 
 .run-id__short {
@@ -1192,6 +1237,20 @@ input[type="checkbox"]:focus-visible,
   height: auto;
 }
 
+.run-video__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.run-video__speed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .run-video__player {
   display: block;
   width: 100%;
@@ -1732,6 +1791,15 @@ input[type="checkbox"]:focus-visible,
   flex-direction: column;
   gap: var(--space-2);
   margin: var(--space-3) 0;
+}
+
+.finding-filters__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: 0.85em;
 }
 
 .filter-pills {

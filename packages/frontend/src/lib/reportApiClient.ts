@@ -1,12 +1,12 @@
 import { request } from "./apiClient.js";
 
-export const REPORT_FORMATS = ["markdown", "json", "html"] as const;
+export const REPORT_FORMATS = ["markdown", "json", "html", "junit"] as const;
 
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 const OBJECT_URL_REVOKE_DELAY_MS = 1000;
 
-const REPORT_FILE_EXTENSIONS: Record<ReportFormat, string> = { markdown: "md", json: "json", html: "html" };
+const REPORT_FILE_EXTENSIONS: Record<ReportFormat, string> = { markdown: "md", json: "json", html: "html", junit: "xml" };
 
 export function reportFileName(runId: string, format: ReportFormat): string {
   return `silly-rabbit-run-${runId}.${REPORT_FILE_EXTENSIONS[format]}`;

@@ -222,7 +222,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
   const confident = judged.confidence >= DEFAULT_CONFIDENCE_THRESHOLD;
   if (judged.passed && confident) {
     return {
-      checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "passed" },
+      checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "passed", confirmedScreenId: screenId },
       finding: undefined,
       cleanupFinding,
     };
@@ -258,7 +258,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
   };
 
   return {
-    checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "failed" },
+    checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "failed", ...(confident ? {} : { unverified: true }) },
     finding,
     cleanupFinding,
     screenshotBuffer: observation.screenshotBuffer,

@@ -92,6 +92,9 @@ Also home to the CLI entry point and its own lightweight Mongo path.
 - `navigationGuard.ts` — the technical enforcement behind "never leaves the allowed
   app" — intercepts every real navigation request the browser issues, not just the
   obvious link clicks.
+- `renderReadiness.ts` — decides whether a page is still unrendered (empty, loading
+  placeholder, or a client route still showing the previous page) so `settlePage` waits
+  a bounded extra time and such a capture is never learned as a baseline.
 - `capture.ts` — takes the actual "look at the screen" snapshot at any moment: aria
   tree, screenshot, and whatever console/network errors happened since the last look.
 - `charter.ts` — turns a short plain-English instruction into a concrete navigation

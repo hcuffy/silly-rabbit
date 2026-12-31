@@ -1,11 +1,15 @@
 import type { Page, Request } from "playwright";
+import { readRenderedState, rememberRenderedState } from "./renderReadiness.js";
 
 export const LOAD_SETTLE_TIMEOUT_MS = 10_000;
 export const NETWORK_SETTLE_TIMEOUT_MS = 5_000;
 export const RENDER_SETTLE_TIMEOUT_MS = 5_000;
 export const RENDER_QUIET_MS = 500;
+export const LATE_RENDER_TIMEOUT_MS = 5_000;
 
 const EVALUATE_RETRY_MS = 50;
+const LATE_RENDER_POLL_MS = 250;
+const BROWSER_ERROR_PAGE_PREFIX = "chrome-error:";
 const RENDERING_RESOURCE_TYPES = new Set(["document", "script", "stylesheet", "fetch", "xhr"]);
 
 interface RequestActivity {
@@ -73,9 +77,32 @@ async function waitForRenderSettled(page: Page): Promise<void> {
   }
 }
 
+async function waitForLateRender(page: Page): Promise<void> {
+  const deadline = performance.now() + LATE_RENDER_TIMEOUT_MS;
+  let waited = false;
+  while (!page.isClosed() && !page.url().startsWith(BROWSER_ERROR_PAGE_PREFIX)) {
+    const rendered = await readRenderedState(page);
+    if (rendered && !waited) {
+      rememberRenderedState(page, rendered);
+      return;
+    }
+    if (rendered) {
+      waited = false;
+      await waitForRenderSettled(page);
+      continue;
+    }
+    if (performance.now() >= deadline) {
+      return;
+    }
+    waited = true;
+    await new Promise((resolve) => setTimeout(resolve, LATE_RENDER_POLL_MS));
+  }
+}
+
 export async function settlePage(page: Page): Promise<void> {
   trackRequestActivity(page);
   await page.waitForLoadState("load", { timeout: LOAD_SETTLE_TIMEOUT_MS }).catch(() => undefined);
   await page.waitForLoadState("networkidle", { timeout: NETWORK_SETTLE_TIMEOUT_MS }).catch(() => undefined);
   await waitForRenderSettled(page);
+  await waitForLateRender(page);
 }

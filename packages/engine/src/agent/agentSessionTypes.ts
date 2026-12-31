@@ -13,6 +13,7 @@ export interface AgentObservation {
   title?: string;
   aria: AriaObservation;
   screenshotBase64?: string;
+  notice?: string;
 }
 
 export type ActionStatus = "ok" | "failed" | "blocked" | "skipped";

@@ -9,12 +9,15 @@ import {
 } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
 import { readFocusedGuardTarget, readLocatorGuardTarget, readPointGuardTarget, type GuardTarget } from "./guardLabels.js";
+import { EXCLUDED_ROUTE_DETAIL, leaveExcludedRoute } from "./excludedRoute.js";
 import { assertScenarioTargets, isTargetAllowlistActive } from "./scenarioGuard.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
 
 const PERMITTED_KEY_PATTERN = /^(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
 const GUARDED_CONTROL_ROLE = "button";
 const POST_ACTION_SETTLE_TIMEOUT_MS = 3000;
+
+type ActionResult = Pick<ActionOutcome, "status" | "detail" | "guard">;
 
 export interface ActionContext {
   page: Page;
@@ -25,6 +28,7 @@ export interface ActionContext {
   allowedActions?: AllowedActions;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+  takeExcludedVisit?: () => boolean;
 }
 
 async function guardLocator(context: ActionContext, descriptor: ActionDescriptor, locator: Locator): Promise<void> {
@@ -126,12 +130,22 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
   }
 }
 
-function describeFailure(error: unknown): Pick<ActionOutcome, "status" | "detail" | "guard"> {
+function describeFailure(error: unknown): ActionResult {
   if (error instanceof SafetyViolation) {
     return { status: "blocked", detail: `blocked by safety policy: ${error.message}`, guard: error.guard };
   }
   const message = error instanceof Error ? error.message : String(error);
   return { status: "failed", detail: message.split("\n")[0] ?? message };
+}
+
+async function attemptAction(context: ActionContext, action: AgentAction): Promise<ActionResult> {
+  try {
+    await performAction(context, action);
+    await context.page.waitForLoadState("domcontentloaded", { timeout: POST_ACTION_SETTLE_TIMEOUT_MS }).catch(() => undefined);
+    return { status: "ok" };
+  } catch (error) {
+    return describeFailure(error);
+  }
 }
 
 export async function executeActionBatch(context: ActionContext, actions: readonly AgentAction[]): Promise<ActionOutcome[]> {
@@ -156,22 +170,18 @@ export async function executeActionBatch(context: ActionContext, actions: readon
       continue;
     }
     const urlBefore = context.page.url();
-    try {
-      await performAction(context, action);
-      await context.page.waitForLoadState("domcontentloaded", { timeout: POST_ACTION_SETTLE_TIMEOUT_MS }).catch(() => undefined);
-      const navigated = context.page.url() !== urlBefore;
-      outcomes.push({
-        index,
-        kind: action.kind,
-        description,
-        status: "ok",
-        ...(navigated ? { detail: "navigation occurred; remaining actions skipped" } : {}),
-      });
-      halted = navigated;
-    } catch (error) {
-      outcomes.push({ index, kind: action.kind, description, ...describeFailure(error) });
-      halted = true;
-    }
+    const attempted = await attemptAction(context, action);
+    const excluded = await leaveExcludedRoute(context.page, urlBefore, context.takeExcludedVisit);
+    const result: ActionResult = excluded ? { status: "blocked", detail: EXCLUDED_ROUTE_DETAIL } : attempted;
+    const navigated = result.status === "ok" && context.page.url() !== urlBefore;
+    outcomes.push({
+      index,
+      kind: action.kind,
+      description,
+      ...result,
+      ...(navigated ? { detail: "navigation occurred; remaining actions skipped" } : {}),
+    });
+    halted = navigated || result.status !== "ok";
   }
   return outcomes;
 }

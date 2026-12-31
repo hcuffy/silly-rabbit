@@ -14,10 +14,14 @@ export function createSignalCollector(): SignalCollector {
 
   return {
     record(signal) {
-      if (!signal || reportedSignatures.has(signal.signature)) {
+      if (!signal) {
         return false;
       }
-      reportedSignatures.add(signal.signature);
+      const reportKey = signal.route === undefined ? signal.signature : `${signal.signature} ${signal.route}`;
+      if (reportedSignatures.has(reportKey)) {
+        return false;
+      }
+      reportedSignatures.add(reportKey);
       pending.push(signal);
       return true;
     },

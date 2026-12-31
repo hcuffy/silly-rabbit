@@ -1,4 +1,5 @@
 import type { Finding } from "@silly-rabbit/shared";
+import type { ButtonHTMLAttributes } from "react";
 import type { FeedbackVerdict } from "../lib/apiClient.js";
 
 interface FindingTriageButtonsProps {
@@ -8,6 +9,22 @@ interface FindingTriageButtonsProps {
   onAcceptBaseline?: () => void;
 }
 
+interface TriageButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  unavailable: boolean;
+}
+
+function TriageButton({ unavailable, onClick, ...attributes }: TriageButtonProps) {
+  return (
+    <button
+      type="button"
+      className="button button--secondary button--small"
+      aria-disabled={unavailable}
+      onClick={unavailable ? undefined : onClick}
+      {...attributes}
+    />
+  );
+}
+
 export function FindingTriageButtons({ finding, pending, onFeedback, onAcceptBaseline }: FindingTriageButtonsProps) {
   const canJudgeIntent = finding.featureId !== undefined;
 
@@ -15,43 +32,35 @@ export function FindingTriageButtons({ finding, pending, onFeedback, onAcceptBas
     <div className="finding-card__triage" role="group" aria-label="Triage this finding">
       {canJudgeIntent && (
         <>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          <TriageButton
             aria-pressed={finding.humanVerdict === "confirmed_issue"}
-            disabled={pending}
+            unavailable={pending}
             title="Real issue (shortcut 1)"
             onClick={() => onFeedback("confirmed_issue")}>
             Confirm
-          </button>
-          <button
-            type="button"
-            className="button button--secondary button--small"
+          </TriageButton>
+          <TriageButton
             aria-pressed={finding.humanVerdict === "intended_behavior"}
-            disabled={pending}
+            unavailable={pending}
             title="Working as designed (shortcut 2)"
             onClick={() => onFeedback("intended_behavior")}>
             Intended
-          </button>
+          </TriageButton>
         </>
       )}
-      <button
-        type="button"
-        className="button button--secondary button--small"
-        disabled={pending || finding.status === "DISMISSED"}
+      <TriageButton
+        unavailable={pending || finding.status === "DISMISSED"}
         title="Not worth tracking (shortcut 3)"
         onClick={() => onFeedback("dismiss")}>
         Dismiss
-      </button>
+      </TriageButton>
       {onAcceptBaseline && finding.type === "STATE_DIVERGENCE" && (
-        <button
-          type="button"
-          className="button button--secondary button--small"
-          disabled={pending || finding.status === "RESOLVED"}
+        <TriageButton
+          unavailable={pending || finding.status === "RESOLVED"}
           title="This change is intended: compare future runs against it"
           onClick={onAcceptBaseline}>
           Accept as baseline
-        </button>
+        </TriageButton>
       )}
     </div>
   );

@@ -147,7 +147,7 @@ describe("runExplorerTestRun — full D8 pipeline (explorer-spec §3/§10, real 
       expect(testRun.runId).toBe(runId);
       expect(testRun.testPlan).toHaveLength(1);
       expect(testRun.checkOutcomes).toEqual([
-        { hypothesisId: testRun.testPlan[0]?.id, check: "happy", result: "passed" },
+        { hypothesisId: testRun.testPlan[0]?.id, check: "happy", result: "passed", confirmedScreenId: expect.any(String) as string },
         { hypothesisId: testRun.testPlan[0]?.id, check: "boundary", result: "failed" },
       ]);
 

@@ -99,11 +99,12 @@ const runCancellationRegistry = new Map<string, CancellationEntry>();
  */
 export async function cancelRun(id: string, deps: OrchestratorDeps): Promise<boolean> {
   const cancelled = await deps.runRepo.cancel(id);
+  const entry = runCancellationRegistry.get(id);
   if (!cancelled) {
+    await entry?.jobSettled?.catch(() => {});
     return false;
   }
 
-  const entry = runCancellationRegistry.get(id);
   if (entry) {
     entry.cancelRequested = true;
     settleSafetyGate(id, "cancelled");

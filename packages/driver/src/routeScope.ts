@@ -1,5 +1,7 @@
 const PATTERN_SPECIAL_CHARACTERS = /[.+?^${}()|[\]\\]/g;
 const DOUBLE_WILDCARD_SUFFIX = "/**";
+const ENCODED_RUN = /(?:%[\da-f]{2})+/gi;
+const REPEATED_SLASHES = /\/{2,}/g;
 
 function escapePatternText(text: string): string {
   return text.replaceAll(PATTERN_SPECIAL_CHARACTERS, String.raw`\$&`);
@@ -23,10 +25,27 @@ export function matchesRoutePattern(path: string, pattern: string): boolean {
   return new RegExp(`^${buildPatternSource(stripTrailingSlash(pattern))}$`).test(stripTrailingSlash(path));
 }
 
+function decodeRun(run: string): string {
+  try {
+    return decodeURIComponent(run);
+  } catch {
+    return run;
+  }
+}
+
+function normalizePath(path: string): string {
+  return path.replaceAll(ENCODED_RUN, decodeRun).replaceAll(REPEATED_SLASHES, "/");
+}
+
+function collectHashPaths(hash: string): string[] {
+  const route = hash.slice(1).replace(/^!/, "");
+  const written = route.split(/[?#]/)[0] ?? "";
+  return [written, normalizePath(written)].filter((path) => path.startsWith("/"));
+}
+
 function collectRoutePaths(url: string): string[] {
   const parsed = new URL(url);
-  const hashPath = parsed.hash.startsWith("#/") ? parsed.hash.slice(1).split("?")[0] : undefined;
-  return hashPath === undefined ? [parsed.pathname] : [parsed.pathname, hashPath];
+  return [parsed.pathname, normalizePath(parsed.pathname), ...collectHashPaths(parsed.hash)];
 }
 
 export function isRouteExcluded(url: string, excludePatterns: readonly string[] | undefined): boolean {

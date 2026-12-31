@@ -2,6 +2,7 @@ import type { CapturedObservation, HttpErrorSignal } from "@silly-rabbit/engine"
 import { parseAriaSnapshot } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
 import type { AuditHandle } from "./audit/auditHandle.js";
+import { readRenderedState } from "./renderReadiness.js";
 import { settlePage, trackRequestActivity } from "./settlePage.js";
 
 export const MAX_CAPTURE_ATTEMPTS = 3;
@@ -76,6 +77,7 @@ async function readConsistentPageState(page: Page): Promise<PageState> {
 export async function captureObservation(page: Page, handle: CaptureHandle): Promise<CapturedObservation> {
   const { url, documentTitle, ariaSnapshot, screenshotBuffer } = await readConsistentPageState(page);
   const tree = parseAriaSnapshot(ariaSnapshot);
+  const renderPending = (await readRenderedState(page)) === undefined;
   const { consoleErrors, httpErrors } = handle.read();
   const auditCollection = await handle.audit?.collect().catch(() => undefined);
   const accessibilitySignals = (await handle.audit?.inspect?.().catch(() => [])) ?? [];
@@ -87,6 +89,9 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
     documentTitle,
     isBlank: tree.children.length === 0,
   };
+  if (renderPending) {
+    observation.renderPending = true;
+  }
   if (consoleErrors.length > 0) {
     observation.consoleErrors = consoleErrors;
   }
@@ -95,6 +100,9 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   }
   if (auditSignals.length > 0) {
     observation.auditSignals = auditSignals;
+  }
+  if (auditCollection?.headerCheckedRoutes && auditCollection.headerCheckedRoutes.length > 0) {
+    observation.headerCheckedRoutes = auditCollection.headerCheckedRoutes;
   }
   if (auditCollection?.performanceSample) {
     observation.performanceSample = auditCollection.performanceSample;
