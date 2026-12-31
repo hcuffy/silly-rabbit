@@ -54,7 +54,7 @@ export function attachSecurityObserver(page: Page): SecurityObserver {
       for (const signal of evaluateDocumentHeaders({ url: response.url(), headers: response.headers() })) {
         collector.record(signal);
       }
-      if (status < 300 && response.url().startsWith("http")) {
+      if (response.url().startsWith("http")) {
         checkedRoutes.add(documentRoute(response.url()));
       }
     }
