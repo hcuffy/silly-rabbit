@@ -21,6 +21,10 @@ export const FINDING_FILTER_OPTIONS: { [Dimension in keyof FindingFilters]: read
 
 export const DEFAULT_FINDING_FILTERS: FindingFilters = { category: "ALL", severity: "ALL", status: "OPEN" };
 
+export function isDefaultFilters(filters: FindingFilters): boolean {
+  return (Object.keys(DEFAULT_FINDING_FILTERS) as (keyof FindingFilters)[]).every((key) => filters[key] === DEFAULT_FINDING_FILTERS[key]);
+}
+
 export function isOpenFinding(finding: Finding): boolean {
   return finding.status === "NEW" || finding.status === "RECURRING";
 }
