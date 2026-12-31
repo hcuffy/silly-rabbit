@@ -68,6 +68,12 @@ describe("RunHistory keyboard reachability (RunHistory keyboard-accessibility fi
     const copyButtons = await screen.findAllByRole("button", { name: "Copy full run ID" });
 
     await user.tab();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Clear filters" })).toHaveFocus();
+    await user.tab();
     expect(dataRows[0]).toHaveFocus();
     await user.tab();
     expect(copyButtons[0]).toHaveFocus();
