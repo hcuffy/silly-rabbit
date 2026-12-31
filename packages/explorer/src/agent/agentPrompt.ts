@@ -46,6 +46,7 @@ export function buildAgentPrompt(input: AgentPromptInput): AnthropicContentBlock
     ...describeAllowedActions(input.allowedActions).map((line) => `- ${line}`),
     `Turn ${turn} of ${maxTurns}.`,
     recent.length > 0 ? `Recent turns:\n${recent.join("\n")}` : "Recent turns: none yet.",
+    ...(observation.notice ? [`Notice: ${observation.notice}`] : []),
     `Current page: ${observation.url}${observation.title ? ` (title: ${observation.title})` : ""}`,
     `Accessibility snapshot${observation.aria.truncated ? " (truncated)" : ""}:`,
     observation.aria.text.trim().length > 0 ? observation.aria.text : "(empty)",

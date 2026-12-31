@@ -21,7 +21,7 @@ import { captureObservation, type CaptureHandle } from "../capture.js";
 import { captureStepThumbnail, type StepThumbnailOptions } from "../stepThumbnail.js";
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
-import { leaveExcludedRoute } from "./excludedRoute.js";
+import { createExcludedRouteKeeper } from "./excludedRoute.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
 import { settlePage } from "../settlePage.js";
 
@@ -63,7 +63,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     (options.allowedActionKinds ?? AGENT_ACTION_KINDS).filter((kind) => isActionKindAllowed(options.allowedActions, kind)),
   );
   const recorded: CapturedObservation[] = [];
-  let pendingBlockedActions: BlockedActionRecord[] = [];
+  const keeper = createExcludedRouteKeeper({ page, takeExcludedVisit: options.takeExcludedVisit });
   let visionAvailable = false;
   let stepStartOffsetMs = options.readVideoOffsetMs?.();
 
@@ -71,12 +71,18 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     observations: () => [...recorded],
 
     async observe(observeOptions): Promise<AgentObservation> {
-      const observation = await observePage(page, { ...observeOptions, tokenBudget: options.tokenBudget ?? DEFAULT_ARIA_TOKEN_BUDGET });
+      await settlePage(page);
+      const observation = await keeper.readOnAllowedRoute(() =>
+        observePage(page, { ...observeOptions, tokenBudget: options.tokenBudget ?? DEFAULT_ARIA_TOKEN_BUDGET }),
+      );
       visionAvailable = observation.screenshotBase64 !== undefined;
-      return observation;
+      const notice = keeper.notice();
+      return notice ? { ...observation, notice } : observation;
     },
 
     async executeBatch(actions: readonly AgentAction[]): Promise<BatchResult> {
+      keeper.clearNotice();
+      await keeper.leaveLateLanding();
       capture.reset();
       const beforeAria = await readAria(page);
       const before = { url: page.url(), ariaDigest: digestAria(beforeAria) };
@@ -94,15 +100,9 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
         },
         actions,
       );
-      pendingBlockedActions.push(
-        ...outcomes
-          .filter((outcome) => outcome.status === "blocked")
-          .map((outcome) => ({ kind: outcome.kind, description: outcome.description, reason: outcome.detail ?? "blocked" })),
-      );
+      keeper.trackOutcomes(outcomes);
       await settlePage(page);
-      if (await leaveExcludedRoute(page, before.url, options.takeExcludedVisit)) {
-        await settlePage(page);
-      }
+      await keeper.leaveLateLanding();
       const afterAria = await readAria(page);
       const transition = compareStates(
         before,
@@ -118,12 +118,13 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
 
     async recordObservation(): Promise<CapturedObservation> {
       await settlePage(page);
-      const observation = await captureObservation(page, capture);
       const wantsThumbnail = recorded.length < (options.stepThumbnails?.maxCount ?? 0);
-      const thumbnail = wantsThumbnail ? await captureStepThumbnail(page) : undefined;
+      const { observation, thumbnail } = await keeper.readOnAllowedRoute(async () => ({
+        observation: await captureObservation(page, capture),
+        thumbnail: wantsThumbnail ? await captureStepThumbnail(page) : undefined,
+      }));
       recorded.push(observation);
-      const blockedActions = pendingBlockedActions;
-      pendingBlockedActions = [];
+      const blockedActions = keeper.takeBlockedActions();
       const videoOffsetMs = stepStartOffsetMs;
       stepStartOffsetMs = options.readVideoOffsetMs?.();
       await options.onObservation?.(observation, recorded.length - 1, { blockedActions, videoOffsetMs, thumbnail });
@@ -131,8 +132,14 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     },
 
     async verifyEndState(expectation: AgentEndStateExpectation | undefined): Promise<EndStateVerification> {
-      const ariaText = await readAria(page);
-      return evaluateEndState(expectation, { url: page.url(), ariaText, blank: ariaText.trim().length === 0, signals: capture.read() });
+      keeper.clearNotice();
+      await settlePage(page);
+      const verification = await keeper.readOnAllowedRoute(async () => {
+        const ariaText = await readAria(page);
+        return evaluateEndState(expectation, { url: page.url(), ariaText, blank: ariaText.trim().length === 0, signals: capture.read() });
+      });
+      const notice = keeper.notice();
+      return notice ? { ...verification, notes: [...verification.notes, notice] } : verification;
     },
   };
 }
