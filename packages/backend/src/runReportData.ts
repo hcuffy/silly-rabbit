@@ -10,6 +10,7 @@ import {
   type TestPillar,
 } from "@silly-rabbit/shared";
 import dayjs from "dayjs";
+import type { ReportCheck } from "./runReportJunit.js";
 
 export const REPORT_CATEGORIES = ["SECURITY", "PERFORMANCE", "UI_UX", "FUNCTIONAL"] as const;
 export const REPORT_SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "WARNING", "UNRATED"] as const;
@@ -49,6 +50,7 @@ export interface ReportFinding {
   summary: string;
   description?: string;
   verdict?: Finding["verdict"];
+  humanVerdict?: Finding["humanVerdict"];
   confidence?: number;
   screenId: string;
   consoleMessages: string[];
@@ -98,6 +100,7 @@ export interface RunReport {
   run: ReportRunMetadata;
   performanceSummary?: PerformanceSummary;
   steps: ReportStep[];
+  checks?: ReportCheck[];
   findings: {
     activeCount: number;
     newCount: number;
@@ -170,6 +173,7 @@ function toReportFinding(finding: Finding): ReportFinding {
     summary: summaryOf(finding),
     ...(description ? { description } : {}),
     ...(finding.verdict ? { verdict: finding.verdict } : {}),
+    ...(finding.humanVerdict ? { humanVerdict: finding.humanVerdict } : {}),
     ...(finding.confidence === undefined ? {} : { confidence: finding.confidence }),
     screenId: sanitizeReportText(finding.screenId),
     consoleMessages: (finding.evidence.consoleMessages ?? []).slice(0, MAX_EVIDENCE_ITEMS).map(sanitizeReportText),

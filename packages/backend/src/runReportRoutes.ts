@@ -10,9 +10,9 @@ export function registerRunReportRoutes(app: FastifyInstance, deps: RunReportDep
   app.get<{ Params: { id: string }; Querystring: { format?: string } }>("/runs/:id/report", async (request, reply) => {
     const query = ReportQuerySchema.safeParse(request.query);
     if (!query.success) {
-      return reply.status(400).send({ error: "format must be markdown, json or html" });
+      return reply.status(400).send({ error: "format must be markdown, json, html or junit" });
     }
-    const report = await generateRunReport(request.params.id, deps);
+    const report = await generateRunReport(request.params.id, deps, query.data.format);
     if (!report) {
       return reply.status(404).send({ error: "run not found" });
     }

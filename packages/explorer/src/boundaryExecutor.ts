@@ -155,7 +155,7 @@ export async function executeBoundaryCheck(input: BoundaryCheckInput): Promise<B
       createdAt: now,
       updatedAt: now,
     });
-    checkOutcome = { hypothesisId: input.hypothesisId, check: "boundary", result: "failed" };
+    checkOutcome = { hypothesisId: input.hypothesisId, check: "boundary", result: "failed", ...(confident ? {} : { unverified: true }) };
   }
 
   const { rollbackResult, finding: cleanupFinding } = await cleanUpTestRecord({

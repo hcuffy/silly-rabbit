@@ -50,7 +50,7 @@ export function buildCheckExecutionErrorResult(input: CheckExecutionErrorInput):
   };
 
   return {
-    checkOutcome: { hypothesisId: input.hypothesisId, check: input.checkKind, result },
+    checkOutcome: { hypothesisId: input.hypothesisId, check: input.checkKind, result, unverified: true },
     finding,
   };
 }

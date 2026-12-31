@@ -123,6 +123,23 @@ describe("executeBoundaryCheck (explorer-spec §8.3, real chromium)", () => {
     expect(await page.getByText("Test Location").count()).toBe(0);
   });
 
+  it("marks a check the judge was unsure about as unverified", async () => {
+    await page.setContent(CREATE_AND_LIST_PAGE);
+    const client = fakeJudgeClient(outcomeResponse({ passed: false, reasoning: "unsure", confidence: 0.2 }));
+
+    const result = await executeBoundaryCheck({
+      page,
+      research: research(),
+      hypothesisId: HYPOTHESIS_ID,
+      check: check(),
+      runId: RUN_ID,
+      judge: { clientFactory: () => client },
+    });
+
+    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "boundary", result: "failed", unverified: true });
+    expect(result.findings[0]).toMatchObject({ verdict: "NEEDS_HUMAN" });
+  });
+
   it("two checks with the same description but different category dedup separately (§8.4 — maskedSignature includes category)", async () => {
     const client = fakeJudgeClient(outcomeResponse({ passed: false, reasoning: "bad input silently accepted", confidence: 0.9 }));
 
