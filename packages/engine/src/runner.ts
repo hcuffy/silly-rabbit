@@ -128,13 +128,14 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
     const existingBaseline = baselineByScreen.get(screenId);
     const isComparable = !isSmokeRun && !observation.loadFailed;
-    if (!observation.isBlank && !observation.loadFailed) {
+    const isFullyRendered = !observation.isBlank && !observation.renderPending;
+    if (isFullyRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
       if (!isSmokeRun && existingBaseline) {
         comparedScreenIds.add(screenId);
       }
     }
-    if (isComparable && !existingBaseline) {
+    if (isComparable && isFullyRendered && !existingBaseline) {
       const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
       newBaselines.push(learned);
       baselineByScreen.set(screenId, learned);
