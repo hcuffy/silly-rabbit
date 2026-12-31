@@ -478,6 +478,13 @@ input[type="checkbox"]:focus-visible,
   border-radius: var(--radius-sm);
 }
 
+.recording-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
 .run-history {
   width: 100%;
   border-collapse: collapse;
