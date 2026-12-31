@@ -78,7 +78,7 @@ describe("maskText — masking golden fixtures (engine-spec §6, §4 B.1/B.2)", 
 });
 
 describe("maskText — clock times versus plain number pairs", () => {
-  it.each(["10 20", "12 30", "23 59", "Rows 10 20", "Seats 15 45 available"])("keeps the number pair in %s", (input) => {
+  it.each(["07 05 items", "10 20 items", "23 59 rows left", "Seats 15 45 available"])("keeps the number pair in %s", (input) => {
     expect(maskText(input)).not.toContain("<TIME>");
     for (const number of input.match(/\d+/g) ?? []) {
       expect(maskText(input)).toContain(number);
@@ -89,13 +89,23 @@ describe("maskText — clock times versus plain number pairs", () => {
     expect(maskText("10 20 items")).not.toBe(maskText("15 30 items"));
   });
 
-  it.each(["00:00", "14:35", "23:59", "07 05"])("masks the real clock time %s", (input) => {
+  it.each(["00:00", "14:35", "23:59", "07 05", "14 35", "23 59"])("masks the real clock time %s", (input) => {
     expect(maskText(input)).toBe("<TIME>");
   });
 
   it.each(["14 35 Uhr", "10 20Uhr", "11 45 am", "12 30 p.m."])("masks the space-separated time with a marker in %s", (input) => {
     expect(maskText(input)).toMatch(/^<TIME>/);
     expect(maskText(input)).not.toMatch(/\d/);
+  });
+
+  it.each(["07 05", "08 35", "10 00", "14 35", "23 59"])("treats %s the same way at every hour", (time) => {
+    expect(maskText(time)).toBe("<TIME>");
+    expect(maskText(`Geändert am ${time}`)).toBe("<TIME> <TEXT>");
+    expect(maskText(`Geändert um ${time} von admin`)).toBe("<TIME> <TEXT>");
+    expect(maskText(`Updated at ${time} by admin`)).toBe("<TIME> <TEXT>");
+    expect(maskText(`333 47 51642 4 ${time}`)).toBe("<TIME> 333 47 51642 4");
+    expect(maskText(`${time} 25.07.2026`)).toBe("<TIME> <TIME>");
+    expect(maskText(`${time} items`)).not.toContain("<TIME>");
   });
 
   it("masks a space-separated time that follows a date", () => {

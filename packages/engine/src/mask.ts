@@ -20,7 +20,8 @@ const RELATIVE_TIME_IN_DE = new RegExp(`\\bin\\s+\\d+\\s+(?:${GERMAN_TIME_UNITS}
 const RELATIVE_TIME_NOW_DE = /\bgerade eben\b/gi;
 
 const CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3]):[0-5]\d(?!\d)/g;
-const ZERO_PADDED_SPACED_CLOCK_TIME = /(?<!\d)0\d\s[0-5]\d(?!\d)/g;
+const TRAILING_SPACED_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])\s[0-5]\d(?=[\s.,;)\]]*(?:<TIME>|$))/g;
+const INTRODUCED_SPACED_CLOCK_TIME = /(?<=\b(?:um|at|am)\s+)(?:[01]\d|2[0-3])\s[0-5]\d(?!\d)/gi;
 const MARKED_SPACED_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])\s[0-5]\d(?=\s*(?:uhr|[ap]\.?m(?![a-z])))/gi;
 const DATED_SPACED_CLOCK_TIME = /(?<=\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s+)(?:[01]\d|2[0-3])\s[0-5]\d(?!\d)/g;
 
@@ -35,8 +36,9 @@ export const TIME_PATTERNS = [
   RELATIVE_TIME_IN_DE,
   RELATIVE_TIME_NOW_DE,
   CLOCK_TIME,
-  ZERO_PADDED_SPACED_CLOCK_TIME,
   MARKED_SPACED_CLOCK_TIME,
+  INTRODUCED_SPACED_CLOCK_TIME,
+  TRAILING_SPACED_CLOCK_TIME,
 ];
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
