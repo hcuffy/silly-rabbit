@@ -68,6 +68,7 @@ describe("buildCheckExecutionErrorResult", () => {
       hypothesisId: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
       check: "happy",
       result: "timed_out",
+      unverified: true,
     });
     expect(result.finding).toMatchObject({
       type: "BEHAVIOR_CHECK_FAILED",

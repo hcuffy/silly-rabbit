@@ -187,7 +187,7 @@ describe("executeHappyPathCheck (explorer-spec §8.1/§8.2/§8.4, real chromium)
     });
 
     expect(result.finding).toMatchObject({ verdict: "NEEDS_HUMAN", confidence: 0.2 });
-    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "happy", result: "failed" });
+    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "happy", result: "failed", unverified: true });
   });
 
   it("a check naming an input field not in the inventory is skipped pre-interaction — NEEDS_HUMAN/LOW (§8.1/§11.5)", async () => {

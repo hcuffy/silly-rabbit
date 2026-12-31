@@ -258,7 +258,7 @@ export async function executeHappyPathCheck(input: HappyPathCheckInput): Promise
   };
 
   return {
-    checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "failed" },
+    checkOutcome: { hypothesisId: input.hypothesisId, check: "happy", result: "failed", ...(confident ? {} : { unverified: true }) },
     finding,
     cleanupFinding,
     screenshotBuffer: observation.screenshotBuffer,

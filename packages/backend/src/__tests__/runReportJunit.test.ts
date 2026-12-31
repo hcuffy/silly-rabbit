@@ -105,6 +105,20 @@ describe("JUnit run report", () => {
     expect(xml).toContain('<skipped message="not verified: the check timed out"></skipped>');
   });
 
+  it("skips a check nobody could verify, the same as its finding", () => {
+    const testRun = {
+      testPlan: TEST_RUN.testPlan,
+      checkOutcomes: [{ hypothesisId: HYPOTHESIS_ID, check: "happy", result: "failed", unverified: true }],
+    } as unknown as TestRun;
+    const unsure = makeFinding("unsure-check", { type: "BEHAVIOR_CHECK_FAILED", verdict: "NEEDS_HUMAN", confidence: 0.2 });
+    const report = buildRunReport(makeRun({ mode: "charter" }), [unsure], new Date("2026-03-04T10:30:00.000Z"));
+
+    const xml = renderRunReportJunit({ ...report, checks: buildReportChecks(testRun) });
+
+    expect(xml).toContain('tests="3" failures="0" errors="0" skipped="2"');
+    expect(caseBlock(xml, "saves a &lt;name&gt;")).toContain('<skipped message="not verified, needs a human">');
+  });
+
   it.each([
     ["FAILED", "<error "],
     ["CANCELLED", "<skipped "],

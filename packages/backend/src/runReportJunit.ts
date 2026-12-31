@@ -6,6 +6,7 @@ export interface ReportCheck {
   description: string;
   expectedOutcome: string;
   result: TestRun["checkOutcomes"][number]["result"];
+  unverified?: boolean;
 }
 
 interface JunitCase {
@@ -53,6 +54,7 @@ export function buildReportChecks(testRun: TestRun): ReportCheck[] {
       description: sanitizeReportText(check?.description ?? outcome.hypothesisId),
       expectedOutcome: sanitizeReportText(check?.expectedOutcome ?? ""),
       result: outcome.result,
+      ...(outcome.unverified ? { unverified: true } : {}),
     };
   });
 }
@@ -63,6 +65,9 @@ function aiLabel(judgedByAi: boolean, name: string): string {
 
 function checkCase(check: ReportCheck): JunitCase {
   const base = { classname: `silly-rabbit.checks.${check.kind}` };
+  if (check.unverified && check.result === "failed") {
+    return { ...base, name: aiLabel(true, check.description), outcome: "skipped", message: "not verified, needs a human" };
+  }
   if (check.result === "passed") {
     return { ...base, name: aiLabel(true, check.description), outcome: "passed" };
   }
