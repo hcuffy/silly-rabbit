@@ -89,6 +89,8 @@ describe("settlePage with late client rendering (real chromium)", () => {
     ["a busy region", '<div aria-busy="true"><h1>Orders</h1></div>'],
     ["an indeterminate progress bar", '<h1>Orders</h1><div role="progressbar" style="width:10px;height:10px"></div>'],
     ["a skeleton block", '<h1>Orders</h1><div class="Skeleton-row" style="width:10px;height:10px"></div>'],
+    ["a suffixed skeleton class", '<h1>Orders</h1><div class="card-skeleton" style="width:10px;height:10px"></div>'],
+    ["a component library skeleton", '<h1>Orders</h1><span class="MuiSkeleton-root" style="display:block;width:10px;height:10px"></span>'],
   ])(
     "waits past %s",
     async (_label, placeholder) => {
@@ -149,6 +151,49 @@ describe("settlePage with late client rendering (real chromium)", () => {
     expect(observation.renderPending).toBeUndefined();
     await page.close();
   }, 30_000);
+
+  it.each([
+    ["a portaled dialog", `document.body.insertAdjacentHTML("beforeend", "<div role='dialog' aria-modal='true'><h2>New order</h2></div>");`],
+    [
+      "a native modal dialog",
+      `document.body.insertAdjacentHTML("beforeend", "<dialog><h2>New order</h2></dialog>"); document.querySelector("dialog").showModal();`,
+    ],
+  ])(
+    "treats a route that only opens %s as rendered",
+    async (_label, openDialog) => {
+      const page = await open(routerPage(openDialog));
+      await settlePage(page);
+      await page.getByRole("link", { name: "Orders" }).click();
+      const startedAt = performance.now();
+
+      const observation = await capture(page);
+
+      expect(observation.renderPending).toBeUndefined();
+      expect(observation.ariaSnapshot).toContain('heading "New order"');
+      expect(performance.now() - startedAt).toBeLessThan(4_000);
+      await page.close();
+    },
+    30_000,
+  );
+
+  it.each([
+    ["a class that denies a skeleton", '<h1>Orders</h1><div class="no-skeleton" style="width:10px;height:10px"></div>'],
+    ["a word that merely contains skeleton", '<h1>Orders</h1><div class="exoskeletons" style="width:10px;height:10px"></div>'],
+    ["a skeleton wrapper that now holds content", '<div class="skeleton-wrapper"><h1>Orders</h1></div>'],
+  ])(
+    "does not keep waiting for %s",
+    async (_label, finished) => {
+      const page = await open(document_(finished));
+      const startedAt = performance.now();
+
+      const observation = await capture(page);
+
+      expect(observation.renderPending).toBeUndefined();
+      expect(performance.now() - startedAt).toBeLessThan(4_000);
+      await page.close();
+    },
+    30_000,
+  );
 
   it("does not treat an anchor change or a link named Loading as unfinished rendering", async () => {
     const page = await open(document_("<h1>Docs</h1><a href='#details'>Details</a>"));

@@ -4,7 +4,8 @@ import type { Page } from "playwright";
 const NEVER_COLLAPSE_IDS = /(?!)/;
 const ELLIPSIS_LOADING_TEXT = /^(?:loading|please wait|bitte warten|wird geladen|lädt)\b.{0,40}?(?:…|\.{3})$/i;
 const BARE_LOADING_TEXT = /^(?:loading|please wait|bitte warten|wird geladen|lädt)\.?$/i;
-const BUSY_SELECTOR = '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), progress:not([value]), [class*="skeleton" i]';
+const BUSY_SELECTOR = '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), progress:not([value])';
+const SKELETON_CANDIDATE_SELECTOR = '[class*="skeleton" i]';
 
 const CONTENT_PROBE = `(() => {
   const ignoredTags = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
@@ -43,6 +44,11 @@ const CONTENT_PROBE = `(() => {
   const root = document.querySelector("main, [role=main]") ?? document.body;
   if (root) {
     visit(root, false);
+    for (const dialog of document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+      if (!root.contains(dialog) && dialog.checkVisibility({ visibilityProperty: true })) {
+        visit(dialog, false);
+      }
+    }
   }
   return { documentStartedAt: performance.timeOrigin, texts, lasting };
 })()`;
@@ -68,10 +74,28 @@ function hasLoadingText(texts: string[]): boolean {
   return texts.some((text) => ELLIPSIS_LOADING_TEXT.test(text)) || (texts.length === 1 && BARE_LOADING_TEXT.test(onlyText));
 }
 
+async function countSkeletonPlaceholders(page: Page): Promise<number> {
+  return page
+    .locator(SKELETON_CANDIDATE_SELECTOR)
+    .filter({ visible: true })
+    .evaluateAll(
+      (elements) =>
+        elements.filter((element) => {
+          const visibleText = element instanceof HTMLElement ? element.innerText : (element.textContent ?? "");
+          return (
+            visibleText.trim() === "" &&
+            Array.from(element.classList).some(
+              (name) => /(?:^|[-_]|[a-z](?=S))[Ss]keleton(?![a-z])/.test(name) && !/^(?:no|non|not|without)[-_]/i.test(name),
+            )
+          );
+        }).length,
+    );
+}
+
 async function readRenderState(page: Page): Promise<RenderState> {
   const routeKey = normalizeUrl(page.url(), NEVER_COLLAPSE_IDS);
   const { documentStartedAt, texts, lasting } = await page.evaluate<ContentProbe>(CONTENT_PROBE);
-  const busyCount = await page.locator(BUSY_SELECTOR).filter({ visible: true }).count();
+  const busyCount = (await page.locator(BUSY_SELECTOR).filter({ visible: true }).count()) + (await countSkeletonPlaceholders(page));
 
   return {
     documentStartedAt,
