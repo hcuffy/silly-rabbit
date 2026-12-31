@@ -10,6 +10,7 @@ export const FINDING_TYPE_LABELS: Record<Finding["type"], string> = {
   BEHAVIOR_CHECK_FAILED: "Behavior check failed",
   SECURITY: "Security",
   PERFORMANCE: "Performance",
+  ACCESSIBILITY: "Accessibility",
 };
 
 export const FINDING_SEVERITY_LABELS: Record<NonNullable<Finding["severity"]>, string> = {

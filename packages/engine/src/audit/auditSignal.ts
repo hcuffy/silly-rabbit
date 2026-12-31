@@ -1,4 +1,4 @@
-export type AuditCategory = "SECURITY" | "PERFORMANCE";
+export type AuditCategory = "SECURITY" | "PERFORMANCE" | "ACCESSIBILITY";
 
 export type AuditSeverity = "LOW" | "MEDIUM" | "HIGH";
 

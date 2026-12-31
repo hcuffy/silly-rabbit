@@ -74,7 +74,9 @@ export class FindingRepo {
 
   async findForScreensAndAuditOrigins(screenIds: string[], origins: string[]): Promise<Finding[]> {
     const documents = await this.collection
-      .find({ $or: [{ screenId: { $in: screenIds } }, { type: { $in: ["SECURITY", "PERFORMANCE"] }, "audit.origin": { $in: origins } }] })
+      .find({
+        $or: [{ screenId: { $in: screenIds } }, { type: { $in: ["SECURITY", "PERFORMANCE", "ACCESSIBILITY"] }, "audit.origin": { $in: origins } }],
+      })
       .toArray();
     return documents.map(fromDocument);
   }

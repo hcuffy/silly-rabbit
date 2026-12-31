@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_AUDIT_CONFIG, resolveAuditConfig } from "../auditConfig.js";
 
 describe("resolveAuditConfig", () => {
-  it("enables both auditors with the documented thresholds when nothing is set", () => {
+  it("enables every auditor with the documented thresholds when nothing is set", () => {
     expect(resolveAuditConfig({})).toEqual({
       securityEnabled: true,
       performanceEnabled: true,
+      accessibilityEnabled: true,
       slowRequestMs: 2000,
       maxAssetBytes: 1_048_576,
       slowTtfbMs: 800,
@@ -40,5 +41,9 @@ describe("resolveAuditConfig", () => {
       securityEnabled: true,
       performanceEnabled: true,
     });
+  });
+
+  it("switches the accessibility checks off on their own", () => {
+    expect(resolveAuditConfig({ AUDIT_ACCESSIBILITY_ENABLED: "off" })).toMatchObject({ securityEnabled: true, accessibilityEnabled: false });
   });
 });
