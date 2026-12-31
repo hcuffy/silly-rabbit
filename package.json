@@ -11,6 +11,7 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
+    "eval:fixture": "tsc -b && pnpm --filter @silly-rabbit/fixture-app run eval",
     "lint": "eslint .",
     "fix": "eslint . --fix",
     "test": "tsc -b && pnpm -r run test",

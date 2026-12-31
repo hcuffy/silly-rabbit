@@ -105,7 +105,7 @@ describe("FindingCard — triage, labels and evidence", () => {
       </ul>,
     );
     for (const name of ["Confirm", "Intended", "Dismiss"]) {
-      expect(screen.getByRole("button", { name })).toBeDisabled();
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
     }
 
     rerender(
@@ -113,7 +113,7 @@ describe("FindingCard — triage, labels and evidence", () => {
         <FindingCard finding={makeFinding({ featureId: "locations", status: "DISMISSED" })} onFeedback={vi.fn()} />
       </ul>,
     );
-    expect(screen.getByRole("button", { name: "Dismiss" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("renders no triage buttons when no feedback handler is supplied", () => {
