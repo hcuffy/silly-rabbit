@@ -186,7 +186,12 @@ describe("executeBoundaryCheck — button-targeting precedence and execution-tim
       judge: { clientFactory: () => client },
     });
 
-    expect(result.checkOutcome).toEqual({ hypothesisId: HYPOTHESIS_ID, check: "boundary", result: "passed" });
+    expect(result.checkOutcome).toEqual({
+      hypothesisId: HYPOTHESIS_ID,
+      check: "boundary",
+      result: "passed",
+      confirmedScreenId: expect.any(String) as string,
+    });
     expect(result.rollback).toBeUndefined();
     expect(result.findings).toHaveLength(0);
     expect(await page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("Test Location");
