@@ -23,6 +23,7 @@ export interface AccessibilityObserver {
 const MAX_EXAMPLES = 3;
 const MAX_ELEMENTS_PER_RULE = 50;
 const MAX_ATTRIBUTE_LENGTH = 60;
+const RELATIVE_URL_BASE = "http://relative.invalid";
 
 const RULE_BY_ROLE: Record<string, AccessibilityRule> = {
   image: "image-alt-missing",
@@ -59,8 +60,22 @@ function findUnnamed(nodes: readonly AccessibilityNode[]): UnnamedElement[] {
   });
 }
 
+function withoutCredentials(value: string): string {
+  try {
+    const url = new URL(value, RELATIVE_URL_BASE);
+    if (url.username === "" && url.password === "") {
+      return value;
+    }
+    url.username = "";
+    url.password = "";
+    return url.toString();
+  } catch {
+    return value.includes("@") ? "" : value;
+  }
+}
+
 function describeAttribute(name: string, value: string): string {
-  const withoutQuery = value.startsWith("data:") ? "data:" : (value.split(/[?#]/)[0] ?? "");
+  const withoutQuery = value.startsWith("data:") ? "data:" : (withoutCredentials(value).split(/[?#]/)[0] ?? "");
   return `[${name}=${withoutQuery.slice(0, MAX_ATTRIBUTE_LENGTH)}]`;
 }
 

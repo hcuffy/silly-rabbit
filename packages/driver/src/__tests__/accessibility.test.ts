@@ -43,11 +43,13 @@ describe("passive accessibility checks (real chromium)", () => {
   let server: Server;
   let baseUrl: string;
   let fixed = false;
+  let linkTarget: string | undefined;
 
   beforeAll(async () => {
     browser = await launchChromium();
     server = createServer((request, response) => {
-      const body = request.url === "/fine" || fixed ? ACCESSIBLE : BROKEN;
+      const linkPage = linkTarget ? `<!doctype html><html lang="en"><body><a href="${linkTarget}"></a></body></html>` : undefined;
+      const body = linkPage ?? (request.url === "/fine" || fixed ? ACCESSIBLE : BROKEN);
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(body);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -96,6 +98,24 @@ describe("passive accessibility checks (real chromium)", () => {
     expect(found["control-name-missing"]).toMatch(/^3 form control/);
     expect(found["button-link-name-missing"]).toMatch(/^3 button\(s\) or link\(s\).*button\[id=shadowed\]/);
     expect(JSON.stringify(found)).not.toContain("a11y-secret");
+  });
+
+  it.each([
+    ["an absolute link", "https://bob:a11y-password@files.local/x", "https://files.local/x"],
+    ["a protocol-relative link", "//bob:a11y-password@files.local/x", "http://files.local/x"],
+    ["a user name alone", "ftp://a11y-password@files.local/x", "ftp://files.local/x"],
+    ["an unreadable address", "https://bob:a11y-password@[files/x", ""],
+  ])("keeps credentials in %s out of findings", async (_label, href, shown) => {
+    linkTarget = href;
+
+    const [observation] = await visit([]);
+    linkTarget = undefined;
+
+    const summary = summaries(observation)["button-link-name-missing"] ?? "";
+    expect(summary).not.toContain("a11y-password");
+    expect(summary).not.toContain("bob");
+    expect(summary).toMatch(/^1 button/);
+    expect(summary.endsWith(`: a[href=${shown}]`)).toBe(true);
   });
 
   it("reports nothing for named, decorative and hidden elements", async () => {
