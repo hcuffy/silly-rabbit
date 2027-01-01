@@ -7,13 +7,15 @@ const PAGE = [
   "- paragraph: Order could not be placed",
   `- 'heading "Step 2: Payment" [level=2]'`,
   '- button "Try \\"again\\""',
-  '- text: "Total: 5"',
+  "- paragraph:",
+  '  - text: "Total: 5"',
   "- link:",
   "  - /url: /order",
 ].join("\n");
 
 function verify(expectation: AgentEndStateExpectation, url = "http://t/order-failed?tab=items"): boolean {
-  return evaluateEndState(expectation, { url, ariaText: PAGE, blank: false, signals: { consoleErrors: [], httpErrors: [] } }).verified;
+  return evaluateEndState(expectation, { url, ariaText: PAGE, blockTexts: [], blank: false, signals: { consoleErrors: [], httpErrors: [] } })
+    .verified;
 }
 
 describe("end state matching", () => {
@@ -40,5 +42,23 @@ describe("end state matching", () => {
     expect(verify({ urlContains: "/order-failed" })).toBe(true);
     expect(verify({ urlContains: "tab=items" })).toBe(true);
     expect(verify({ urlContains: "/order" }, "http://t/order/42")).toBe(true);
+  });
+
+  it("never matches the scheme, host or a query value as a path", () => {
+    expect(verify({ urlContains: "/dashboard" }, "http://t/login?next=/dashboard")).toBe(false);
+    expect(verify({ urlContains: "http" }, "http://t/anything")).toBe(false);
+    expect(verify({ urlContains: "t:3000" }, "http://t:3000/x")).toBe(false);
+    expect(verify({ urlContains: "next=/dash" }, "http://t/login?next=/dashboard")).toBe(false);
+  });
+
+  it("treats a bare slash as no criterion at all", () => {
+    expect(verify({ urlContains: "/" }, "http://t/anything")).toBe(false);
+  });
+
+  it("matches hash routes and whole query pairs", () => {
+    expect(verify({ urlContains: "/orders" }, "http://t/app#/orders/7")).toBe(true);
+    expect(verify({ urlContains: "#/orders" }, "http://t/app#/orders")).toBe(true);
+    expect(verify({ urlContains: "/orders?tab=open" }, "http://t/orders?tab=open&page=2")).toBe(true);
+    expect(verify({ urlContains: "tab=ope" }, "http://t/orders?tab=open")).toBe(false);
   });
 });

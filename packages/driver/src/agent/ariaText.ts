@@ -1,29 +1,33 @@
-const NODE_LINE = /^[a-z]+(?: "((?:[^"\\]|\\.)*)")?(?: \[[^\]]*\])*(?::(?: (.*))?)?$/;
+import { parseAriaTree } from "./ariaTree.js";
+import { normalizeText } from "./normalizeText.js";
+import type { AriaNode } from "./types.js";
 
-function normalize(text: string): string {
-  return text.replaceAll(/\s+/g, " ").trim().toLowerCase();
+const EDITABLE_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+const FRAGMENT_ROLES = new Set(["text", "strong", "emphasis", "mark", "code", "deletion", "insertion", "subscript", "superscript", "time"]);
+
+function isUserInput(node: AriaNode): boolean {
+  return EDITABLE_ROLES.has(node.role) || (node.role === "option" && !node.selected);
 }
 
-function unquote(text: string): string {
-  if (text.startsWith("'") && text.endsWith("'")) {
-    return text.slice(1, -1).replaceAll("''", "'");
-  }
-  return text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1).replaceAll(/\\(.)/g, "$1") : text;
+function inputTexts(node: AriaNode): string[] {
+  const own = isUserInput(node) ? [node.value, node.role === "option" ? node.name : undefined] : [];
+  return [...own.filter((text) => text !== undefined).map(normalizeText), ...node.children.flatMap(inputTexts)].filter((text) => text !== "");
 }
 
-function nodeTexts(line: string): string[] {
-  const entry = line.trim().replace(/^- /, "");
-  const wrapped = /^'((?:[^']|'')*)'(:.*)?$/.exec(entry);
-  const node = wrapped ? `${(wrapped[1] ?? "").replaceAll("''", "'")}${wrapped[2] ?? ""}` : entry;
-  const match = NODE_LINE.exec(node);
-  if (!match) {
-    return [];
-  }
-  const [, name, value] = match;
-  return [name?.replaceAll(/\\(.)/g, "$1"), value === undefined ? undefined : unquote(value)].filter((text) => text !== undefined);
+function visibleTexts(siblings: readonly AriaNode[]): string[] {
+  return siblings.flatMap((node) => {
+    if (isUserInput(node) || (FRAGMENT_ROLES.has(node.role) && siblings.length > 1)) {
+      return [];
+    }
+    const typed = node.children.flatMap(inputTexts);
+    const own = [node.name, node.value]
+      .filter((text) => text !== undefined)
+      .map(normalizeText)
+      .filter((text) => !typed.some((input) => text.includes(input)));
+    return [...own, ...visibleTexts(node.children)];
+  });
 }
 
 export function ariaShowsExactText(ariaText: string, expected: string): boolean {
-  const wanted = normalize(expected);
-  return ariaText.split("\n").some((line) => nodeTexts(line).some((text) => normalize(text) === wanted));
+  return visibleTexts(parseAriaTree(ariaText)).includes(normalizeText(expected));
 }

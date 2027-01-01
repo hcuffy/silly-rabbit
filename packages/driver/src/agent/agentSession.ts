@@ -22,6 +22,7 @@ import { captureStepThumbnail, type StepThumbnailOptions } from "../stepThumbnai
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
 import { createExcludedRouteKeeper } from "./excludedRoute.js";
+import { readVisibleBlockTexts } from "./visibleBlockTexts.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
 import { settlePage } from "../settlePage.js";
 
@@ -136,7 +137,14 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
       await settlePage(page);
       const verification = await keeper.readOnAllowedRoute(async () => {
         const ariaText = await readAria(page);
-        return evaluateEndState(expectation, { url: page.url(), ariaText, blank: ariaText.trim().length === 0, signals: capture.read() });
+        const blockTexts = await readVisibleBlockTexts(page);
+        return evaluateEndState(expectation, {
+          url: page.url(),
+          ariaText,
+          blockTexts,
+          blank: ariaText.trim().length === 0,
+          signals: capture.read(),
+        });
       });
       const notice = keeper.notice();
       return notice ? { ...verification, notes: [...verification.notes, notice] } : verification;
