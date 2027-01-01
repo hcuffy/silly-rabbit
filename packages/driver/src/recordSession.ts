@@ -6,6 +6,7 @@ import {
   parseAllowedDomains,
   parseProductionUrlPatterns,
   readPositiveNumber,
+  redactUrlCredentials,
   SafetyViolation,
   type ActionDescriptor,
   type NetworkCapture,
@@ -31,6 +32,12 @@ interface SessionCaptureStorageOptions {
   captureStorageCapBytes: number;
 }
 
+function withoutBodyCredentials(body: Buffer): Buffer | string {
+  const text = body.toString("utf8");
+  const redacted = redactUrlCredentials(text);
+  return redacted === text ? body : redacted;
+}
+
 export async function persistNetworkCaptures(
   sessionId: string,
   rawCaptures: RawNetworkCapture[],
@@ -46,7 +53,7 @@ export async function persistNetworkCaptures(
   const persisted: NetworkCapture[] = [];
   for (const [index, raw] of rawCaptures.entries()) {
     const bodyPath = resolve(sessionDirectory, `${index}.json`);
-    await writeFile(bodyPath, raw.body);
+    await writeFile(bodyPath, withoutBodyCredentials(raw.body));
     await enforceSessionCaptureStorageCap(storage.captureDirectory, storage.captureStorageCapBytes);
     persisted.push({ url: raw.url, method: raw.method, status: raw.status, bodyPath, timestampOffsetMs: raw.timestampOffsetMs });
   }

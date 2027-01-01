@@ -1,4 +1,4 @@
-import { SessionReplayRunSchema, type SessionReplayRun } from "@silly-rabbit/shared";
+import { credentialFreeCollection, SessionReplayRunSchema, type SessionReplayRun } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
@@ -36,7 +36,7 @@ export class SessionReplayRunRepo {
   private readonly collection: Collection<SessionReplayRunDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<SessionReplayRunDocument>("sessionReplayRuns");
+    this.collection = credentialFreeCollection(db.collection<SessionReplayRunDocument>("sessionReplayRuns"));
   }
 
   async create(run: SessionReplayRun): Promise<void> {

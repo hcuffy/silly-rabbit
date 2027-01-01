@@ -1,4 +1,4 @@
-import { CycleSchema, type Cycle } from "@silly-rabbit/shared";
+import { credentialFreeCollection, CycleSchema, type Cycle } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { MongoServerError, type Collection, type Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
@@ -22,7 +22,7 @@ export class CycleRepo {
   private readonly collection: Collection<CycleDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<CycleDocument>("cycles");
+    this.collection = credentialFreeCollection(db.collection<CycleDocument>("cycles"));
   }
 
   async ensureIndexes(): Promise<void> {

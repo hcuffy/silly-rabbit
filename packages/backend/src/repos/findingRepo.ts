@@ -1,4 +1,4 @@
-import { FindingSchema, findingRunIds, type Finding } from "@silly-rabbit/shared";
+import { credentialFreeCollection, FindingSchema, findingRunIds, type Finding } from "@silly-rabbit/shared";
 import { MongoServerError, type Collection, type Db, type Filter } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -25,7 +25,7 @@ export class FindingRepo {
   private readonly collection: Collection<FindingDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<FindingDocument>("findings");
+    this.collection = credentialFreeCollection(db.collection<FindingDocument>("findings"));
   }
 
   async ensureIndexes(): Promise<void> {

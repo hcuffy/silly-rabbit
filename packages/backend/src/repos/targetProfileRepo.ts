@@ -1,4 +1,4 @@
-import { TargetProfileSchema, type TargetProfile } from "@silly-rabbit/shared";
+import { credentialFreeCollection, TargetProfileSchema, type TargetProfile } from "@silly-rabbit/shared";
 import { decryptCredential, encryptCredential } from "@silly-rabbit/shared/node";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
@@ -33,7 +33,7 @@ export class TargetProfileRepo {
   private readonly credentialEncryptionKey: string;
 
   constructor(db: Db, credentialEncryptionKey: string) {
-    this.collection = db.collection<TargetProfileDocument>("targetProfiles");
+    this.collection = credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"));
     this.credentialEncryptionKey = credentialEncryptionKey;
   }
 

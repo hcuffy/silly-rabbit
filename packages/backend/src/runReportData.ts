@@ -1,6 +1,7 @@
 import { redactSensitiveQueryValues } from "@silly-rabbit/engine";
 import {
   describeUnverifiedGoal,
+  redactUrlCredentials,
   type Finding,
   type JudgeEvidence,
   type LlmUsageEntry,
@@ -21,7 +22,6 @@ export type ReportSeverity = (typeof REPORT_SEVERITIES)[number];
 const MAX_EVIDENCE_ITEMS = 10;
 const MAX_TEXT_LENGTH = 2000;
 const URL_IN_TEXT_PATTERN = /\b(?:https?|wss?|ftp):\/\/[^\s"'<>`]+/gi;
-const URL_USERINFO_PATTERN = /\b((?:https?|wss?|ftp):\/\/)[^\s/@?#]*@/gi;
 const OAUTH_PARAMETER_NAMES: ReadonlySet<string> = new Set(["code", "state"]);
 const BIDI_CONTROL_PATTERN = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 const ALLOWED_CONTROL_CODES: ReadonlySet<number> = new Set([9, 10, 13]);
@@ -136,9 +136,10 @@ export function stripControlCharacters(text: string): string {
 }
 
 export function sanitizeReportText(text: string): string {
-  const bounded = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}…` : text;
+  const withoutUserinfo = redactUrlCredentials(text);
+  const bounded = withoutUserinfo.length > MAX_TEXT_LENGTH ? `${withoutUserinfo.slice(0, MAX_TEXT_LENGTH)}…` : withoutUserinfo;
   const withoutControlCharacters = stripControlCharacters(bounded);
-  return redactCredentialsInText(redactUrlsInText(withoutControlCharacters.replace(URL_USERINFO_PATTERN, "$1")));
+  return redactCredentialsInText(redactUrlsInText(withoutControlCharacters));
 }
 
 export function categoryOfFinding(type: Finding["type"]): ReportCategory {

@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { redactStoredCredentials, redactUrlCredentials } from "../urlCredentials.js";
+
+const withCredentials = "https://fake-user:fake-pass@inner.example.com/path";
+const withoutCredentials = "https://inner.example.com/path";
+const outer = "https://outer.example.com/login?redirect=";
+
+function encodeTimes(value: string, times: number): string {
+  return times === 0 ? value : encodeTimes(encodeURIComponent(value), times - 1);
+}
+
+describe("redactUrlCredentials", () => {
+  it.each([0, 1, 2, 3, 5])("redacts a URL in a query parameter encoded %i times", (times) => {
+    expect(redactUrlCredentials(outer + encodeTimes(withCredentials, times))).toBe(outer + encodeTimes(withoutCredentials, times));
+  });
+
+  it("redacts lowercase percent escapes", () => {
+    const encoded = "https%3a%2f%2ffake-user%3afake-pass%40inner.example.com%2f";
+    expect(redactUrlCredentials(outer + encoded)).toBe(`${outer}https%3a%2f%2finner.example.com%2f`);
+  });
+
+  it("redacts every level when outer and nested URLs all carry credentials", () => {
+    const innermost = encodeTimes("wss://c-user:c-pass@c.example.com/", 2);
+    const middle = encodeTimes(`https://b-user:b-pass@b.example.com/?next=`, 1) + innermost;
+    const redacted = redactUrlCredentials(`https://a-user:a-pass@a.example.com/?next=${middle}`);
+    expect(redacted).toBe(`https://a.example.com/?next=${encodeTimes("https://b.example.com/?next=", 1)}${encodeTimes("wss://c.example.com/", 2)}`);
+  });
+
+  it.each([
+    ["Failed to load https://fake-user:fake-pass@host.example.com: refused", "Failed to load https://host.example.com: refused"],
+    ['{"url":"https://fake-user@host.example.com"}', '{"url":"https://host.example.com"}'],
+    ["https://fake-user:p@ss@host.example.com/", "https://host.example.com/"],
+    ["https://fake%40corp.example:fake-pass@host.example.com/", "https://host.example.com/"],
+    ["https://fake-user:p%2Fss&word@host.example.com/", "https://host.example.com/"],
+    ["mongodb://fake-user:fake-pass@db.example.com:27017/app", "mongodb://db.example.com:27017/app"],
+    ["src=//fake-user:fake-pass@cdn.example.com/a.js", "src=//cdn.example.com/a.js"],
+    [String.raw`https:\/\/fake-user:fake-pass@host.example.com\/`, String.raw`https:\/\/host.example.com\/`],
+    ["HTTPS://fake-user:fake-pass@host.example.com https://other:secret@two.example.com", "HTTPS://host.example.com https://two.example.com"],
+  ])("redacts %s", (input, expected) => {
+    expect(redactUrlCredentials(input)).toBe(expected);
+  });
+
+  it.each([
+    "https://host.example.com/path?query=1#fragment",
+    "https://host.example.com/@scope/package",
+    "https://host.example.com/a//b@2x.png",
+    "https://host.example.com?email=person@example.com",
+    "https://host.example.com/?to=https://other.example.com&email=person@example.com",
+    `${outer}${encodeURIComponent("https://other.example.com")}&email=person@example.com`,
+    `${outer}${encodeURIComponent("https://other.example.com?email=person@example.com")}`,
+    "https://host.example.com:8080 contact person@example.com",
+    "mailto:person@example.com",
+    "// ask person@example.com",
+    "plain text with 100% @ signs",
+  ])("leaves %s unchanged", (input) => {
+    expect(redactUrlCredentials(input)).toBe(input);
+  });
+});
+
+describe("redactStoredCredentials", () => {
+  it("walks nested objects and arrays and keeps non-plain values", () => {
+    const capturedAt = new Date();
+    const image = Buffer.from("image");
+    const redacted = redactStoredCredentials({ capturedAt, image, count: 2, steps: [{ url: withCredentials }] });
+    expect(redacted).toEqual({ capturedAt, image, count: 2, steps: [{ url: withoutCredentials }] });
+    expect(redacted.capturedAt).toBe(capturedAt);
+    expect(redacted.image).toBe(image);
+  });
+});

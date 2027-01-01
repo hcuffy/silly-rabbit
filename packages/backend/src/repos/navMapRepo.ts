@@ -1,4 +1,4 @@
-import { NavMapSchema, type NavMap, type NavMapPageStructure } from "@silly-rabbit/shared";
+import { credentialFreeCollection, NavMapSchema, type NavMap, type NavMapPageStructure } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -37,7 +37,7 @@ export class NavMapRepo {
   private readonly collection: Collection<NavMapDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<NavMapDocument>("navMaps");
+    this.collection = credentialFreeCollection(db.collection<NavMapDocument>("navMaps"));
   }
 
   async ensureIndexes(): Promise<void> {
