@@ -1,7 +1,7 @@
 import type { ActionStep } from "@silly-rabbit/format";
 import { assertAllowedUrl, assertNotProductionUrl } from "@silly-rabbit/shared";
 import { runAssertion, type AssertionContext, type StepEvidence } from "./assertions.js";
-import { assertClickIsSafe, assertKeyPressIsSafe } from "./guards.js";
+import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, isActivationKey } from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
 
 export interface StepContext extends AssertionContext {
@@ -26,8 +26,12 @@ async function navigate(context: StepContext, path: string, evidence: StepEviden
 
 async function press(context: StepContext, step: Extract<ActionStep, { press: unknown }>, evidence: StepEvidence): Promise<void> {
   const { key, target } = typeof step.press === "string" ? { key: step.press, target: undefined } : step.press;
+  assertKeyIsPermitted(key);
   if (target !== undefined) {
     const { locator } = await locate(context, { kind: "press", name: target }, evidence);
+    if (isActivationKey(key)) {
+      await assertActivationIsSafe(locator, target);
+    }
     await locator.focus({ timeout: context.timeoutMs });
   }
   await assertKeyPressIsSafe(context.page, key);

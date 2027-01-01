@@ -1,85 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExecutedTest } from "../authored/types.js";
+import { describe, expect, it, vi } from "vitest";
 import { loadSuite } from "../authored/loadSuite.js";
 import { runSuite } from "../authored/runSuite.js";
 import { main } from "../cli.js";
-import { startAuthoredTargetServer, type AuthoredTargetServer } from "./authoredTargetServer.js";
-
-interface CliOutcome {
-  exitCode: number;
-  passed: number;
-  failed: number;
-  tests: ExecutedTest[];
-  output: string;
-}
-
-const REPOSITORY_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-
-const FILL_IN = ["  - type: { target: Full name, value: Ada }", "  - select: { target: Country, option: France }"];
-
-function testFile(steps: string[], url = "/"): string {
-  return ["fileType: silly-rabbit/test/v1", "name: checkout", `url: ${url}`, "steps:", ...steps, ""].join("\n");
-}
-
-function moduleFile(name: string, steps: string[]): string {
-  return ["fileType: silly-rabbit/module/v1", `name: ${name}`, "steps:", ...steps, ""].join("\n");
-}
-
-async function writeSuite(files: Record<string, string>): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "silly-rabbit-authored-"));
-  for (const [name, content] of Object.entries(files)) {
-    await mkdir(dirname(join(directory, name)), { recursive: true });
-    await writeFile(join(directory, name), content);
-  }
-  return directory;
-}
+import { FILL_IN, failure, moduleFile, runCli, runSteps, testFile, useAuthoredTarget, writeSuite } from "./authoredHarness.js";
 
 describe("authored YAML tests", () => {
-  let server: AuthoredTargetServer;
-
-  beforeAll(async () => {
-    server = await startAuthoredTargetServer();
-  });
-
-  afterAll(async () => {
-    await server.close();
-  });
-
-  beforeEach(() => {
-    process.exitCode = undefined;
-    vi.stubEnv("TARGET_BASE_URL", server.baseUrl);
-    vi.stubEnv("ALLOWED_DOMAINS", server.host);
-    vi.stubEnv("PROD_URL_PATTERNS", "");
-    vi.stubEnv("TIMEOUT_MS", "4000");
-    vi.stubEnv("INIT_CWD", REPOSITORY_ROOT);
-  });
-
-  afterEach(() => {
-    process.exitCode = undefined;
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
-
-  async function runCli(...argv: string[]): Promise<CliOutcome> {
-    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    await main(argv);
-    const output = String(log.mock.calls.at(-1)?.[0]);
-    log.mockRestore();
-    const report = JSON.parse(output) as Omit<CliOutcome, "exitCode" | "output">;
-    return { ...report, output, exitCode: Number(process.exitCode ?? 0) };
-  }
-
-  async function runSteps(steps: string[], url?: string): Promise<CliOutcome> {
-    return runCli("--test", await writeSuite({ "checkout.yaml": testFile(steps, url) }));
-  }
-
-  function failure(outcome: CliOutcome): string {
-    return outcome.tests[0]?.steps.find((step) => step.status === "failed")?.error ?? outcome.tests[0]?.error ?? "";
-  }
+  const target = useAuthoredTarget();
 
   it("passes a multi-step test with modules and parameters and records resolved locators", async () => {
     const directory = await writeSuite({
@@ -114,7 +40,7 @@ describe("authored YAML tests", () => {
     expect(typed?.origin).toEqual({ section: "steps", modules: ["fill-in", "type-name"] });
     expect(typed?.action).toEqual({ type: { target: "Full name", value: "Ada" } });
     expect(typed?.locator).toEqual({ strategy: "role", role: "textbox", name: "Full name", exact: true, visibleOnly: true });
-    expect(steps[0]).toMatchObject({ kind: "navigate", url: `${server.baseUrl}/`, origin: { section: "url" } });
+    expect(steps[0]).toMatchObject({ kind: "navigate", url: `${target().baseUrl}/`, origin: { section: "url" } });
   });
 
   it("submits with the Enter key", async () => {
@@ -191,12 +117,37 @@ describe("authored YAML tests", () => {
     expect(outcome.tests[0]?.steps[1]?.action).toEqual({ type: { target: "Password", value: "{{ env.CHECKOUT_PASSWORD }}" } });
   });
 
+  it("opens the base URL when a test has no url", async () => {
+    const path = await writeSuite({
+      "checkout.yaml": ["fileType: silly-rabbit/test/v1", "name: no url", "steps:", "  - assert: { visible: Checkout }", ""].join("\n"),
+    });
+
+    const outcome = await runCli("--test", path);
+
+    expect(failure(outcome)).toBe("");
+    expect(outcome.tests[0]?.steps[0]).toMatchObject({ kind: "navigate", url: `${target().baseUrl}/` });
+  });
+
+  it("finds modules in the tests root when running a subfolder", async () => {
+    const root = await writeSuite({
+      "tests/smoke/checkout.yaml": testFile(["  - module: proceed"]),
+      "tests/other.yaml": testFile(["  - click: Nowhere"]),
+      "tests/modules/proceed.yaml": moduleFile("proceed", ["  - click: Continue"]),
+    });
+    vi.stubEnv("INIT_CWD", root);
+
+    const outcome = await runCli("--test", "tests/smoke");
+
+    expect(failure(outcome)).toBe("");
+    expect(outcome).toMatchObject({ exitCode: 0, passed: 1, failed: 0 });
+  });
+
   it("uses an injected AI verifier and fails closed on a negative verdict", async () => {
     const path = await writeSuite({ "checkout.yaml": testFile(["  - assert: { ai: the checkout form is shown }"]) });
     const suite = await loadSuite({ path, workingDirectory: path, environment: {} });
     const options = {
-      baseUrl: server.baseUrl,
-      allowedHosts: [server.host],
+      baseUrl: target().baseUrl,
+      allowedHosts: [target().host],
       productionUrlPatterns: [],
       timeoutMs: 2000,
       navigationTimeoutMs: 5000,

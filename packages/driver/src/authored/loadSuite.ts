@@ -71,12 +71,12 @@ export async function loadSuite(options: LoadSuiteOptions): Promise<TestSuite> {
     throw new AuthoredTestError(`test path not found: ${options.path}`);
   });
   const defaultRoot = resolve(options.workingDirectory, "tests");
-  const fileRoot = target.startsWith(`${defaultRoot}${sep}`) ? defaultRoot : resolve(target, "..");
-  const root = targetStats.isDirectory() ? target : fileRoot;
+  const ownRoot = targetStats.isDirectory() ? target : resolve(target, "..");
+  const root = target.startsWith(`${defaultRoot}${sep}`) ? defaultRoot : ownRoot;
 
   const suite: TestSuite = { tests: [], modules: new Map(), secrets: new Map() };
   for (const file of await listYamlFiles(root)) {
-    const isSelected = targetStats.isDirectory() || file === target;
+    const isSelected = file === target || (targetStats.isDirectory() && file.startsWith(`${target}${sep}`));
     const isModule = isSelected || peekRabbitFileType(await readFile(file, "utf8")) === MODULE_FILE_TYPE;
     if (isModule) {
       await addFile(suite, file, { ...options, isSelected });

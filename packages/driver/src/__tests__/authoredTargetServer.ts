@@ -16,8 +16,23 @@ const CHECKOUT_HTML = `<!doctype html><html lang="en"><head><title>Checkout</tit
 <button type="button">Delete account</button>
 <button type="button">Twin</button><button type="button">Twin</button>
 <a href="https://blocked.invalid/">Leave site</a>
+<div id="shadow-host"></div>
+<div role="option" tabindex="0" class="danger">Delete option</div>
+<input role="combobox" aria-label="Actions" aria-activedescendant="drop">
+<div role="option" id="drop">Delete row</div>
+<form action="/submitted" method="get">
+<label>Passphrase <input name="passphrase" type="password"></label>
+</form>
 <div id="result"></div>
 <script>
+const markDestroyed = () => { const marker = document.createElement("p"); marker.textContent = "Destroyed"; document.body.append(marker); };
+const shadow = document.getElementById("shadow-host").attachShadow({ mode: "open" });
+shadow.innerHTML =
+  '<button type="button">Delete shadow</button>' +
+  '<form><input aria-label="Shadow field"><button type="submit">Delete record</button></form>';
+shadow.querySelector("button").addEventListener("click", markDestroyed);
+shadow.querySelector("form").addEventListener("submit", (event) => { event.preventDefault(); markDestroyed(); });
+document.querySelector(".danger").addEventListener("keydown", markDestroyed);
 const result = document.getElementById("result");
 const show = () => {
   const name = document.getElementById("name").value;

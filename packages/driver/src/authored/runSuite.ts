@@ -1,12 +1,12 @@
 import { launchChromium } from "../launchChromium.js";
-import { createRedactor } from "./redact.js";
+import { createResultRedactor } from "./redact.js";
 import { runTest, type RunTestOptions } from "./runTest.js";
 import type { ExecutedTest, TestSuite } from "./types.js";
 
 export type RunSuiteOptions = Omit<RunTestOptions, "browser" | "modules">;
 
 export async function runSuite(suite: TestSuite, options: RunSuiteOptions): Promise<ExecutedTest[]> {
-  const redact = createRedactor(suite.secrets);
+  const redact = createResultRedactor(suite.secrets);
   const browser = await launchChromium();
   try {
     const results: ExecutedTest[] = [];

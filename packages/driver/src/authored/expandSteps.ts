@@ -57,9 +57,13 @@ function expandStep(step: Step, scope: Scope, modules: Map<string, LoadedModule>
   return [{ action: action.data, origin: { section: scope.section, modules: scope.chain } }];
 }
 
-export function expandTestSteps(test: RabbitTest, modules: Map<string, LoadedModule>): PlannedStep[] {
+export function expandTestSteps(test: RabbitTest, modules: Map<string, LoadedModule>, baseUrl: string): PlannedStep[] {
   const expandSection = (steps: Step[], section: StepSection): PlannedStep[] =>
     steps.flatMap((step) => expandStep(step, { section, chain: [], parameters: {}, usedParameters: new Set() }, modules));
-  const opening: PlannedStep[] = test.url ? [{ action: { navigate: test.url }, origin: { section: "url", modules: [] } }] : [];
-  return [...opening, ...expandSection(test.before ?? [], "before"), ...expandSection(test.steps, "steps")];
+  const planned = [...expandSection(test.before ?? [], "before"), ...expandSection(test.steps, "steps")];
+  const [first] = planned;
+  if (!test.url && first && "navigate" in first.action) {
+    return planned;
+  }
+  return [{ action: { navigate: test.url ?? baseUrl }, origin: { section: "url", modules: [] } }, ...planned];
 }

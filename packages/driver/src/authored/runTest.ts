@@ -6,6 +6,8 @@ import { expandTestSteps } from "./expandSteps.js";
 import { performStep, type StepContext } from "./performStep.js";
 import type { ExecutedTest, ExecutedTestStep, LoadedModule, LoadedTest, PlannedStep, StepKind } from "./types.js";
 
+const FUNCTION_NAME_SHIM = "globalThis.__name ??= (target) => target;";
+
 export interface RunTestOptions extends Omit<StepContext, "page"> {
   browser: Browser;
   modules: Map<string, LoadedModule>;
@@ -71,8 +73,9 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
   let browserContext: BrowserContext | undefined;
   try {
     startUrl = test.url ? new URL(test.url, settings.baseUrl).href : settings.baseUrl;
-    const plan = expandTestSteps(test, modules);
+    const plan = expandTestSteps(test, modules, settings.baseUrl);
     browserContext = await browser.newContext();
+    await browserContext.addInitScript({ content: FUNCTION_NAME_SHIM });
     await prepareContext?.(browserContext);
     const page = await browserContext.newPage();
     const blockedNavigations: string[] = [];

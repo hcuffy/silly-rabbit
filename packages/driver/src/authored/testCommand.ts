@@ -42,7 +42,7 @@ export async function runAuthoredTests(path: string, workingDirectory: string, e
 
 export async function runTestCommand(path: string, workingDirectory: string, environment: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   const results = await runAuthoredTests(path, workingDirectory, environment);
-  const failed = results.filter((result) => result.status === "failed").length;
+  const failed = results.filter((result) => result.status !== "passed").length;
   console.log(JSON.stringify({ passed: results.length - failed, failed, tests: results }, null, 2));
   return failed === 0;
 }
