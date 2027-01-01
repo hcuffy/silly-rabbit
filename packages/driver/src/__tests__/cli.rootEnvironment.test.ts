@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const driverDirectory = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -40,6 +41,8 @@ function runExploreScript(flags: string): { status: number | null; output: strin
     INIT_CWD: callerDirectory,
   };
   delete environment.MAX_LLM_CALLS;
+  delete environment.MONGO_URI;
+  delete environment.TARGET_BASE_URL;
   const result = spawnSync(`${exploreScript} ${flags}`, { cwd: fixtureDriverDirectory, env: environment, shell: true, encoding: "utf8" });
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
@@ -52,6 +55,20 @@ describe("explore script in a clone", () => {
 
     expect(status).not.toBe(0);
     expect(output).toContain("MAX_LLM_CALLS");
+  });
+
+  it("runs the bundled mock target when TARGET_BASE_URL is blank", async () => {
+    const mongoServer = await MongoMemoryServer.create();
+    try {
+      await writeFile(join(cloneDirectory, ".env"), `TARGET_BASE_URL=\nMONGO_URI=${mongoServer.getUri()}\n`);
+
+      const { status, output } = runExploreScript('--charter "test the locations flow" --run blank-target --no-video');
+
+      expect(output).toContain('"newBaselines": 1');
+      expect(status).toBe(0);
+    } finally {
+      await mongoServer.stop();
+    }
   });
 
   it("resolves --config from the directory the command was run from", async () => {
