@@ -14,8 +14,14 @@ const PAGE = [
 ].join("\n");
 
 function verify(expectation: AgentEndStateExpectation, url = "http://t/order-failed?tab=items"): boolean {
-  return evaluateEndState(expectation, { url, ariaText: PAGE, blockTexts: [], blank: false, signals: { consoleErrors: [], httpErrors: [] } })
-    .verified;
+  return evaluateEndState(expectation, {
+    url,
+    ariaText: PAGE,
+    blockTexts: [],
+    editableTexts: [],
+    blank: false,
+    signals: { consoleErrors: [], httpErrors: [] },
+  }).verified;
 }
 
 describe("end state matching", () => {

@@ -41,19 +41,22 @@ export interface EndStateEvidence {
   url: string;
   ariaText: string;
   blockTexts: readonly string[];
+  editableTexts: readonly string[];
   blank: boolean;
   signals: CapturedSignals;
 }
 
 function showsText(evidence: EndStateEvidence, expected: string): boolean {
   const wanted = normalizeText(expected);
-  return ariaShowsExactText(evidence.ariaText, expected) || evidence.blockTexts.some((text) => normalizeText(text) === wanted);
+  return (
+    ariaShowsExactText(evidence.ariaText, expected, evidence.editableTexts) || evidence.blockTexts.some((text) => normalizeText(text) === wanted)
+  );
 }
 
 export function evaluateEndState(expectation: AgentEndStateExpectation | undefined, evidence: EndStateEvidence): EndStateVerification {
   const notes: string[] = [];
   const urlContains = expectation?.urlContains !== undefined && isUsableUrlFragment(expectation.urlContains) ? expectation.urlContains : undefined;
-  const textVisible = expectation?.textVisible;
+  const textVisible = normalizeText(expectation?.textVisible ?? "") === "" ? undefined : expectation?.textVisible;
   if (urlContains === undefined && textVisible === undefined) {
     notes.push("no checkable end state was locked before the first action, so the goal claim could not be verified");
     return { verified: false, notes };

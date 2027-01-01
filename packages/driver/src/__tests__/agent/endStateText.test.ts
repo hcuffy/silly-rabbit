@@ -46,6 +46,35 @@ describe("end state text (real chromium)", () => {
     expect(await verifies(html, textVisible)).toBe(false);
   });
 
+  it.each([
+    ['<div contenteditable="true">Great work</div>', "Great work"],
+    ['<div contenteditable="true"><p>Great work</p></div><button>Save</button>', "Great work"],
+    ['<div contenteditable="true"><p>Great work</p><p>Second line</p></div>', "Second line"],
+    ['<div contenteditable="true">Great <strong>work</strong></div>', "Great work"],
+    ['<h1 contenteditable="true">Great work</h1>', "Great work"],
+    ['<table><tr><td contenteditable="true">Great work</td><td>x</td></tr></table>', "Great work"],
+    ['<table><tr><td contenteditable="true">Great work</td><td>x</td></tr></table>', "Great work x"],
+    ['<h2><span contenteditable="true">Great work</span> draft</h2>', "Great work draft"],
+  ])("does not count unsaved rich text in %s", async (html, textVisible) => {
+    expect(await verifies(html, textVisible)).toBe(false);
+  });
+
+  it("still verifies published text that matches what an editor holds", async () => {
+    expect(await verifies('<div contenteditable="true">Great work</div><div>Great work</div><button>Edit</button>', "Great work")).toBe(true);
+  });
+
+  it.each([
+    ['<div style="display:flex"><strong>Order</strong> could not be placed</div>', "Order"],
+    ['<div style="display:flex"><span><strong>Order</strong></span> could not be placed</div>', "Order"],
+    ['<div style="display:grid"><em>Order</em> could not be placed</div>', "Order"],
+  ])("does not treat a blockified fragment of %s as a whole text", async (html, textVisible) => {
+    expect(await verifies(html, textVisible)).toBe(false);
+  });
+
+  it.each([" ", "", "\n\t"])("treats the blank criterion %j as no criterion", async (textVisible) => {
+    expect(await verifies("<div></div><p>Ready</p>", textVisible)).toBe(false);
+  });
+
   it("does not verify a field that was filled but never submitted", async () => {
     await page.setContent('<label>Project name <input></label><button type="button">Create</button>');
     await page.getByLabel("Project name").fill("Apollo");

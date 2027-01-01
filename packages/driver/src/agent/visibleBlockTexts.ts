@@ -6,6 +6,19 @@ const USER_INPUT =
 
 export async function readVisibleBlockTexts(page: Page): Promise<string[]> {
   return page.evaluate((userInput) => {
+    const hasOwnText = (element: Element) =>
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
+    const isSentenceFragment = (element: HTMLElement) => {
+      for (let current = element; current.parentElement; current = current.parentElement) {
+        if (hasOwnText(current.parentElement)) {
+          return true;
+        }
+        if (current.parentElement.innerText.trim() !== current.innerText.trim()) {
+          return false;
+        }
+      }
+      return false;
+    };
     return [...document.body.querySelectorAll<HTMLElement>("*")]
       .filter((element) => {
         const display = getComputedStyle(element).display;
@@ -15,6 +28,7 @@ export async function readVisibleBlockTexts(page: Page): Promise<string[]> {
           element.checkVisibility({ visibilityProperty: true }) &&
           !element.closest("[aria-hidden='true']") &&
           !element.closest(userInput) &&
+          !isSentenceFragment(element) &&
           !element.querySelector("textarea, select, [contenteditable]:not([contenteditable='false'])")
         );
       })

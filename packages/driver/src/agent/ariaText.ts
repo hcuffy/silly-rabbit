@@ -14,7 +14,7 @@ function inputTexts(node: AriaNode): string[] {
   return [...own.filter((text) => text !== undefined).map(normalizeText), ...node.children.flatMap(inputTexts)].filter((text) => text !== "");
 }
 
-function visibleTexts(siblings: readonly AriaNode[]): string[] {
+function visibleTexts(siblings: readonly AriaNode[], unsaved: ReadonlySet<string>): string[] {
   return siblings.flatMap((node) => {
     if (isUserInput(node) || (FRAGMENT_ROLES.has(node.role) && siblings.length > 1)) {
       return [];
@@ -23,11 +23,12 @@ function visibleTexts(siblings: readonly AriaNode[]): string[] {
     const own = [node.name, node.value]
       .filter((text) => text !== undefined)
       .map(normalizeText)
-      .filter((text) => !typed.some((input) => text.includes(input)));
-    return [...own, ...visibleTexts(node.children)];
+      .filter((text) => !unsaved.has(text) && !typed.some((input) => text.includes(input)));
+    return [...own, ...visibleTexts(node.children, unsaved)];
   });
 }
 
-export function ariaShowsExactText(ariaText: string, expected: string): boolean {
-  return visibleTexts(parseAriaTree(ariaText)).includes(normalizeText(expected));
+export function ariaShowsExactText(ariaText: string, expected: string, editableTexts: readonly string[]): boolean {
+  const unsaved = new Set(editableTexts.map(normalizeText));
+  return visibleTexts(parseAriaTree(ariaText), unsaved).includes(normalizeText(expected));
 }

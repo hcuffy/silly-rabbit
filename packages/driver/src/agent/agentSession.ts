@@ -21,6 +21,7 @@ import { captureObservation, type CaptureHandle } from "../capture.js";
 import { captureStepThumbnail, type StepThumbnailOptions } from "../stepThumbnail.js";
 import { executeActionBatch } from "./actionExecutor.js";
 import { observePage } from "./ariaObservation.js";
+import { readEditableTexts } from "./editableTexts.js";
 import { createExcludedRouteKeeper } from "./excludedRoute.js";
 import { readVisibleBlockTexts } from "./visibleBlockTexts.js";
 import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
@@ -142,6 +143,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           url: page.url(),
           ariaText,
           blockTexts,
+          editableTexts: await readEditableTexts(page),
           blank: ariaText.trim().length === 0,
           signals: capture.read(),
         });
