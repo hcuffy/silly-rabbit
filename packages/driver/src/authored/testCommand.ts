@@ -37,7 +37,7 @@ export async function runTestCommand(path: string, workingDirectory: string, env
     navigationTimeoutMs: timeoutMs ?? DEFAULT_NAVIGATION_TIMEOUT_MS,
     prepareContext: targetBaseUrl ? undefined : (context) => installMockTarget(context, "baseline", DEMO_SEED),
   });
-  const failed = results.filter((result) => result.status === "failed").length;
+  const failed = results.filter((result) => result.status !== "passed").length;
   console.log(JSON.stringify({ passed: results.length - failed, failed, tests: results }, null, 2));
   return failed === 0;
 }

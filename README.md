@@ -155,6 +155,9 @@ pnpm --filter driver explore --test tests/demo-locations.yaml
 - Targets and text match exactly, against visible elements only. A target matching more than one element fails.
 - The first failed step fails the test. The command exits 1 on any failure, load error or empty test set.
 - The domain allowlist, production-URL refusal and destructive-action guard apply. `assert: { ai: ... }` fails from the CLI, which configures no AI verifier.
+- A test without `url` opens the base URL first, unless its first step is `navigate`.
+- `press` accepts one key without modifiers: a letter, a digit, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `Home`, `End`, `PageUp`, `PageDown` or an arrow key.
+- `{{ env.NAME }}` values are replaced by their placeholder in the report. Values shorter than 3 characters are not redacted.
 - Without `TARGET_BASE_URL`, tests run against the bundled mock target.
 
 ## Passive security and performance audit

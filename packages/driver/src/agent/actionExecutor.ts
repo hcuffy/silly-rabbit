@@ -13,7 +13,7 @@ import { EXCLUDED_ROUTE_DETAIL, leaveExcludedRoute } from "./excludedRoute.js";
 import { assertScenarioTargets, isTargetAllowlistActive } from "./scenarioGuard.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
 
-const PERMITTED_KEY_PATTERN = /^(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
+export const PERMITTED_KEY_PATTERN = /^(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/;
 const GUARDED_CONTROL_ROLE = "button";
 const POST_ACTION_SETTLE_TIMEOUT_MS = 3000;
 
