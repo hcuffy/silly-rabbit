@@ -2,6 +2,9 @@ import {
   computeDedupKey,
   deriveFingerprint,
   deriveScreenId,
+  isApprovedState,
+  learnBaselineState,
+  selectComparisonState,
   recurFinding,
   runJudge,
   runOracle,
@@ -169,14 +172,20 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await input.getBaseline(screenId);
 
-  let newBaseline: Baseline | undefined;
-  if (!existingBaseline) {
-    newBaseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: new Date(), runId };
-  } else if (existingBaseline.fingerprint !== fingerprint) {
+  const newBaseline = learnBaselineState({
+    existing: existingBaseline,
+    screenId,
+    current: { ariaSnapshotMasked, fingerprint },
+    runId,
+    now: new Date(),
+  });
+  const isFromEarlierRun = existingBaseline !== undefined && existingBaseline.runId !== runId;
+  const comparison = isFromEarlierRun ? selectComparisonState(existingBaseline, ariaSnapshotMasked) : undefined;
+  if (comparison && !isApprovedState(existingBaseline!, fingerprint)) {
     drafts.push({
       screenId,
       type: "STATE_DIVERGENCE",
-      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked, fingerprint },
+      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: comparison.ariaSnapshotMasked, fingerprint },
       maskedSignature: fingerprint,
     });
   }
@@ -197,7 +206,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
           {
             charter,
             screenId,
-            baselineAriaSnapshotMasked: existingBaseline?.ariaSnapshotMasked ?? "",
+            baselineAriaSnapshotMasked: comparison?.ariaSnapshotMasked ?? "",
             currentAriaSnapshotMasked: draft.evidence.ariaSnapshot ?? "",
           },
           judge,

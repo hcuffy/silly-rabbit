@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
+import { isApprovedState, learnBaselineState, selectComparisonState } from "./baselineStates.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
@@ -113,7 +114,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   };
 
   const isSmokeRun = input.mode === "smoke";
-  const newBaselines: Baseline[] = [];
+  const learnedByScreen = new Map<string, Baseline>();
   const findings: Finding[] = [];
   const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
@@ -133,27 +134,39 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const isFullyRendered = !observation.isBlank && !observation.renderPending;
     if (isFullyRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
-      if (!isSmokeRun && existingBaseline) {
+      if (!isSmokeRun && existingBaseline && existingBaseline.runId !== input.runId) {
         comparedScreenIds.add(screenId);
       }
     }
-    if (isComparable && isFullyRendered && !existingBaseline) {
-      const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
-      newBaselines.push(learned);
+    const learned =
+      isComparable && isFullyRendered
+        ? learnBaselineState({
+            existing: existingBaseline,
+            screenId,
+            current: { ariaSnapshotMasked, fingerprint },
+            runId: input.runId,
+            now,
+          })
+        : undefined;
+    if (learned) {
+      learnedByScreen.set(screenId, learned);
       baselineByScreen.set(screenId, learned);
-    } else if (isComparable && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
+    }
+    const isFromEarlierRun = existingBaseline !== undefined && existingBaseline.runId !== input.runId;
+    const comparison = isFromEarlierRun ? selectComparisonState(existingBaseline, ariaSnapshotMasked) : undefined;
+    if (isComparable && comparison && !isApprovedState(existingBaseline!, fingerprint)) {
       drafts.push({
         screenId,
         type: "STATE_DIVERGENCE",
-        evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked, fingerprint },
+        evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: comparison.ariaSnapshotMasked, fingerprint },
         maskedSignature: fingerprint,
-        beforeScreenshotPath: existingBaseline.baselineScreenshotPath,
+        beforeScreenshotPath: comparison.baselineScreenshotPath,
       });
     }
 
     const context: BuildFindingContext = {
       charter: input.charter,
-      baselineAriaSnapshotMasked: existingBaseline?.ariaSnapshotMasked ?? "",
+      baselineAriaSnapshotMasked: comparison?.ariaSnapshotMasked ?? "",
       judge: budgetedJudge,
       budget,
       endStateScreenshotBase64: observation.screenshotBuffer?.toString("base64"),
@@ -212,7 +225,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   );
 
   return {
-    baselines: newBaselines,
+    baselines: [...learnedByScreen.values()],
     findings,
     llmCallsUsed: budget.llmCallsUsed,
     costUsd: budget.costUsd,
