@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { findFirstNode, parseAriaSnapshot, type AriaNode } from "./ariaTree.js";
 
-const DEFAULT_ID_PATTERN = /^\d+$/;
+export const DEFAULT_ID_PATTERN = /^\d+$/;
 
 function collapseTrailingId(segments: string[], idPattern: RegExp): string[] {
   if (segments.length > 0 && idPattern.test(segments[segments.length - 1] ?? "")) {
@@ -10,7 +10,7 @@ function collapseTrailingId(segments: string[], idPattern: RegExp): string[] {
   return segments;
 }
 
-const ROUTE_FRAGMENT = /^#(!?)\//;
+export const ROUTE_FRAGMENT = /^#(!?)\//;
 
 function normalizeFragment(hash: string, idPattern: RegExp): string {
   const match = ROUTE_FRAGMENT.exec(hash);

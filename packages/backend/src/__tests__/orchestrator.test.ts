@@ -160,7 +160,7 @@ describe("orchestrator (backend-spec §4) — D3 mock through the real engine, p
 
     const reproContents = await readFile(divergence.reproSpecPath, "utf8");
     expect(reproContents).toContain("test(");
-    expect(reproContents).toContain("deriveFingerprint");
+    expect(reproContents).toContain("maskSnapshot(await page.ariaSnapshot");
 
     expect(divergence.screenshotPath).toBeDefined();
     if (!divergence.screenshotPath) {
