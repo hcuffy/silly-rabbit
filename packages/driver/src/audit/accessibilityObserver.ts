@@ -10,6 +10,11 @@ interface AccessibilityNode {
   backendDOMNodeId?: number;
 }
 
+interface Violation {
+  summary: string;
+  elements?: string[];
+}
+
 interface UnnamedElement {
   rule: AccessibilityRule;
   role: string;
@@ -113,19 +118,19 @@ async function readUnnamedByRule(session: CDPSession): Promise<Map<Accessibility
   return descriptions;
 }
 
-async function collectSummaries(page: Page): Promise<Map<AccessibilityRule, string>> {
+async function collectViolations(page: Page): Promise<Map<AccessibilityRule, Violation>> {
   const session = await page.context().newCDPSession(page);
   try {
-    const summaries = new Map<AccessibilityRule, string>();
+    const violations = new Map<AccessibilityRule, Violation>();
     for (const [rule, elements] of await readUnnamedByRule(session)) {
       const subject = RULE_SUBJECTS[rule as keyof typeof RULE_SUBJECTS];
-      summaries.set(rule, `${elements.length} ${subject}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`);
+      violations.set(rule, { summary: `${elements.length} ${subject}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
     }
     const language = await page.evaluate(() => document.documentElement.lang || document.documentElement.getAttribute("xml:lang") || "");
     if (language.trim().length === 0) {
-      summaries.set("document-language-missing", "The page does not declare a document language");
+      violations.set("document-language-missing", { summary: "The page does not declare a document language" });
     }
-    return summaries;
+    return violations;
   } finally {
     await session.detach();
   }
@@ -138,14 +143,14 @@ export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
       if (!/^https?:/.test(url)) {
         return [];
       }
-      const summaries = await collectSummaries(page).catch(() => new Map<AccessibilityRule, string>());
+      const violations = await collectViolations(page).catch(() => new Map<AccessibilityRule, Violation>());
       if (page.url() !== url) {
         return [];
       }
       const { origin } = new URL(url);
-      return [...summaries].map(([rule, summary]) => {
+      return [...violations].map(([rule, violation]) => {
         const signature = `${rule} ${normalizeUrl(url)}`;
-        return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, summary };
+        return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, ...violation };
       });
     },
   };

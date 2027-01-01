@@ -41,8 +41,8 @@ export const TIME_PATTERNS = [
   TRAILING_SPACED_CLOCK_TIME,
 ];
 
-const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const LONG_HEX = /\b[0-9a-f]{16,}\b/gi;
+export const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+export const LONG_HEX = /\b[0-9a-f]{16,}\b/gi;
 const LONG_TOKEN = /\b[A-Za-z0-9_-]{24,}\b/g;
 const ID_PATTERNS = [UUID, LONG_HEX, LONG_TOKEN];
 
