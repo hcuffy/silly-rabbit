@@ -25,14 +25,12 @@ async function buildResponseQueues(networkCaptures: NetworkCapture[]): Promise<M
   return queuesByKey;
 }
 
-// Audit note (finding #5, not fixed — unreachable today, no code path opens a new page): this only
-// intercepts `page`'s own requests. If a step ever opens a popup/new tab, or the target app routes a
-// request through a Service Worker, that traffic would bypass this route entirely and hit the real
-// backend, even in "mocked" mode. Revisit if popup/new-page handling is ever added to replay.
+// Audit note (finding #5, not fixed): if the target app routes a request through a Service Worker, that
+// traffic would bypass this route entirely and hit the real backend, even in "mocked" mode.
 export async function installMockedReplayRoute(page: Page, networkCaptures: NetworkCapture[]): Promise<void> {
   const queuesByKey = await buildResponseQueues(networkCaptures);
 
-  await page.route("**/*", async (route) => {
+  const fulfillFromRecording: Parameters<Page["route"]>[1] = async (route) => {
     const request = route.request();
     if (request.isNavigationRequest()) {
       await route.fallback();
@@ -50,5 +48,7 @@ export async function installMockedReplayRoute(page: Page, networkCaptures: Netw
       return;
     }
     await route.fulfill({ status: next.status, contentType: "application/json", body: next.body });
-  });
+  };
+  await page.context().route("**/*", fulfillFromRecording);
+  await page.route("**/*", fulfillFromRecording);
 }
