@@ -132,8 +132,6 @@ async function collectSummaries(page: Page): Promise<Map<AccessibilityRule, stri
 }
 
 export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
-  const reported = new Set<string>();
-
   return {
     async inspect() {
       const url = page.url();
@@ -145,13 +143,9 @@ export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
         return [];
       }
       const { origin } = new URL(url);
-      return [...summaries].flatMap(([rule, summary]) => {
+      return [...summaries].map(([rule, summary]) => {
         const signature = `${rule} ${normalizeUrl(url)}`;
-        if (reported.has(signature)) {
-          return [];
-        }
-        reported.add(signature);
-        return [{ category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, summary }];
+        return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, summary };
       });
     },
   };
