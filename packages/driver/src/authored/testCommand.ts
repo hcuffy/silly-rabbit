@@ -9,6 +9,7 @@ const DEFAULT_TEST_PATH = "tests";
 const DEFAULT_STEP_TIMEOUT_MS = 5000;
 const DEFAULT_NAVIGATION_TIMEOUT_MS = 30_000;
 const DEMO_SEED = { recordId: "1", timestamp: "today", count: 1 };
+const TEMPLATE_KEYS: ReadonlySet<string> = new Set(["template", "nameTemplate", "urlTemplate"]);
 const CONFLICTING_FLAGS = ["charter", "mode", "config", "validate", "profile", "cycle", "run"] as const;
 
 export function withDefaultTestPath(argv: string[]): string[] {
@@ -43,6 +44,7 @@ export async function runAuthoredTests(path: string, workingDirectory: string, e
 export async function runTestCommand(path: string, workingDirectory: string, environment: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   const results = await runAuthoredTests(path, workingDirectory, environment);
   const failed = results.filter((result) => result.status !== "passed").length;
-  console.log(JSON.stringify({ passed: results.length - failed, failed, tests: results }, null, 2));
+  const report = { passed: results.length - failed, failed, tests: results };
+  console.log(JSON.stringify(report, (key, value: unknown) => (TEMPLATE_KEYS.has(key) ? undefined : value), 2));
   return failed === 0;
 }

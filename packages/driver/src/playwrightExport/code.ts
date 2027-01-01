@@ -11,6 +11,27 @@ const REQUIRE_ENVIRONMENT_HELPER = `function requireEnvironment(name: string): s
   return value;
 }`;
 
+const FIND_RECORDED_HELPER = `async function findRecorded<Candidate extends { count(): Promise<number> }>(...tiers: Candidate[]): Promise<Candidate> {
+  const startedAt = performance.now();
+  let found: Candidate | undefined;
+  await expect
+    .poll(
+      async () => {
+        const trusted = performance.now() - startedAt < 1000 ? tiers.slice(0, 1) : tiers;
+        for (const tier of trusted) {
+          if ((await tier.count()) > 0) {
+            found = tier;
+            return true;
+          }
+        }
+        return false;
+      },
+      { timeout: 10_000, message: "no element matches the recorded target" },
+    )
+    .toBe(true);
+  return found!;
+}`;
+
 export function environmentValue(name: string): string {
   return `requireEnvironment(${JSON.stringify(name)})`;
 }
@@ -30,16 +51,19 @@ export function urlExpression(url: string, baseOrigin: string): string {
 
 export function renderSpec(source: SpecSource): string {
   const { title, baseOrigin, fixtures, body } = source;
-  const code = body.join("\n");
+  const steps = body.join("\n");
+  const helpers = steps.includes("findRecorded(") ? [FIND_RECORDED_HELPER] : [];
+  const code = [...helpers, steps].join("\n");
   const imports = code.includes("expect") ? "expect, test" : "test";
   const blocks = [`import { ${imports} } from "@playwright/test";`];
-  if (code.includes("resolveUrl(")) {
-    const baseDeclaration = `const baseUrl = process.env.BASE_URL ?? ${JSON.stringify(baseOrigin)};`;
-    blocks.push(`${baseDeclaration}\nconst resolveUrl = (path: string): string => new URL(path, baseUrl).href;`);
-  }
-  if (code.includes("requireEnvironment(")) {
+  const baseDeclaration = code.includes("resolveUrl(") ? `const baseUrl = process.env.BASE_URL ?? ${literal(baseOrigin)};` : "";
+  if (`${code}${baseDeclaration}`.includes("requireEnvironment(")) {
     blocks.push(REQUIRE_ENVIRONMENT_HELPER);
   }
+  if (baseDeclaration) {
+    blocks.push(`${baseDeclaration}\nconst resolveUrl = (path: string): string => new URL(path, baseUrl).href;`);
+  }
+  blocks.push(...helpers);
   const indented = body.map((line) => `  ${line}`).join("\n");
   blocks.push(`test(${literal(title)}, async ({ ${fixtures.join(", ")} }) => {\n${indented}\n});`);
   return `${blocks.join("\n\n")}\n`;

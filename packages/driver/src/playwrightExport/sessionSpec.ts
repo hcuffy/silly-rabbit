@@ -10,39 +10,54 @@ function pageName(step: ExportableSessionStep): string {
   return step.pageIndex ? `popup${step.pageIndex}` : "page";
 }
 
-function locatorCode(step: ExportableSessionStep): string {
+const PRIVATE_USE_AREA_PATTERN = /[\uE000-\uF8FF]/g;
+
+interface Target {
+  setup: string[];
+  expression: string;
+}
+
+function targetFor(step: ExportableSessionStep, index: number): Target {
   const page = pageName(step);
   const { selectorStrategy, role, accessibleName, cssSelector } = step;
   if (selectorStrategy === "role" && role && accessibleName) {
     const name = literal(accessibleName);
     if (step.value === REDACTED_PASSWORD_VALUE) {
-      return `${page}.getByLabel(${name}, { exact: true }).or(${page}.getByPlaceholder(${name}, { exact: true }))`;
+      return { setup: [], expression: `${page}.getByLabel(${name}, { exact: true }).or(${page}.getByPlaceholder(${name}, { exact: true }))` };
     }
-    return `${page}.getByRole(${literal(role)}, { name: ${name}, exact: true })`;
+    const byRole = `${page}.getByRole(${literal(role)}`;
+    const text = literal(accessibleName.replace(PRIVATE_USE_AREA_PATTERN, "").trim());
+    const tiers = [`${byRole}, { name: ${name}, exact: true })`, `${byRole}, { name: ${name} })`, `${byRole}).filter({ hasText: ${text} })`];
+    const expression = `target${index + 1}`;
+    return { setup: [`const ${expression} = await findRecorded(${tiers.join(", ")});`], expression };
   }
   if (!cssSelector) {
     throw new Error(`recorded ${step.action} step has no usable selector`);
   }
-  return `${page}.locator(${literal(cssSelector)})`;
+  return { setup: [], expression: `${page}.locator(${literal(cssSelector)})` };
 }
 
-function actionLine(step: ExportableSessionStep): string {
-  const target = locatorCode(step);
+function actionCall(step: ExportableSessionStep): string {
   if (step.action === "fill") {
     const value = step.value === REDACTED_PASSWORD_VALUE ? environmentValue(PASSWORD_VARIABLE) : literal(step.value ?? "");
-    return `await ${target}.fill(${value});`;
+    return `fill(${value})`;
   }
   if (step.action === "check") {
-    return `await ${target}.setChecked(${step.value === "true"});`;
+    return `setChecked(${step.value === "true"})`;
   }
   if (step.action === "select") {
     const options = (step.values ?? []).map((label) => `{ label: ${literal(label)} }`).join(", ");
-    return `await ${target}.selectOption([${options}]);`;
+    return `selectOption([${options}])`;
   }
   if (step.action === "press") {
-    return `await ${target}.press(${literal(step.value ?? "Enter")});`;
+    return `press(${literal(step.value ?? "Enter")})`;
   }
-  return `await ${target}.click();`;
+  return "click()";
+}
+
+function actionLines(step: ExportableSessionStep, index: number): string[] {
+  const { setup, expression } = targetFor(step, index);
+  return [...setup, `await ${expression}.${actionCall(step)};`];
 }
 
 function isCausedByAction(navigation: ExportableSessionStep, cause: ExportableSessionStep | undefined): boolean {
@@ -82,7 +97,7 @@ export function exportSessionToPlaywrightSpec(session: ExportableSession): strin
       declaredPopups.add(pageIndex);
       body.push(`await expect.poll(() => pages.length).toBeGreaterThan(${pageIndex});`, `const popup${pageIndex} = pages[${pageIndex}]!;`);
     }
-    body.push(...(step.action === "navigate" ? navigationLine(steps, index, baseOrigin) : [actionLine(step)]));
+    body.push(...(step.action === "navigate" ? navigationLine(steps, index, baseOrigin) : actionLines(step, index)));
   }
 
   const fixtures = popupIndexes.size > 0 ? ["page", "context"] : ["page"];

@@ -1,15 +1,12 @@
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.js";
 import { exportSessionToPlaywrightSpec } from "../playwrightExport/sessionSpec.js";
 import type { ExportableSessionStep } from "../playwrightExport/types.js";
+import { createSpecWorkspace, runPlaywright } from "./playwrightSpecHarness.js";
 
 const PASSWORD = "correct-horse-battery";
 
@@ -87,10 +84,7 @@ describe("Playwright spec export", () => {
 
   beforeEach(async () => {
     isRegressed = false;
-    workspace = await mkdtemp(join(tmpdir(), "silly-rabbit-export-"));
-    const playwrightTest = dirname(createRequire(import.meta.url).resolve("@playwright/test/package.json"));
-    await mkdir(join(workspace, "node_modules/@playwright"), { recursive: true });
-    await symlink(playwrightTest, join(workspace, "node_modules/@playwright/test"), "dir");
+    workspace = await createSpecWorkspace();
     vi.stubEnv("TARGET_BASE_URL", baseUrl);
     vi.stubEnv("ALLOWED_DOMAINS", new URL(baseUrl).host);
     vi.stubEnv("PROD_URL_PATTERNS", "");
@@ -105,24 +99,12 @@ describe("Playwright spec export", () => {
     await rm(workspace, { recursive: true, force: true });
   });
 
-  function runPlaywright(): Promise<{ exitCode: number | null; output: string }> {
-    const environment = { PATH: process.env.PATH, HOME: process.env.HOME, SHOP_PASSWORD: PASSWORD, TEST_PASSWORD: PASSWORD };
-    const child = spawn(process.execPath, ["node_modules/@playwright/test/cli.js", "test", "--reporter=line", "--timeout=8000"], {
-      cwd: workspace,
-      env: environment,
-    });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += String(chunk)));
-    child.stderr.on("data", (chunk) => (output += String(chunk)));
-    return new Promise((resolve) => child.on("close", (exitCode) => resolve({ exitCode, output: stripVTControlCharacters(output) })));
-  }
-
   async function expectPassThenFail(expectedFailure: string): Promise<void> {
-    const healthy = await runPlaywright();
+    const healthy = await runPlaywright(workspace, { SHOP_PASSWORD: PASSWORD, TEST_PASSWORD: PASSWORD });
     expect(healthy.output).toContain("1 passed");
     expect(healthy.exitCode).toBe(0);
     isRegressed = true;
-    const broken = await runPlaywright();
+    const broken = await runPlaywright(workspace, { SHOP_PASSWORD: PASSWORD, TEST_PASSWORD: PASSWORD });
     expect(broken.output).toContain(expectedFailure);
     expect(broken.exitCode).toBe(1);
   }
@@ -179,8 +161,8 @@ describe("Playwright spec export", () => {
     const spec = await readFile(join(workspace, "session.spec.ts"), "utf8");
     expect(spec).toBe(exportSessionToPlaywrightSpec(recording));
     expectStandalone(spec);
-    expect(spec).toContain('page.getByRole("link", { name: "Help", exact: true }).click()');
-    expect(spec).toContain('popup1.getByRole("button", { name: "Close help", exact: true })');
+    expect(spec).toContain('findRecorded(page.getByRole("link", { name: "Help", exact: true })');
+    expect(spec).toContain('findRecorded(popup1.getByRole("button", { name: "Close help", exact: true })');
     expect(spec).toContain('toHaveURL(resolveUrl("/done"))');
     expect(spec).toContain('page.locator("#order")');
     await expectPassThenFail("/done");

@@ -60,11 +60,14 @@ function specPaths(specs: GeneratedSpec[], out: string): string[] {
     }
     return [out];
   }
-  const used = new Map<string, number>();
+  const used = new Set<string>();
   return specs.map(({ name }) => {
-    const count = (used.get(name) ?? 0) + 1;
-    used.set(name, count);
-    return join(out, `${name}${count > 1 ? `-${count}` : ""}.spec.ts`);
+    let candidate = name;
+    for (let suffix = 2; used.has(candidate.toLowerCase()); suffix++) {
+      candidate = `${name}-${suffix}`;
+    }
+    used.add(candidate.toLowerCase());
+    return join(out, `${candidate}.spec.ts`);
   });
 }
 

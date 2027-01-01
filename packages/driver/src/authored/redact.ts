@@ -56,6 +56,7 @@ export function createResultRedactor(secrets: ReadonlyMap<string, string>): (res
     ...result,
     name: redact(result.name),
     startUrl: redact(result.startUrl),
+    baseUrl: result.baseUrl === undefined ? undefined : redact(result.baseUrl),
     error: result.error === undefined ? undefined : redact(result.error),
     steps: result.steps.map((step) => redactStep(step, redact)),
   });
