@@ -157,6 +157,21 @@ pnpm --filter driver explore --test tests/demo-locations.yaml
 - The domain allowlist, production-URL refusal and destructive-action guard apply. `assert: { ai: ... }` fails from the CLI, which configures no AI verifier.
 - Without `TARGET_BASE_URL`, tests run against the bundled mock target.
 
+### Export to plain Playwright
+
+Turn authored tests or recorded sessions into `.spec.ts` files that import only `@playwright/test`:
+
+```bash
+pnpm --filter driver explore --export-playwright tests/checkout.yaml --out ./e2e            # needs TARGET_BASE_URL
+pnpm --filter driver explore --export-playwright <session-id-or-file.json> --out ./e2e/session.spec.ts
+npx playwright test    # in any project with @playwright/test installed
+```
+
+- YAML tests run once against the target to resolve their locators, so they perform real actions and must pass. `assert.ai` cannot be exported.
+- `BASE_URL` overrides the target origin. `{{ env.NAME }}` values are read from `process.env.NAME`; recorded passwords from `TEST_PASSWORD`.
+- Session specs assert only what was recorded: every target still resolves, and clicks still reach the same URL. Add your own assertions for content.
+- Exported specs do not carry the domain allowlist or destructive-action guard.
+
 ## Passive security and performance audit
 
 Every smoke, charter and agent run also watches the browser it already drives, at no extra LLM cost and with no attack payloads. Findings use the types `SECURITY` and `PERFORMANCE`, appear in the Run Detail category filter, and show up in `get_charter_run` / `GET /runs/:id/findings`. Each run also stores a compact `performanceSummary` (pages measured, worst TTFB/FCP/LCP/CLS, slow-request, oversized-asset and failed-subresource counts).

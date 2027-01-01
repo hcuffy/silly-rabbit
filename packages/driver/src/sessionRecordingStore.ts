@@ -20,6 +20,10 @@ export class SessionRecordingStore {
     this.collection = credentialFreeCollection(db.collection<SessionRecordingDocument>("sessionRecordings"), ["targetBaseUrl"]);
   }
 
+  async findById(sessionId: string): Promise<SessionRecordingDocument | null> {
+    return this.collection.findOne({ _id: sessionId });
+  }
+
   async create(sessionRecording: SessionRecording): Promise<void> {
     await this.collection.insertOne(toDocument(SessionRecordingSchema.parse(sessionRecording)));
   }
