@@ -152,10 +152,16 @@ function compareWithPreviousRoute(current: RenderState, previous: RenderState | 
   if (previous.content !== current.content) {
     return current;
   }
-  const baselineIds = current.panelIdsByUrl[previous.url] ?? previous.panels.map((panel) => panel.id);
-  if (closesPanelByReturning(current, previous, baselineIds)) {
+  if (
+    closesPanelByReturning(
+      current,
+      previous,
+      previous.panels.map((panel) => panel.id),
+    )
+  ) {
     return current;
   }
+  const baselineIds = current.panelIdsByUrl[previous.url] ?? previous.panels.map((panel) => panel.id);
   const openedIds = findOpenedPanelIds(current.panels, baselineIds, hasLoadingText);
   return openedIds.length > 0 ? { ...current, openedPanels: openPanelsFromOrigin(current, previous, openedIds) } : undefined;
 }
