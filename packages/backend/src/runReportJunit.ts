@@ -66,7 +66,7 @@ function aiLabel(judgedByAi: boolean, name: string): string {
 function checkCase(check: ReportCheck): JunitCase {
   const base = { classname: `silly-rabbit.checks.${check.kind}` };
   if (check.unverified && check.result === "failed") {
-    return { ...base, name: aiLabel(true, check.description), outcome: "skipped", message: "not verified, needs a human" };
+    return { ...base, name: aiLabel(true, check.description), outcome: "failure", type: "unverified", message: "not verified, needs a human" };
   }
   if (check.result === "passed") {
     return { ...base, name: aiLabel(true, check.description), outcome: "passed" };
@@ -97,7 +97,12 @@ function findingOutcome(finding: ReportFinding): JunitCase["outcome"] {
   if (finding.humanVerdict === "intended_behavior" || finding.verdict === "INTENDED_CHANGE") {
     return "passed";
   }
-  return finding.verdict === "NEEDS_HUMAN" ? "skipped" : "failure";
+  return "failure";
+}
+
+function findingMessage(finding: ReportFinding): string {
+  const needsHuman = finding.verdict === "NEEDS_HUMAN" && finding.humanVerdict !== "confirmed_issue";
+  return needsHuman ? `not verified, needs a human: ${finding.summary}` : finding.summary;
 }
 
 function findingCase(finding: ReportFinding): JunitCase {
@@ -107,8 +112,7 @@ function findingCase(finding: ReportFinding): JunitCase {
     classname: `silly-rabbit.findings.${finding.category.toLowerCase()}`,
     name: `${aiLabel(judgedByAi, finding.summary)} (${finding.id})`,
     outcome,
-    ...(outcome === "passed" ? {} : { type: finding.type, detail: findingDetail(finding) }),
-    ...(outcome === "passed" ? {} : { message: outcome === "skipped" ? `not verified, needs a human: ${finding.summary}` : finding.summary }),
+    ...(outcome === "passed" ? {} : { type: finding.type, detail: findingDetail(finding), message: findingMessage(finding) }),
   };
 }
 
@@ -121,7 +125,13 @@ function runCase({ run }: RunReport): JunitCase {
     return { ...base, outcome: "skipped", message: `not verified: the run is ${run.status}` };
   }
   if (run.unverifiedGoalReason) {
-    return { ...base, name: aiLabel(true, "agent goal verified"), outcome: "skipped", message: `not verified: ${run.unverifiedGoalReason}` };
+    return {
+      ...base,
+      name: aiLabel(true, "agent goal verified"),
+      outcome: "failure",
+      type: "unverified",
+      message: `not verified: ${run.unverifiedGoalReason}`,
+    };
   }
   return { ...base, outcome: "passed" };
 }

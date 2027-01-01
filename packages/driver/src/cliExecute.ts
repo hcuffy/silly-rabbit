@@ -7,6 +7,7 @@ import {
   parseAllowedDomains,
   parseProductionUrlPatterns,
   readOptionalPositiveInteger,
+  type Finding,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { randomUUID } from "node:crypto";
@@ -80,7 +81,7 @@ async function resolveCycleFields(context: CliRunContext): Promise<{ cycleId?: s
   return cycleRunNumber === undefined ? {} : { cycleId: cycle.id, cycleRunNumber };
 }
 
-export async function executeCliRun(request: CliRunRequest, context: CliRunContext): Promise<void> {
+export async function executeCliRun(request: CliRunRequest, context: CliRunContext): Promise<Finding[]> {
   let loginCreds = resolveRealTargetLoginCreds();
   let baseUrl = process.env.TARGET_BASE_URL ?? MOCK_BASE_URL;
   let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
@@ -184,6 +185,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
         2,
       ),
     );
+    return result.findings;
   } catch (error) {
     await runStore.updateStatus(mongoRunId, {
       status: "FAILED",
