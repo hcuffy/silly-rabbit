@@ -1,4 +1,4 @@
-import { deriveFingerprint } from "@silly-rabbit/engine";
+import { deriveFingerprint, type FingerprintResult } from "@silly-rabbit/engine";
 import type { Finding } from "@silly-rabbit/shared";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -41,8 +41,24 @@ const divergence: ReproCase = {
   evidence: async () => ({ ariaSnapshotBefore: await baselineOf(healthyPage), ariaSnapshot: "- heading" }),
 };
 
+const copyRegression: ReproCase = {
+  ...divergence,
+  name: "divergence in copy only",
+  broken: healthyPage.replace("<h1>Locations</h1>", "<h1>Payment failed</h1>"),
+  evidence: async () => {
+    const before = await fingerprintOf(healthyPage);
+    const after = await fingerprintOf(copyRegression.broken);
+    return {
+      ariaSnapshotBefore: before.textSnapshot,
+      ariaSnapshot: after.textSnapshot,
+      structureSnapshotBefore: before.ariaSnapshotMasked,
+    };
+  },
+};
+
 const reproCases: ReproCase[] = [
   divergence,
+  copyRegression,
   { ...divergence, name: "divergence on a polling page", healthy: healthyPage + polling },
   {
     name: "console error beside an unrelated one",
@@ -62,11 +78,15 @@ const reproCases: ReproCase[] = [
 ];
 
 async function baselineOf(pageBody: string): Promise<string> {
+  return (await fingerprintOf(pageBody)).ariaSnapshotMasked;
+}
+
+async function fingerprintOf(pageBody: string): Promise<FingerprintResult> {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(pageBody);
-    return deriveFingerprint(await page.ariaSnapshot({ boxes: true })).ariaSnapshotMasked;
+    return deriveFingerprint(await page.ariaSnapshot({ boxes: true }));
   } finally {
     await browser.close();
   }

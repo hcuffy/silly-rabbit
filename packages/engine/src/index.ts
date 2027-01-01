@@ -1,5 +1,6 @@
 export * from "./ariaDiff.js";
 export * from "./ariaTree.js";
+export * from "./baselineComparison.js";
 export * from "./budget.js";
 export * from "./budgetedClient.js";
 export * from "./dedup.js";
