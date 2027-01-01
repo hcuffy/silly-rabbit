@@ -1,5 +1,6 @@
 import {
   deriveScreenId,
+  needsConfirmation,
   redactSensitiveQueryValues,
   runEngineLoop,
   type AnthropicLike,
@@ -73,6 +74,7 @@ export interface CharterLocalRunResult {
   runId: string;
   newBaselines: number;
   findings: Finding[];
+  flakyScreenIds: string[];
   reproSpecPaths: string[];
   llmCallsUsed: number;
   costUsd: number;
@@ -138,6 +140,11 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       maxSteps,
       baseUrl,
       browser,
+      isSuspectObservation: (observation) => {
+        const { screenId } = deriveScreenId(observation);
+        const baseline = mode === "smoke" ? undefined : store.baselines.find((candidate) => candidate.screenId === screenId);
+        return needsConfirmation(observation, baseline);
+      },
       loginCreds,
       storageState,
       storageStateCapturedAt,
@@ -209,6 +216,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       runId,
       newBaselines: output.baselines.length,
       findings: output.findings,
+      flakyScreenIds: output.flakyScreenIds,
       reproSpecPaths,
       llmCallsUsed: output.llmCallsUsed,
       costUsd: output.costUsd,

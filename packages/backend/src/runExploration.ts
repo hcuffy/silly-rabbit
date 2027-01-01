@@ -1,6 +1,6 @@
 import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
-import type { CapturedObservation } from "@silly-rabbit/engine";
+import { deriveScreenId, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
 import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
 import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
@@ -43,6 +43,12 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     routes: scope.routes,
     baseUrl: run.targetBaseUrl,
     browser,
+    isSuspectObservation: async (observation) => {
+      const { screenId } = deriveScreenId(observation);
+      const baselines = run.mode === "smoke" ? [] : await deps.baselineRepo.getByScreenIds([screenId]);
+      const baseline = baselines.find((candidate) => candidate.screenId === screenId);
+      return needsConfirmation(observation, baseline);
+    },
     loginCreds: deps.loginCreds,
     storageState: loginState?.storageState,
     storageStateCapturedAt: loginState?.capturedAt,

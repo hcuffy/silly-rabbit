@@ -1,6 +1,6 @@
-import type { ActionDescriptor } from "@silly-rabbit/driver";
+import { exactName, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { SectionElement } from "@silly-rabbit/shared";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 
 export interface FillRequest {
@@ -8,13 +8,17 @@ export interface FillRequest {
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
 
+export function locateByName(page: Page, role: PlaywrightRole, name: string): Locator {
+  return page.getByRole(role, { name: exactName(name) }).filter({ visible: true });
+}
+
 export async function fillElement(page: Page, element: SectionElement, request: FillRequest): Promise<void> {
   const { value, onBeforeAction } = request;
   if (element.kind === "dropdown") {
-    await page.getByRole(element.role as PlaywrightRole, { name: element.accessibleName }).click();
+    await locateByName(page, element.role as PlaywrightRole, element.accessibleName).click();
     await onBeforeAction?.({ role: "option", accessibleName: value });
-    await page.getByRole("option", { name: value }).click();
+    await locateByName(page, "option", value).click();
     return;
   }
-  await page.getByRole(element.role as PlaywrightRole, { name: element.accessibleName }).fill(value);
+  await locateByName(page, element.role as PlaywrightRole, element.accessibleName).fill(value);
 }

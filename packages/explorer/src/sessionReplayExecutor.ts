@@ -1,19 +1,21 @@
 import {
+  buildRenderStallDraft,
   computeDedupKey,
   deriveFingerprint,
   deriveScreenId,
+  isFullyRendered,
+  needsConfirmation,
   recurFinding,
   runJudge,
   runOracle,
   type FindingDraft,
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
-import { attachCapture, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
+import { attachCapture, captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
 import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
-import type { PlaywrightRole } from "./happyPathExecutor.js";
-import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
+import { resolveReplayLocator } from "./replayLocator.js";
 import { settlePage } from "@silly-rabbit/driver";
 
 export interface SessionReplayStepInput {
@@ -22,6 +24,7 @@ export interface SessionReplayStepInput {
   runId: string;
   charter: string;
   judge: JudgeRunOptions;
+  targetTimeoutMs?: number;
   getBaseline: (screenId: string) => Promise<Baseline | undefined>;
   getExistingFinding: (dedupKey: string) => Promise<Finding | undefined>;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -72,23 +75,6 @@ export function reconcileReplayFinding(observed: Finding, existing: Finding | un
   return recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
 }
 
-async function resolveReplayLocator(page: Page, step: SessionRecordingStep): Promise<Locator | undefined> {
-  if (step.selectorStrategy === "role" && step.role && step.accessibleName) {
-    const role = step.role as PlaywrightRole;
-    const byName = page.getByRole(role, { name: step.accessibleName });
-    if ((await byName.count()) > 0) {
-      return byName;
-    }
-
-    const normalizedName = normalizeLabelForLlmMatchComparison(step.accessibleName);
-    return page.getByRole(role).filter({ hasText: new RegExp(escapeRegExp(normalizedName), "i") });
-  }
-  if (step.selectorStrategy === "css" && step.cssSelector) {
-    return page.locator(step.cssSelector);
-  }
-  return undefined;
-}
-
 type GuardedStep = Pick<SessionRecordingStep, "action" | "selectorStrategy" | "role" | "accessibleName" | "cssSelector">;
 
 async function applyElementAction(locator: Locator, input: SessionReplayStepInput): Promise<void> {
@@ -129,7 +115,7 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
     return { status: "skipped", findings: [] };
   }
 
-  const locator = await resolveReplayLocator(page, step);
+  const locator = await resolveReplayLocator(page, step, input.targetTimeoutMs);
   if (!locator) {
     return { status: "drift", findings: [buildStepFailureFinding(input, "recorded step has no usable selector information")] };
   }
@@ -160,17 +146,35 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
   return undefined;
 }
 
+function memoizeByScreenId(read: SessionReplayStepInput["getBaseline"]): SessionReplayStepInput["getBaseline"] {
+  const reads = new Map<string, ReturnType<SessionReplayStepInput["getBaseline"]>>();
+  return (screenId) => {
+    const pending = reads.get(screenId) ?? read(screenId);
+    reads.set(screenId, pending);
+    return pending;
+  };
+}
+
 async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureHandle): Promise<SessionReplayStepResult> {
   const { page, runId, charter, judge } = input;
-  const observation = await captureObservation(page, handle);
+  const readBaseline = memoizeByScreenId(input.getBaseline);
+  const observation = await captureConfirmed({
+    page,
+    capture: () => captureObservation(page, handle),
+    isSuspect: async (candidate) => needsConfirmation(candidate, await readBaseline(deriveScreenId(candidate).screenId)),
+  });
   const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
   const { ariaSnapshotMasked, fingerprint } = deriveFingerprint(observation.ariaSnapshot);
 
   const drafts: FindingDraft[] = runOracle(observation, screenId);
-  const existingBaseline = await input.getBaseline(screenId);
+  const existingBaseline = await readBaseline(screenId);
 
   let newBaseline: Baseline | undefined;
-  if (!existingBaseline) {
+  if (!isFullyRendered(observation)) {
+    if (existingBaseline && observation.renderPending && !observation.isBlank) {
+      drafts.push(buildRenderStallDraft(observation, screenId));
+    }
+  } else if (!existingBaseline) {
     newBaseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: new Date(), runId };
   } else if (existingBaseline.fingerprint !== fingerprint) {
     drafts.push({
@@ -211,12 +215,13 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
       type: draft.type,
       origin: "session-replay",
       verdict: judged?.verdict,
-      severity: judged?.severity,
+      severity: judged?.severity ?? draft.severity,
       reasoning: judged?.reasoning,
       confidence: judged?.confidence,
       ...(judged?.infraError ? { explanation: judged.reasoning } : {}),
       escalatedToOpus: judged?.escalatedToOpus,
       evidence: draft.evidence,
+      ...(draft.audit ? { audit: draft.audit } : {}),
       dedupKey,
       status: "NEW",
       createdAt: now,

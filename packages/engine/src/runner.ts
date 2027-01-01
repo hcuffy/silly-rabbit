@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
+import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
@@ -122,26 +123,28 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const comparedScreenIds = new Set<string>();
   const headerCoverage = readHeaderCoverage(input.observations);
 
-  for (const observation of input.observations) {
-    const { screenId } = deriveScreenId(observation);
+  const screens = input.observations.map((observation) => ({ observation, screenId: deriveScreenId(observation).screenId }));
+  const stalledScreenIds = findStalledScreenIds(screens);
+
+  for (const { observation, screenId } of screens) {
     const { ariaSnapshotMasked, fingerprint } = deriveFingerprint(observation.ariaSnapshot);
 
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
     const isComparable = !isSmokeRun && !observation.loadFailed;
-    const isFullyRendered = !observation.isBlank && !observation.renderPending;
-    if (isFullyRendered && !observation.loadFailed) {
+    const isRendered = isFullyRendered(observation);
+    if (isRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
       if (!isSmokeRun && existingBaseline) {
         comparedScreenIds.add(screenId);
       }
     }
-    if (isComparable && isFullyRendered && !existingBaseline) {
+    if (isComparable && isRendered && !existingBaseline) {
       const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: now, runId: input.runId };
       newBaselines.push(learned);
       baselineByScreen.set(screenId, learned);
-    } else if (isComparable && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
+    } else if (isComparable && isRendered && existingBaseline && existingBaseline.fingerprint !== fingerprint) {
       drafts.push({
         screenId,
         type: "STATE_DIVERGENCE",
@@ -149,6 +152,10 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         maskedSignature: fingerprint,
         beforeScreenshotPath: existingBaseline.baselineScreenshotPath,
       });
+    }
+
+    if (isComparable && existingBaseline && stalledScreenIds.has(screenId)) {
+      drafts.push(buildRenderStallDraft(observation, screenId));
     }
 
     const context: BuildFindingContext = {
@@ -180,7 +187,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
             seenAt: now,
             evidence: draft.evidence,
             audit: draft.audit,
-            isPartialRender: !isFullyRendered || observation.loadFailed,
+            isPartialRender: !isRendered || observation.loadFailed,
           })
         : await buildFinding({ draft, dedupKey, runId: input.runId, now, context });
       findings.push(withAffectedRoutes(sighted, headerCoverage, existing));
@@ -213,6 +220,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
   return {
     baselines: newBaselines,
+    flakyScreenIds: [...new Set(screens.filter(({ observation }) => observation.flaky).map(({ screenId }) => screenId))],
     findings,
     llmCallsUsed: budget.llmCallsUsed,
     costUsd: budget.costUsd,

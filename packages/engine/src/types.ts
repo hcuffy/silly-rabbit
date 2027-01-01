@@ -18,6 +18,7 @@ export interface CapturedObservation {
   isBlank?: boolean;
   loadFailed?: boolean;
   renderPending?: boolean;
+  flaky?: boolean;
   screenshotBuffer?: Buffer;
   auditSignals?: AuditSignal[];
   headerCheckedRoutes?: string[];
@@ -50,6 +51,7 @@ export interface EngineLoopInput {
 export interface EngineLoopOutput {
   baselines: Baseline[];
   findings: Finding[];
+  flakyScreenIds: string[];
   llmCallsUsed: number;
   costUsd: number;
   judgeEvidence?: JudgeEvidence;

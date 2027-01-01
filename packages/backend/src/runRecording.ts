@@ -32,6 +32,7 @@ export function buildRunStep(observation: CapturedObservation, index: number, co
     ...(blockedActions.length > 0 ? { blockedActions: [...blockedActions] } : {}),
     ...(videoOffsetMs === undefined ? {} : { videoOffsetMs }),
     ...(hasScreenshot ? { hasScreenshot } : {}),
+    ...(observation.flaky ? { flaky: true } : {}),
   };
 }
 

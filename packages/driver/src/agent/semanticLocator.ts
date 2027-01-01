@@ -1,5 +1,6 @@
 import type { AgentTarget } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
+import { exactName } from "../exactLocator.js";
 
 export const SUPPORTED_TARGET_ROLES = [
   "button",
@@ -42,19 +43,19 @@ function buildLocator(page: Page, target: AgentTarget): Locator {
       if (!target.role || !isSupportedRole(target.role)) {
         throw new AgentActionError(`a role target needs one of: ${SUPPORTED_TARGET_ROLES.join(", ")}`);
       }
-      return page.getByRole(target.role, { name: target.value });
+      return page.getByRole(target.role, { name: exactName(target.value) });
     }
     case "label":
-      return page.getByLabel(target.value);
+      return page.getByLabel(exactName(target.value));
     case "placeholder":
-      return page.getByPlaceholder(target.value);
+      return page.getByPlaceholder(exactName(target.value));
     case "text":
-      return page.getByText(target.value);
+      return page.getByText(exactName(target.value));
   }
 }
 
 export async function resolveTarget(page: Page, target: AgentTarget, timeoutMs: number): Promise<Locator> {
-  const locator = buildLocator(page, target);
+  const locator = buildLocator(page, target).filter({ visible: true });
   await locator
     .first()
     .waitFor({ state: "visible", timeout: timeoutMs })

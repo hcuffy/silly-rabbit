@@ -17,6 +17,7 @@ export const RunStepSchema = z.object({
   blockedActions: z.array(BlockedActionRecordSchema).optional(),
   videoOffsetMs: z.number().int().nonnegative().optional(),
   hasScreenshot: z.boolean().optional(),
+  flaky: z.boolean().optional(),
 });
 
 export type BlockedActionRecord = z.infer<typeof BlockedActionRecordSchema>;
