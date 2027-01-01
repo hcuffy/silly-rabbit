@@ -132,17 +132,21 @@ describe("wave 4 HTTP routes", () => {
 
   it("keeps an earlier before-image when a later finding on the same screen is accepted", async () => {
     const screenId = `screen-${randomUUID()}`;
-    const acceptWithImage = async (contents: string): Promise<string> => {
+    const acceptWithImage = async (contents: string, evidence: Finding["evidence"]): Promise<string> => {
       const screenshotPath = join(deps.screenshotDirectory, `${randomUUID()}.png`);
       await writeFile(screenshotPath, contents);
-      const finding = divergence({ screenId, screenshotPath });
+      const finding = divergence({ screenId, screenshotPath, evidence });
       await findingRepo.upsert(finding);
       await injectAuthed({ method: "POST", url: `/findings/${finding.id}/accept-baseline` });
       return (await baselineRepo.getByScreenIds([screenId]))[0]!.baselineScreenshotPath!;
     };
 
-    const firstPath = await acceptWithImage("first");
-    const secondPath = await acceptWithImage("second");
+    const firstPath = await acceptWithImage("first", { ariaSnapshot: '- heading "New"', fingerprint: "new-fingerprint" });
+    const secondPath = await acceptWithImage("second", {
+      ariaSnapshot: '- heading "Newer"',
+      ariaSnapshotBefore: '- heading "New"',
+      fingerprint: "newer-fingerprint",
+    });
 
     expect(secondPath).not.toBe(firstPath);
     expect(await readFile(firstPath, "utf8")).toBe("first");

@@ -65,13 +65,20 @@ export function selectComparisonState(baseline: Baseline, currentAriaSnapshotMas
 }
 
 export function acceptIntoBaseline({ existing, accepted, replacedAriaSnapshot }: AcceptIntoBaselineInput): Baseline {
-  if (!existing?.alternateStates?.length) {
+  if (!existing) {
     return accepted;
   }
-  const replacedIndex = existing.alternateStates.findIndex((state) => state.ariaSnapshotMasked === replacedAriaSnapshot);
-  if (replacedIndex === -1) {
-    return { ...accepted, alternateStates: existing.alternateStates };
+  if (isApprovedState(existing, accepted.fingerprint)) {
+    return existing;
   }
   const { fingerprint, ariaSnapshotMasked } = accepted;
-  return { ...existing, alternateStates: existing.alternateStates.with(replacedIndex, { fingerprint, ariaSnapshotMasked }) };
+  const alternateStates = existing.alternateStates ?? [];
+  const replacedIndex = alternateStates.findIndex((state) => state.ariaSnapshotMasked === replacedAriaSnapshot);
+  if (replacedIndex !== -1) {
+    return { ...existing, alternateStates: alternateStates.with(replacedIndex, { fingerprint, ariaSnapshotMasked }) };
+  }
+  if (existing.ariaSnapshotMasked === replacedAriaSnapshot) {
+    return { ...accepted, alternateStates: existing.alternateStates };
+  }
+  return { ...existing, alternateStates: [...alternateStates, { fingerprint, ariaSnapshotMasked }] };
 }

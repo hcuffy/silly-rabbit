@@ -1,7 +1,8 @@
+import type { Baseline, Finding } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
 import { acceptIntoBaseline } from "../baselineStates.js";
 import type { AnthropicLike } from "../judge.js";
-import { runEngineLoop } from "../runner.js";
+import { buildAcceptedBaseline, runEngineLoop } from "../runner.js";
 import type { EngineLoopInput, EngineLoopOutput } from "../types.js";
 
 const URL = "https://dev.rabbit.example/locations";
@@ -42,6 +43,11 @@ function run(runId: string, snapshots: string[], { previous, url = URL }: RunOpt
   return runEngineLoop(input);
 }
 
+function accept(existing: Baseline, finding: Finding): Baseline {
+  const accepted = buildAcceptedBaseline(finding, existing.capturedAt)!;
+  return acceptIntoBaseline({ existing, accepted, replacedAriaSnapshot: finding.evidence.ariaSnapshotBefore });
+}
+
 describe("runEngineLoop screen identity", () => {
   it("learns a dialog and another view at the same URL on a first run without divergence", async () => {
     const first = await run("run-1", [LIST, DIALOG, WIZARD]);
@@ -79,17 +85,35 @@ describe("runEngineLoop screen identity", () => {
 
   it("keeps the other views approved when one changed view is accepted", async () => {
     const first = await run("run-1", [LIST, WIZARD]);
-    const [baseline] = first.baselines;
     const changed = await run("run-2", [CHANGED_WIZARD], { previous: first });
-    const { ariaSnapshot, ariaSnapshotBefore, fingerprint } = changed.findings[0]!.evidence;
-    const accepted = acceptIntoBaseline({
-      existing: baseline,
-      accepted: { ...baseline!, alternateStates: undefined, ariaSnapshotMasked: ariaSnapshot!, fingerprint: fingerprint!, runId: "run-2" },
-      replacedAriaSnapshot: ariaSnapshotBefore,
-    });
+    const accepted = accept(first.baselines[0]!, changed.findings[0]!);
 
     const third = await run("run-3", [LIST, CHANGED_WIZARD], { previous: { ...first, baselines: [accepted] } });
 
+    expect(third.findings).toHaveLength(0);
+  });
+
+  it("leaves the baseline unchanged when the same finding is accepted twice", async () => {
+    const first = await run("run-1", [LIST, WIZARD]);
+    const changed = await run("run-2", [CHANGED_WIZARD], { previous: first });
+    const once = accept(first.baselines[0]!, changed.findings[0]!);
+    const twice = accept(once, changed.findings[0]!);
+
+    const third = await run("run-3", [LIST, CHANGED_WIZARD], { previous: { ...first, baselines: [twice] } });
+
+    expect(twice).toEqual(once);
+    expect(third.findings).toHaveLength(0);
+  });
+
+  it("keeps every view when two findings diffed against the same alternate are accepted", async () => {
+    const otherChange = `${WIZARD}\n- link "Help"\n- link "Terms"`;
+    const first = await run("run-1", [LIST, WIZARD]);
+    const changed = await run("run-2", [CHANGED_WIZARD, otherChange], { previous: first });
+    const accepted = changed.findings.reduce(accept, first.baselines[0]!);
+
+    const third = await run("run-3", [LIST, CHANGED_WIZARD, otherChange], { previous: { ...first, baselines: [accepted] } });
+
+    expect(changed.findings).toHaveLength(2);
     expect(third.findings).toHaveLength(0);
   });
 

@@ -172,13 +172,10 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await input.getBaseline(screenId);
 
-  const newBaseline = learnBaselineState({
-    existing: existingBaseline,
-    screenId,
-    current: { ariaSnapshotMasked, fingerprint },
-    runId,
-    now: new Date(),
-  });
+  const isFullyRendered = !observation.isBlank && !observation.renderPending && !observation.loadFailed;
+  const newBaseline = isFullyRendered
+    ? learnBaselineState({ existing: existingBaseline, screenId, current: { ariaSnapshotMasked, fingerprint }, runId, now: new Date() })
+    : undefined;
   const isFromEarlierRun = existingBaseline !== undefined && existingBaseline.runId !== runId;
   const comparison = isFromEarlierRun ? selectComparisonState(existingBaseline, ariaSnapshotMasked) : undefined;
   if (comparison && !isApprovedState(existingBaseline!, fingerprint)) {
