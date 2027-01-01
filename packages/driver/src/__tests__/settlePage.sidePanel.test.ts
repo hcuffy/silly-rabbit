@@ -46,11 +46,12 @@ describe("settlePage with side panels outside main (real chromium)", () => {
     await browser.close();
   });
 
-  async function navigate(body: string) {
+  async function navigate(body: string, beforeClick = "") {
     const page: Page = await browser.newPage();
     await page.route(`${BASE_URL}/**`, (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto(BASE_URL);
     await settlePage(page);
+    await page.evaluate(beforeClick);
     await page.getByRole("link", { name: "Orders" }).click();
     const startedAt = performance.now();
     const handle = attachCapture(page);
@@ -85,6 +86,68 @@ describe("settlePage with side panels outside main (real chromium)", () => {
       const { page, observation } = await navigate(routerPage(touchSidebar + later(renderMain("<h1>Order list</h1>")), SIDEBAR));
 
       expect(observation.ariaSnapshot).toContain('heading "Order list"');
+      expect(observation.renderPending).toBeUndefined();
+      await page.close();
+    },
+    30_000,
+  );
+
+  const filledSidebar = `document.querySelector("aside").innerHTML = "<a href='/help'>Help</a>";`;
+  const loadingSidebar = "<aside><div role='status'>Loading…</div></aside>";
+
+  it.each([
+    { change: "fills after the previous page settled", sidebar: loadingSidebar, beforeClick: filledSidebar, onClick: "" },
+    { change: "fills on the click", sidebar: loadingSidebar, beforeClick: "", onClick: filledSidebar },
+    { change: "is mounted after the previous page settled", sidebar: "", beforeClick: addToBody(SIDEBAR), onClick: "" },
+    {
+      change: "is remounted with changed text",
+      sidebar: SIDEBAR,
+      beforeClick: "",
+      onClick: `document.querySelector("aside").outerHTML = "<aside><b>Orders</b></aside>";`,
+    },
+  ])(
+    "does not capture the old main when a permanent sidebar $change",
+    async ({ sidebar, beforeClick, onClick }) => {
+      const { page, observation } = await navigate(routerPage(onClick + later(renderMain("<h1>Order list</h1>")), sidebar), beforeClick);
+
+      expect(observation.ariaSnapshot).toContain('heading "Order list"');
+      expect(observation.renderPending).toBeUndefined();
+      await page.close();
+    },
+    30_000,
+  );
+
+  it.each([
+    ["removing", `document.querySelector("aside").remove();`],
+    ["hiding", `document.querySelector("aside").hidden = true;`],
+  ])(
+    "treats a route that closes a panel by %s it as rendered",
+    async (_label, close) => {
+      const back = `addEventListener("popstate", () => { ${close} });`;
+      const { page } = await navigate(routerPage(addToBody("<aside><h2>Order 7</h2></aside>") + back));
+      const handle = attachCapture(page);
+      const startedAt = performance.now();
+      await page.goBack();
+      await settlePage(page);
+      const observation = await captureObservation(page, handle);
+
+      expect(observation.renderPending).toBeUndefined();
+      expect(observation.ariaSnapshot).not.toContain('heading "Order 7"');
+      expect(performance.now() - startedAt).toBeLessThan(4_000);
+      await page.close();
+    },
+    30_000,
+  );
+
+  it.each([
+    ["display none", "style='display:none'", `document.querySelector("aside").style.display = "";`],
+    ["visibility hidden", "style='visibility:hidden'", `document.querySelector("aside").style.visibility = "";`],
+    ["the hidden attribute", "hidden", `document.querySelector("aside").hidden = false;`],
+  ])(
+    "treats revealing a panel with %s as opening it",
+    async (_label, hidden, reveal) => {
+      const { page, observation } = await navigate(routerPage(reveal, `<aside ${hidden}><button>Close</button></aside>`));
+
       expect(observation.renderPending).toBeUndefined();
       await page.close();
     },

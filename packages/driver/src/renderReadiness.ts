@@ -1,5 +1,6 @@
 import { normalizeUrl } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
+import { findOpenedPanelIds, hasClosedPanel, SIDE_PANEL_SCRIPT, type SidePanel } from "./sidePanels.js";
 
 const NEVER_COLLAPSE_IDS = /(?!)/;
 const ELLIPSIS_LOADING_TEXT = /^(?:loading|please wait|bitte warten|wird geladen|lädt)\b.{0,40}?(?:…|\.{3})$/i;
@@ -11,9 +12,7 @@ const CONTENT_PROBE = `(() => {
   const ignoredTags = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
   const mediaAndControlTags = ["IMG", "SVG", "CANVAS", "VIDEO", "IFRAME", "INPUT", "SELECT", "TEXTAREA", "BUTTON"];
   const transientRoles = ["alert", "status", "progressbar"];
-  const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
-  const sidePanelSelector = "aside, [role=complementary]";
-  const panelIds = (globalThis[Symbol.for("silly-rabbit.sidePanelIds")] ??= new WeakMap());
+  ${SIDE_PANEL_SCRIPT}
   const texts = [];
   const lasting = [];
   const panels = [];
@@ -53,47 +52,35 @@ const CONTENT_PROBE = `(() => {
         visit(dialog, false, { texts, lasting });
       }
     }
-    for (const panel of document.querySelectorAll(sidePanelSelector)) {
-      const countedElsewhere =
-        root.contains(panel) || panel.contains(root) || panel.parentElement.closest(sidePanelSelector) || panel.closest(dialogSelector);
-      if (countedElsewhere || !panel.checkVisibility({ visibilityProperty: true })) {
-        continue;
-      }
+    for (const panel of visiblePanels()) {
       const found = { texts: [], lasting: [] };
       visit(panel, false, found);
-      if (found.lasting.length > 0) {
-        if (!panelIds.has(panel)) {
-          panelIds.set(panel, crypto.randomUUID?.() ?? String(Math.random()));
-        }
-        panels.push({ id: panelIds.get(panel), texts: found.texts, content: found.lasting.join("\\n") });
-      }
+      panels.push({ id: panelId(panel), texts: found.texts, content: found.lasting.join("\\n") });
     }
   }
-  return { documentStartedAt: performance.timeOrigin, texts, lasting, panels };
+  const panelIdsByUrl = Object.fromEntries(store.idsByUrl);
+  return { documentStartedAt: performance.timeOrigin, url: location.href, texts, lasting, panels, panelIdsByUrl };
 })()`;
-
-interface SidePanel {
-  id: string;
-  texts: string[];
-  content: string;
-}
 
 interface ContentProbe {
   documentStartedAt: number;
+  url: string;
   texts: string[];
   lasting: string[];
   panels: SidePanel[];
+  panelIdsByUrl: Record<string, number[]>;
 }
 
 export interface RenderState {
   documentStartedAt: number;
+  url: string;
   routeKey: string;
   content: string;
   isEmpty: boolean;
   isLoading: boolean;
   panels: SidePanel[];
-  carriedPanels: SidePanel[];
-  openedPanelCount: number;
+  panelIdsByUrl: Record<string, number[]>;
+  openedPanelIds: number[];
 }
 
 const renderedByPage = new WeakMap<Page, RenderState>();
@@ -121,44 +108,40 @@ async function countSkeletonPlaceholders(page: Page): Promise<number> {
     );
 }
 
-function panelsCarriedIntoRoute(current: RenderState, previous: RenderState | undefined): SidePanel[] {
-  if (!previous || previous.documentStartedAt !== current.documentStartedAt) {
-    return current.panels;
-  }
-  return previous.routeKey === current.routeKey ? previous.carriedPanels : previous.panels;
-}
-
-function countOpenedPanels(panels: SidePanel[], carriedPanels: SidePanel[]): number {
-  return panels.filter(
-    (panel) => !hasLoadingText(panel.texts) && !carriedPanels.some((carried) => carried.id === panel.id || carried.content === panel.content),
-  ).length;
-}
-
 async function readRenderState(page: Page): Promise<RenderState> {
   const routeKey = normalizeUrl(page.url(), NEVER_COLLAPSE_IDS);
-  const { documentStartedAt, texts, lasting, panels } = await page.evaluate<ContentProbe>(CONTENT_PROBE);
+  const { documentStartedAt, url, texts, lasting, panels, panelIdsByUrl } = await page.evaluate<ContentProbe>(CONTENT_PROBE);
   const busyCount = (await page.locator(BUSY_SELECTOR).filter({ visible: true }).count()) + (await countSkeletonPlaceholders(page));
 
   return {
     documentStartedAt,
+    url,
     routeKey,
     content: lasting.join("\n"),
     isEmpty: texts.length === 0 && lasting.length === 0,
     isLoading: busyCount > 0 || hasLoadingText(texts),
     panels,
-    carriedPanels: [],
-    openedPanelCount: 0,
+    panelIdsByUrl,
+    openedPanelIds: [],
   };
 }
 
-function showsPreviousRoute(state: RenderState, previous: RenderState | undefined): boolean {
-  return (
-    previous !== undefined &&
-    previous.documentStartedAt === state.documentStartedAt &&
-    previous.routeKey !== state.routeKey &&
-    previous.content === state.content &&
-    state.openedPanelCount === 0
-  );
+function compareWithPreviousRoute(current: RenderState, previous: RenderState | undefined): RenderState | undefined {
+  if (!previous || previous.documentStartedAt !== current.documentStartedAt) {
+    return current;
+  }
+  if (previous.routeKey === current.routeKey) {
+    return { ...current, openedPanelIds: previous.openedPanelIds };
+  }
+  if (previous.content !== current.content) {
+    return current;
+  }
+  const baselineIds = current.panelIdsByUrl[previous.url] ?? previous.panels.map((panel) => panel.id);
+  const openedPanelIds = findOpenedPanelIds(current.panels, baselineIds, hasLoadingText);
+  if (openedPanelIds.length === 0 && !hasClosedPanel(current.panels, baselineIds, previous.openedPanelIds)) {
+    return undefined;
+  }
+  return { ...current, openedPanelIds };
 }
 
 export async function readRenderedState(page: Page): Promise<RenderState | undefined> {
@@ -166,10 +149,7 @@ export async function readRenderedState(page: Page): Promise<RenderState | undef
   if (!current || current.isEmpty || current.isLoading) {
     return undefined;
   }
-  const previous = renderedByPage.get(page);
-  const carriedPanels = panelsCarriedIntoRoute(current, previous);
-  const state = { ...current, carriedPanels, openedPanelCount: countOpenedPanels(current.panels, carriedPanels) };
-  return showsPreviousRoute(state, previous) ? undefined : state;
+  return compareWithPreviousRoute(current, renderedByPage.get(page));
 }
 
 export function rememberRenderedState(page: Page, state: RenderState): void {
