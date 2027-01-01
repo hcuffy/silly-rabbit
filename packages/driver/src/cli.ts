@@ -4,6 +4,7 @@ import { readOptionalPositiveInteger, resolveAuditConfig, readNonNegativeInteger
 import { parseArgs } from "node:util";
 import { executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
+import { parseFailOn, shouldFailRun } from "./failOn.js";
 import type { MockVariant } from "./mock/pages.js";
 import { validateRunFile } from "./runFileValidation.js";
 import { closeMongo, connectMongo } from "./runStore.js";
@@ -40,6 +41,10 @@ Options:
                           of env vars (fully replaces them, not a per-field merge)
   --cycle <name-or-id>    Attach this run to a cycle (sprint/release) for cycle-scoped
                           numbering — omitted means uncycled, exactly as before this flag existed
+  --fail-on <level>  any | new | never (default: any). Exits 1 when a run reports active findings:
+                     any counts new and recurring ones, new counts only first sightings and
+                     reappearances, never ignores findings. Dismissed, resolved and intended changes
+                     never fail a run
   --no-video         Do not record a Playwright video of the run (recording is on by default;
                      videos are written to <out>/videos/<run-id>.webm). --record-video forces it on,
                      overriding recordVideo: false in a --config run file.
@@ -71,6 +76,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       out: { type: "string", default: "./repro-specs" },
       profile: { type: "string" },
       cycle: { type: "string" },
+      "fail-on": { type: "string", default: "any" },
       "record-video": { type: "boolean" },
       "no-video": { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -92,6 +98,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   readOptionalPositiveInteger(process.env, "TIMEOUT_MS");
   readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS");
   resolveAuditConfig(process.env);
+  const failOn = parseFailOn(values["fail-on"]);
 
   const requests = await resolveCliRunRequests(values, process.cwd());
   assertRunModelsPriced();
@@ -101,7 +108,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
   try {
     for (const request of requests) {
-      await executeCliRun(request, {
+      const findings = await executeCliRun(request, {
         mongoConnection,
         judgeClientFactory,
         statePath: values.state,
@@ -111,6 +118,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         maxLlmCalls,
         maxUsdPerRun,
       });
+      if (shouldFailRun(findings, failOn)) {
+        process.exitCode = 1;
+      }
     }
   } finally {
     await closeMongo(mongoConnection);

@@ -76,7 +76,7 @@ describe("JUnit run report", () => {
     expect(xml).toContain('<testcase classname="silly-rabbit.run" name="run completed"/>');
   });
 
-  it("maps active findings to failures, unverified ones to skipped, and marks AI judgements", () => {
+  it("maps active and unverified findings to failures and marks AI judgements", () => {
     const xml = render(makeRun(), [
       makeFinding("plain-console"),
       makeFinding("ai-regression", { type: "STATE_DIVERGENCE", verdict: "REGRESSION", confidence: 0.9 }),
@@ -89,10 +89,10 @@ describe("JUnit run report", () => {
     expect(caseBlock(xml, "plain-console happened")).not.toContain("[AI]");
     expect(caseBlock(xml, "ai-regression happened")).toContain('name="[AI] ai-regression happened');
     expect(caseBlock(xml, "ai-regression happened")).toContain("<failure ");
-    expect(caseBlock(xml, "needs-human happened")).toContain("<skipped ");
+    expect(caseBlock(xml, "needs-human happened")).toContain('<failure type="STATE_DIVERGENCE" message="not verified, needs a human:');
     expect(caseBlock(xml, "ai-intended happened")).not.toMatch(/<(failure|skipped)/);
     expect(xml).not.toContain("already-dismissed");
-    expect(xml).toContain('tests="5" failures="2" errors="0" skipped="1"');
+    expect(xml).toContain('tests="5" failures="3" errors="0" skipped="0"');
   });
 
   it("maps explorer checks: failed to failure, skipped and timed out to skipped", () => {
@@ -105,7 +105,7 @@ describe("JUnit run report", () => {
     expect(xml).toContain('<skipped message="not verified: the check timed out"></skipped>');
   });
 
-  it("skips a check nobody could verify, the same as its finding", () => {
+  it("fails a check nobody could verify, the same as its finding", () => {
     const testRun = {
       testPlan: TEST_RUN.testPlan,
       checkOutcomes: [{ hypothesisId: HYPOTHESIS_ID, check: "happy", result: "failed", unverified: true }],
@@ -115,8 +115,26 @@ describe("JUnit run report", () => {
 
     const xml = renderRunReportJunit({ ...report, checks: buildReportChecks(testRun) });
 
-    expect(xml).toContain('tests="3" failures="0" errors="0" skipped="2"');
-    expect(caseBlock(xml, "saves a &lt;name&gt;")).toContain('<skipped message="not verified, needs a human">');
+    expect(xml).toContain('tests="3" failures="2" errors="0" skipped="0"');
+    expect(caseBlock(xml, "saves a &lt;name&gt;")).toContain('<failure type="unverified" message="not verified, needs a human">');
+  });
+
+  it("fails a completed run whose agent goal was never verified", () => {
+    const agent: NonNullable<Run["agent"]> = {
+      turnsUsed: 1,
+      actionsExecuted: 1,
+      stopReason: "goal_reported",
+      goalClaimed: true,
+      endStateVerified: false,
+      verificationNotes: [],
+      actionsBlockedByScenario: 0,
+      safetyChecksRaised: 0,
+    };
+
+    const xml = render(makeRun({ mode: "agent", agent }), []);
+
+    expect(caseBlock(xml, "agent goal verified")).toContain('<failure type="unverified" message="not verified: The claim was not verified">');
+    expect(xml).toContain('tests="1" failures="1" errors="0" skipped="0"');
   });
 
   it.each([
