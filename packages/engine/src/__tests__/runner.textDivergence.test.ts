@@ -78,6 +78,17 @@ describe("runEngineLoop — visible text regressions", () => {
     ["long hex hash", "Build 3f786850e387550fdab836ed7e6dc881de23001b", "Build 89e6c98d92887913cadf06b2adb97f26cde4849b"],
     ["short hash", "Commit a1b2c3d", "Commit 9f8e7d6c5"],
     ["long numeric id", "Order 100245993812", "Order 884211007345"],
+    ["AM/PM suffix", "Updated 10:15 AM", "Updated 02:30 PM"],
+    ["worded past time", "Seen a minute ago", "Seen an hour ago"],
+    ["a few units ago", "Seen a few seconds ago", "Seen a few days ago"],
+    ["worded future time", "Starts in a minute", "Starts in an hour"],
+    ["German worded past time", "Gesehen vor einer Minute", "Gesehen vor ein paar Tagen"],
+    ["German worded future time", "Start in einer Stunde", "Start in einem Monat"],
+    ["month-name date", "Due Jan 1, 2027", "Due Feb 1, 2027"],
+    ["day-first month-name date", "Due 1. Januar 2027", "Due 1. März 2027"],
+    ["weekday beside a time", "Last login: Monday 10:15", "Last login: Tuesday 11:15"],
+    ["weekday beside a date", "Due Monday, Jan 1", "Due Friday, Feb 1"],
+    ["today or yesterday", "Updated yesterday", "Updated today"],
   ])("stays quiet when only a %s changes", async (_, before, after) => {
     const { baselines } = await run(orderPage("Order confirmed", before));
 

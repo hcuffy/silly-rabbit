@@ -22,5 +22,7 @@ export function textAssertions(before: string, after: string): string[] {
   if (removed.length > 0) {
     return removed.map((literal) => assertion(literal, "toContain"));
   }
-  return literalsMissingFrom(after, before).map((literal) => assertion(literal, "not.toContain"));
+  const healthyNames = visibleNames(parseAriaSnapshot(before));
+  const added = literalsMissingFrom(after, before).filter((literal) => !healthyNames.some((name) => name.includes(literal)));
+  return added.map((literal) => assertion(literal, "not.toContain"));
 }
