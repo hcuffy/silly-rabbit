@@ -141,6 +141,22 @@ allowedActions: # optional, agent mode only: tighten what the agent may do in th
 - `routes.exclude` aborts direct navigations into an excluded route and drops any observation whose final URL is excluded (redirects, `pushState`, hash changes). Percent-encoded, doubled-slash and `#!/` spellings are matched too, and in agent mode an action that lands on an excluded route is reported as blocked and the agent is sent back. Chromium still fetches a server-redirect hop before the landing page is discarded, because Playwright does not route redirect hops.
 - A run file can only tighten things: budgets can lower `MAX_LLM_CALLS`, `MAX_USD_PER_RUN` and `MAX_STEPS` but never raise them, and the file has no way to widen `ALLOWED_DOMAINS` or switch off a safety guard. Unknown keys, a missing `mode`, a wrong-shaped route or an API-key-looking value are rejected with `file:line:column`.
 
+### Authored tests
+
+Write flows as YAML under `tests/` and run them with Playwright's retrying assertions:
+
+```bash
+pnpm --filter driver explore --test            # every test under ./tests
+pnpm --filter driver explore --test tests/demo-locations.yaml
+```
+
+- Test files are `fileType: silly-rabbit/test/v1`; reusable modules are `silly-rabbit/module/v1`, take `with:` parameters as `"{{ params.name }}"`, and may include other modules.
+- Steps: `navigate`, `click`, `type`, `select`, `hover`, `press`, `wait`, `assert` (`visible`, `notVisible`, `url`, `count`, `ai`).
+- Targets and text match exactly, against visible elements only. A target matching more than one element fails.
+- The first failed step fails the test. The command exits 1 on any failure, load error or empty test set.
+- The domain allowlist, production-URL refusal and destructive-action guard apply. `assert: { ai: ... }` fails from the CLI, which configures no AI verifier.
+- Without `TARGET_BASE_URL`, tests run against the bundled mock target.
+
 ## Passive security and performance audit
 
 Every smoke, charter and agent run also watches the browser it already drives, at no extra LLM cost and with no attack payloads. Findings use the types `SECURITY` and `PERFORMANCE`, appear in the Run Detail category filter, and show up in `get_charter_run` / `GET /runs/:id/findings`. Each run also stores a compact `performanceSummary` (pages measured, worst TTFB/FCP/LCP/CLS, slow-request, oversized-asset and failed-subresource counts).

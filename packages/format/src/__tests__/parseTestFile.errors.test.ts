@@ -119,10 +119,16 @@ describe("parseRabbitTest: errors carry file, line and a readable message", () =
     expect(errorsFor([""])[0]?.message).toBe("file is empty");
   });
 
-  it("a module file cannot nest module steps", () => {
+  it("a module file may nest module steps", () => {
     const source = lines("fileType: silly-rabbit/module/v1", "name: m", "steps:", "  - module: other");
-    const [error] = expectErrors(parseRabbitModule({ file: "m.rabbit.yaml", source, env: {} }));
+    const result = parseRabbitModule({ file: "m.rabbit.yaml", source, env: {} });
+    expect(result.ok).toBe(true);
+  });
 
-    expect(error?.message).toContain('unknown step "module"');
+  it("only a module file may use {{ params.NAME }}", () => {
+    const moduleSource = lines("fileType: silly-rabbit/module/v1", "name: m", "steps:", '  - click: "{{ params.label }}"');
+    expect(parseRabbitModule({ file: "m.rabbit.yaml", source: moduleSource, env: {} }).ok).toBe(true);
+    const testSource = lines("fileType: silly-rabbit/test/v1", "name: t", "steps:", '  - click: "{{ params.label }}"');
+    expect(parseRabbitTest({ file: "t.rabbit.yaml", source: testSource, env: {} }).ok).toBe(false);
   });
 });

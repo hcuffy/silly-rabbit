@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import { readOptionalPositiveInteger, resolveAuditConfig, readNonNegativeInteger, readNonNegativeNumber } from "@silly-rabbit/shared";
 import { parseArgs } from "node:util";
+import { assertNoConflictingFlags, runTestCommand, withDefaultTestPath } from "./authored/testCommand.js";
 import { executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
 import { parseFailOn, shouldFailRun } from "./failOn.js";
@@ -18,6 +19,7 @@ Usage:
   explore --mode smoke --run <run-id> [options]
   explore --config <name-or-path> [--run <run-id>] [options]
   explore --validate <name-or-path>
+  explore --test [path]
 
 Required (without --config):
   --run <id>         An identifier for this run (yours to pick, e.g. "local-1")
@@ -34,6 +36,9 @@ Options:
   --validate <ref>   Check a run file and print its normalized settings (URL credentials redacted) or its
                      errors, without starting a run. Needs no browser, database or AI provider.
                      Exits 0 when the file is valid and 1 otherwise
+  --test [path]      Run authored YAML tests (a file or a directory, default: tests) and exit 1 if any fails.
+                     Targets TARGET_BASE_URL (needs ALLOWED_DOMAINS), or the bundled mock target when unset.
+                     Needs no database or AI provider. TIMEOUT_MS sets the per-step timeout (default 5000)
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)
   --state <path>     Local baseline/finding store (default: .silly-rabbit/driver-state.json)
   --out <dir>        Directory for generated repro specs (default: ./repro-specs)
@@ -66,12 +71,13 @@ EMAIL/PASSWORD/*_SELECTOR vars) in .env — see README's "Configure your real ta
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const { values } = parseArgs({
-    args: argv,
+    args: withDefaultTestPath(argv),
     options: {
       charter: { type: "string" },
       mode: { type: "string" },
       config: { type: "string" },
       validate: { type: "string" },
+      test: { type: "string" },
       run: { type: "string" },
       variant: { type: "string", default: "baseline" },
       state: { type: "string", default: ".silly-rabbit/driver-state.json" },
@@ -91,6 +97,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   const callerDirectory = process.env.INIT_CWD ?? process.cwd();
+
+  if (values.test !== undefined) {
+    assertNoConflictingFlags(values);
+    process.exitCode = (await runTestCommand(values.test, callerDirectory)) ? 0 : 1;
+    return;
+  }
 
   if (values.validate !== undefined) {
     process.exitCode = (await validateRunFile(values.validate, callerDirectory, values)) ? 0 : 1;
