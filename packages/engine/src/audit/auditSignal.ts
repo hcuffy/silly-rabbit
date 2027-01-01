@@ -10,6 +10,7 @@ export interface AuditSignal {
   signature: string;
   summary: string;
   route?: string;
+  elements?: string[];
 }
 
 export interface PageMetrics {

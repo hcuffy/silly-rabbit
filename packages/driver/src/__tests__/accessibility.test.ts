@@ -118,6 +118,19 @@ describe("passive accessibility checks (real chromium)", () => {
     expect(summary.endsWith(`: a[href=${shown}]`)).toBe(true);
   });
 
+  it("reports a baselined page as new again once another element loses its name", async () => {
+    linkTarget = "/one";
+    const first = await judgeRun(await visit([]), []);
+    const unchanged = await judgeRun(await visit([]), first.findings);
+    linkTarget = '/one"></a><a href="/two';
+    const grown = await judgeRun(await visit([]), unchanged.findings);
+    linkTarget = undefined;
+
+    expect(unchanged.findings.map((finding) => finding.status)).toEqual(["RECURRING"]);
+    expect(grown.findings.map((finding) => [finding.status, finding.verdict])).toEqual([["NEW", "REGRESSION"]]);
+    expect(grown.findings[0]?.audit?.summary).toMatch(/^2 button/);
+  });
+
   it("reports nothing for named, decorative and hidden elements", async () => {
     const observations = await visit(["/fine"]);
 

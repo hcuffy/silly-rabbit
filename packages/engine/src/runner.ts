@@ -175,7 +175,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
       const existing = findingByDedupKey.get(dedupKey);
       const sighted = existing
-        ? recurFinding(existing, { runId: input.runId, seenAt: now, evidence: draft.evidence })
+        ? recurFinding(existing, { runId: input.runId, seenAt: now, evidence: draft.evidence, audit: draft.audit })
         : await buildFinding({ draft, dedupKey, runId: input.runId, now, context });
       findings.push(withAffectedRoutes(sighted, headerCoverage, existing));
     }

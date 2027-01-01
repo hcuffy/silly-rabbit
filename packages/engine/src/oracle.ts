@@ -37,7 +37,7 @@ export function runOracle(observation: CapturedObservation, screenId: string): F
       evidence: {},
       maskedSignature: signal.signature,
       severity: signal.severity,
-      audit: { rule: signal.rule, summary: signal.summary, origin: signal.origin },
+      audit: { rule: signal.rule, summary: signal.summary, origin: signal.origin, ...(signal.elements ? { elements: signal.elements } : {}) },
     });
   }
 
