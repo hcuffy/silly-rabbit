@@ -5,7 +5,7 @@ import type { CapturedObservation } from "../types.js";
 
 const URL = "https://dev.rabbit.example/locations";
 
-function observation(elements: string[]): CapturedObservation {
+function observation(elements: string[], overrides: Partial<CapturedObservation> = {}): CapturedObservation {
   return {
     url: URL,
     ariaSnapshot: '- heading "Locations" [level=1]',
@@ -20,15 +20,23 @@ function observation(elements: string[]): CapturedObservation {
         elements,
       },
     ],
+    ...overrides,
   };
 }
 
-async function sight(elements: string[], existingFindings: Finding[] = [], runId = "run-1"): Promise<Finding> {
+interface SightOptions {
+  existingFindings?: Finding[];
+  runId?: string;
+  renderPending?: boolean;
+}
+
+async function sight(elements: string[], options: SightOptions = {}): Promise<Finding> {
+  const { existingFindings = [], runId = "run-1", renderPending } = options;
   const output = await runEngineLoop({
     runId,
     charter: "a11y",
     mode: "smoke",
-    observations: [observation(elements)],
+    observations: [observation(elements, { renderPending })],
     existingBaselines: [],
     existingFindings,
     audit: { securityEnabled: false, performanceEnabled: false, accessibilityEnabled: true },
@@ -53,15 +61,19 @@ describe("runEngineLoop — accessibility recurrence", () => {
   ])("keeps a baselined violation known with %s", async (_label, elements) => {
     const baselined = await sight(["button[id=save]", "button"]);
 
-    const repeated = await sight(elements, [baselined], "run-2");
+    const repeated = await sight(elements, { existingFindings: [baselined], runId: "run-2" });
 
     expect(repeated).toMatchObject({ id: baselined.id, status: "RECURRING", verdict: "KNOWN" });
   });
 
-  it("ignores numbers that change inside an element between runs", async () => {
-    const baselined = await sight(["button[id=ember12]"]);
+  it.each([
+    ["a number", "button[id=ember12]", "button[id=ember98]"],
+    ["a UUID", "button[id=3f2a9c1e-7b4d-4e8a-9f10-ab12cd34ef56]", "button[id=c9d8e7f6-1a2b-4c3d-8e9f-0a1b2c3d4e5f]"],
+    ["an ObjectId", "a[href=/items/507f1f77bcf86cd799439011]", "a[href=/items/65a1c0ffee9d3b2a1f4e8c7d]"],
+  ])("ignores %s that changes inside an element between runs", async (_label, before, after) => {
+    const baselined = await sight([before]);
 
-    const repeated = await sight(["button[id=ember98]"], [baselined], "run-2");
+    const repeated = await sight([after], { existingFindings: [baselined], runId: "run-2" });
 
     expect(repeated.status).toBe("RECURRING");
   });
@@ -72,8 +84,8 @@ describe("runEngineLoop — accessibility recurrence", () => {
   ])("reports the violation as new when %s", async (_label, elements) => {
     const baselined = await sight(["button"]);
 
-    const grown = await sight(elements, [baselined], "run-2");
-    const afterwards = await sight(elements, [grown], "run-3");
+    const grown = await sight(elements, { existingFindings: [baselined], runId: "run-2" });
+    const afterwards = await sight(elements, { existingFindings: [grown], runId: "run-3" });
 
     expect(grown).toMatchObject({ id: baselined.id, status: "NEW", verdict: "REGRESSION" });
     expect(grown.audit?.summary).toMatch(new RegExp(`^${elements.length} button`));
@@ -85,17 +97,37 @@ describe("runEngineLoop — accessibility recurrence", () => {
     const baselined = await sight(["button"]);
     const audit = { ...baselined.audit!, elements: undefined };
 
-    const unchanged = await sight(["button"], [{ ...baselined, audit }], "run-2");
-    const grown = await sight(["button", "button"], [{ ...baselined, audit }], "run-2");
+    const unchanged = await sight(["button"], { existingFindings: [{ ...baselined, audit }], runId: "run-2" });
+    const grown = await sight(["button", "button"], { existingFindings: [{ ...baselined, audit }], runId: "run-2" });
 
     expect(unchanged.status).toBe("RECURRING");
     expect(grown).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
   });
 
+  it("keeps the baseline when a run renders only part of the page", async () => {
+    const baselined = await sight(["button", "a"]);
+
+    const partial = await sight(["button"], { existingFindings: [baselined], runId: "run-2", renderPending: true });
+    const complete = await sight(["button", "a"], { existingFindings: [partial], runId: "run-3" });
+
+    expect(partial.audit).toEqual(baselined.audit);
+    expect(complete).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+  });
+
+  it("adds violations found on a partial render without forgetting known ones", async () => {
+    const baselined = await sight(["button", "a"]);
+
+    const partial = await sight(["input"], { existingFindings: [baselined], runId: "run-2", renderPending: true });
+    const complete = await sight(["button", "a", "input"], { existingFindings: [partial], runId: "run-3" });
+
+    expect(partial).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
+    expect(complete).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+  });
+
   it("leaves a dismissed violation dismissed", async () => {
     const baselined = await sight(["button"]);
 
-    const grown = await sight(["button", "button"], [{ ...baselined, status: "DISMISSED" }], "run-2");
+    const grown = await sight(["button", "button"], { existingFindings: [{ ...baselined, status: "DISMISSED" }], runId: "run-2" });
 
     expect(grown.status).toBe("DISMISSED");
   });
