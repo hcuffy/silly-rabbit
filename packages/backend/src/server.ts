@@ -227,6 +227,7 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => void shutdown());
 
   await app.listen({ port, host: "0.0.0.0" });
+  console.log(`Silly Rabbit backend ready at http://localhost:${port}`);
 }
 
 await main();

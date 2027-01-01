@@ -43,10 +43,21 @@ Honest gaps: two validation items are still open — confirming target-shape ass
 git clone git@github.com:hcuffy/silly-rabbit.git && cd silly-rabbit
 cp .env.example .env
 pnpm install
+pnpm build          # compiles the workspace packages; rerun after pulling changes
 pnpm db:up          # Mongo, via Docker Compose v2 (docker compose up -d also works)
 ```
 
-That's the whole prerequisite for both paths below. Dev-hygiene commands (typecheck/lint/test) are in [`CONTRIBUTING.md`](./CONTRIBUTING.md), not required just to run Silly Rabbit.
+That's the whole prerequisite for the paths below. The CLI and the backend read the `.env` file in the repo root. Dev-hygiene commands (typecheck/lint/test) are in [`CONTRIBUTING.md`](./CONTRIBUTING.md), not required just to run Silly Rabbit.
+
+## Open the dashboard
+
+Set `DASHBOARD_PASSWORD` in `.env` (required, see [Dashboard access](#dashboard-access-silly-rabbits-own-backend)), then:
+
+```bash
+pnpm dev            # backend and frontend together
+```
+
+Open <http://localhost:5173> and log in with that password. The backend prints `Silly Rabbit backend ready at http://localhost:8000` once it is listening.
 
 ## Try it now (zero-config)
 
@@ -120,7 +131,7 @@ allowedActions: # optional, agent mode only: tighten what the agent may do in th
     - { role: textbox }
 ```
 
-- CLI: `pnpm --filter driver explore --config nightly` reads `./nightly.rabbit.yaml` from the current directory (anything containing `/` or ending in `.yaml` is read as a path). One run is started per charter, with `--run` as the id prefix. `--config` cannot be combined with `--charter`, `--mode` or `--profile`.
+- CLI: `pnpm --filter driver explore --config nightly` reads `./nightly.rabbit.yaml` from the directory you run the command from (anything containing `/` or ending in `.yaml` is read as a path). One run is started per charter, with `--run` as the id prefix. `--config` cannot be combined with `--charter`, `--mode` or `--profile`.
 - `pnpm --filter driver explore --validate nightly` checks a run file without starting a run: it prints the normalized settings (URL credentials redacted) or the errors with line and column, exits 0 or 1, and needs no browser, database or AI provider.
 - Backend: set `RUN_CONFIG_DIR` to a directory of run files, then `POST /runs/from-config` with `{ "config": "nightly" }`. The name is a bare file name inside that directory; a symlink that resolves outside that directory is refused, and the endpoint is disabled while the variable is unset.
 - Video: every smoke/charter run records a Playwright `.webm` by default. CLI videos land in `<out>/videos/<run-id>.webm` (`--no-video` / `--record-video` override the run file). The backend writes `<RUN_VIDEO_DIR>/<run-id>.webm` (default `./run-videos`), flags the run `hasVideo`, and serves it with `Range` support from `GET /runs/:id/video` for the dashboard player; deleting a run deletes its video. `POST /runs` also accepts `profileId` (a saved target profile) and `recordVideo`.

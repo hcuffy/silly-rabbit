@@ -83,7 +83,7 @@ async function resolveCycleFields(context: CliRunContext): Promise<{ cycleId?: s
 
 export async function executeCliRun(request: CliRunRequest, context: CliRunContext): Promise<Finding[]> {
   let loginCreds = resolveRealTargetLoginCreds();
-  let baseUrl = process.env.TARGET_BASE_URL ?? MOCK_BASE_URL;
+  let baseUrl = process.env.TARGET_BASE_URL?.trim() || MOCK_BASE_URL;
   let allowedDomains = parseAllowedDomains(process.env.ALLOWED_DOMAINS);
   let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
   let loginUrl: string | undefined;
