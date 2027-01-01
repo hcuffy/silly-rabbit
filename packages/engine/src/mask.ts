@@ -1,6 +1,6 @@
 import type { AriaNode } from "./ariaTree.js";
 
-const TRANSIENT_ROLES = new Set(["alert", "status", "progressbar"]);
+export const TRANSIENT_ROLES = new Set(["alert", "status", "progressbar"]);
 
 export function isTransientNode(node: AriaNode): boolean {
   return TRANSIENT_ROLES.has(node.role);
@@ -44,9 +44,9 @@ export const TIME_PATTERNS = [
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const LONG_HEX = /\b[0-9a-f]{16,}\b/gi;
 const LONG_TOKEN = /\b[A-Za-z0-9_-]{24,}\b/g;
-const ID_PATTERNS = [UUID, LONG_HEX, LONG_TOKEN];
+export const ID_PATTERNS = [UUID, LONG_HEX, LONG_TOKEN];
 
-const NUMBER_TOKEN = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
+export const NUMBER_TOKEN = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
 
 export function canonicalizeNumber(raw: string): string {
   const parts = raw.split(/[.,]/);

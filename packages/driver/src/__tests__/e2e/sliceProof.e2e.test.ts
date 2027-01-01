@@ -116,7 +116,8 @@ describe("D3 §8 three-run slice", () => {
 
     const reproSpec = generateReproSpec({ finding: divergence, url: listObservation.url });
     expect(reproSpec).toContain("test(");
-    expect(reproSpec).toContain("expect(ariaSnapshotMasked).toBe(");
+    expect(reproSpec).toContain("maskSnapshot(await page.ariaSnapshot");
     expect(reproSpec).toContain(listObservation.url);
+    expect(reproSpec).not.toContain("@silly-rabbit/");
   });
 });
