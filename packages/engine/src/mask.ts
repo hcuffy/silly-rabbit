@@ -102,8 +102,8 @@ export function maskText(text: string): string {
   return parts.length > 0 ? parts.join(" ") : "<TEXT>";
 }
 
-const STACK_LOCATION = /:\d+:\d+\b/g;
-const ERROR_NUMBER = /\b\d+\b/g;
+export const STACK_LOCATION = /:\d+:\d+\b/g;
+export const ERROR_NUMBER = /\b\d+\b/g;
 
 export function maskErrorMessage(message: string): string {
   let masked = replaceAllPatterns(message, TIME_PATTERNS, "<TIME>");

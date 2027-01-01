@@ -4,9 +4,18 @@ function patternList(patterns: RegExp[]): string {
   return `[${patterns.map(String).join(", ")}]`;
 }
 
-export function snapshotMaskSource(): string {
+export function maskPatternSource(): string {
   return `const timePatterns = ${patternList(TIME_PATTERNS)};
 const idPatterns = ${patternList(ID_PATTERNS)};
+
+function replacePatterns(text: string, patterns: RegExp[], token: string): string {
+  return patterns.reduce((current, pattern) => current.replace(pattern, token), text);
+}
+`;
+}
+
+export function snapshotMaskSource(): string {
+  return `${maskPatternSource()}
 const numberToken = ${String(NUMBER_TOKEN)};
 const transientRoles = new Set(${JSON.stringify([...TRANSIENT_ROLES])});
 
@@ -21,10 +30,6 @@ function canonicalNumber(raw: string): string {
 
 function matchesWhole(text: string, patterns: RegExp[]): boolean {
   return patterns.some((pattern) => new RegExp("^(?:" + pattern.source + ")$", pattern.flags.replace("g", "")).test(text));
-}
-
-function replacePatterns(text: string, patterns: RegExp[], token: string): string {
-  return patterns.reduce((current, pattern) => current.replace(pattern, token), text);
 }
 
 function maskName(name: string): string {

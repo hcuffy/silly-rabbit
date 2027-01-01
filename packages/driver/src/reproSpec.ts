@@ -1,4 +1,5 @@
 import { redactUrlCredentials, type Finding } from "@silly-rabbit/shared";
+import { consoleSignature, consoleSignatureSource, httpSignature, httpSignatureSource } from "./reproSpecErrorSignature.js";
 import { snapshotMaskSource } from "./reproSpecSnapshotMask.js";
 
 export interface ReproSpecInput {
@@ -19,32 +20,46 @@ function divergenceBody(expectedSnapshot: string): ReproBody {
   };
 }
 
+function consoleBody(messages: string[]): ReproBody {
+  return {
+    helpers: consoleSignatureSource(),
+    beforeVisit: `const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(consoleSignature(message.text()));
+    }
+  });
+  page.on("pageerror", (error) => consoleErrors.push(consoleSignature(error.message)));`,
+    assertion: `for (const recorded of ${JSON.stringify(messages.map(consoleSignature))}) {
+    expect(consoleErrors).not.toContain(recorded);
+  }`,
+  };
+}
+
+function httpBody(signatures: string[]): ReproBody {
+  return {
+    helpers: httpSignatureSource(),
+    beforeVisit: `const httpErrors: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      httpErrors.push(httpSignature(response.request().method(), response.url(), response.status()));
+    }
+  });`,
+    assertion: `for (const recorded of ${JSON.stringify(signatures)}) {
+    expect(httpErrors).not.toContain(recorded);
+  }`,
+  };
+}
+
 function reproBody({ type, evidence }: Finding): ReproBody | undefined {
   if (type === "STATE_DIVERGENCE" && evidence.ariaSnapshotBefore !== undefined) {
     return divergenceBody(evidence.ariaSnapshotBefore);
   }
-  if (type === "CONSOLE_ERROR") {
-    return {
-      beforeVisit: `const consoleErrors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      consoleErrors.push(message.text());
-    }
-  });
-  page.on("pageerror", (error) => consoleErrors.push(error.message));`,
-      assertion: "expect(consoleErrors).toEqual([]);",
-    };
+  if (type === "CONSOLE_ERROR" && evidence.consoleMessages?.length) {
+    return consoleBody(evidence.consoleMessages);
   }
-  if (type === "HTTP_ERROR") {
-    return {
-      beforeVisit: `const httpErrors: string[] = [];
-  page.on("response", (response) => {
-    if (response.status() >= 400) {
-      httpErrors.push(response.status() + " " + response.url());
-    }
-  });`,
-      assertion: "expect(httpErrors).toEqual([]);",
-    };
+  if (type === "HTTP_ERROR" && evidence.networkErrors?.length) {
+    return httpBody(evidence.networkErrors.map(httpSignature));
   }
   if (type === "BLANK_SCREEN") {
     return { assertion: `await expect.poll(async () => (await page.ariaSnapshot()).trim()).not.toBe("");` };
@@ -71,7 +86,7 @@ test.fixme(${title}, async ({ page }) => {
 ${helpers}
 test(${title}, async ({ page }) => {
 ${beforeVisit}  await page.goto(${JSON.stringify(url)});
-  await page.waitForLoadState("networkidle");
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
   ${body.assertion}
 });
 `;

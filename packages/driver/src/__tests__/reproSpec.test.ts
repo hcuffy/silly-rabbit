@@ -22,12 +22,55 @@ const healthyPage = `<h1>Locations</h1>
 <label><input type="checkbox" checked> Active</label>
 <button>Add location</button>`;
 
-const states = {
-  STATE_DIVERGENCE: { healthy: healthyPage, broken: healthyPage.replace("<button>Add location</button>", "") },
-  CONSOLE_ERROR: { healthy: "<h1>Ok</h1>", broken: "<h1>Ok</h1><script>console.error('boom')</script>" },
-  HTTP_ERROR: { healthy: "<h1>Ok</h1>", broken: "<h1>Ok</h1><script>fetch('/missing')</script>" },
-  BLANK_SCREEN: { healthy: "<h1>Ok</h1>", broken: "" },
-} as const;
+const polling = "<script>setInterval(() => fetch('/poll'), 100)</script>";
+const unrelatedErrors = "<script>console.error('unrelated noise'); fetch('/gone')</script>";
+
+interface ReproCase {
+  name: string;
+  type: Finding["type"];
+  healthy: string;
+  broken: string;
+  evidence: (baseUrl: string) => Finding["evidence"] | Promise<Finding["evidence"]>;
+}
+
+const divergence: ReproCase = {
+  name: "divergence",
+  type: "STATE_DIVERGENCE",
+  healthy: healthyPage,
+  broken: healthyPage.replace("<button>Add location</button>", ""),
+  evidence: async () => ({ ariaSnapshotBefore: await baselineOf(healthyPage), ariaSnapshot: "- heading" }),
+};
+
+const reproCases: ReproCase[] = [
+  divergence,
+  { ...divergence, name: "divergence on a polling page", healthy: healthyPage + polling },
+  {
+    name: "console error beside an unrelated one",
+    type: "CONSOLE_ERROR",
+    healthy: `<h1>Ok</h1>${unrelatedErrors}`,
+    broken: `<h1>Ok</h1>${unrelatedErrors}<script>console.error('Order 456 failed at 10:15')</script>`,
+    evidence: () => ({ consoleMessages: ["Order 123 failed at 08:35"] }),
+  },
+  {
+    name: "HTTP error beside an unrelated one",
+    type: "HTTP_ERROR",
+    healthy: `<h1>Ok</h1>${unrelatedErrors}`,
+    broken: `<h1>Ok</h1>${unrelatedErrors}<script>fetch('/missing/456?page=2')</script>`,
+    evidence: (baseUrl) => ({ networkErrors: [{ method: "GET", url: `${baseUrl}missing/123`, status: 410 }] }),
+  },
+  { name: "blank screen", type: "BLANK_SCREEN", healthy: `<h1>Ok</h1>${polling}`, broken: "", evidence: () => ({}) },
+];
+
+async function baselineOf(pageBody: string): Promise<string> {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(pageBody);
+    return deriveFingerprint(await page.ariaSnapshot({ boxes: true })).ariaSnapshotMasked;
+  } finally {
+    await browser.close();
+  }
+}
 
 function findingOf(type: Finding["type"], evidence: Finding["evidence"] = {}): Finding {
   return {
@@ -51,7 +94,7 @@ describe("generateReproSpec", () => {
 
   beforeAll(async () => {
     server = createServer((request, response) => {
-      response.writeHead(request.url === "/missing" ? 404 : 200, { "content-type": "text/html" });
+      response.writeHead(/^\/(missing|gone)/.test(request.url ?? "") ? 404 : 200, { "content-type": "text/html" });
       response.end(`<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">${body}`);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -73,28 +116,17 @@ describe("generateReproSpec", () => {
     });
   }
 
-  async function healthyBaseline(): Promise<string> {
-    const browser = await chromium.launch();
-    try {
-      const page = await browser.newPage();
-      await page.setContent(healthyPage);
-      return deriveFingerprint(await page.ariaSnapshot({ boxes: true })).ariaSnapshotMasked;
-    } finally {
-      await browser.close();
-    }
-  }
-
-  it.each(Object.entries(states))("%s spec fails on the broken page and passes on the fixed page", { timeout: 60_000 }, async (type, pages) => {
-    const evidence = type === "STATE_DIVERGENCE" ? { ariaSnapshotBefore: await healthyBaseline(), ariaSnapshot: "- heading" } : {};
-    const spec = generateReproSpec({ finding: findingOf(type as Finding["type"], evidence), url: baseUrl });
+  it.each(reproCases)("$name: spec fails on the broken page and passes on the fixed page", { timeout: 90_000 }, async (reproCase) => {
+    const finding = findingOf(reproCase.type, await reproCase.evidence(baseUrl));
+    const spec = generateReproSpec({ finding, url: baseUrl });
 
     expect(spec).not.toContain("@silly-rabbit/");
-    expect(await specPasses(spec, pages.broken)).toBe(false);
-    expect(await specPasses(spec, pages.healthy)).toBe(true);
+    expect(await specPasses(spec, reproCase.broken)).toBe(false);
+    expect(await specPasses(spec, reproCase.healthy)).toBe(true);
   });
 
-  it("marks a finding with no checkable healthy state as fixme instead of passing it", () => {
-    const spec = generateReproSpec({ finding: findingOf("BEHAVIOR_CHECK_FAILED"), url: baseUrl });
+  it.each(["BEHAVIOR_CHECK_FAILED", "CONSOLE_ERROR", "HTTP_ERROR"] as const)("marks %s without checkable evidence as fixme", (type) => {
+    const spec = generateReproSpec({ finding: findingOf(type), url: baseUrl });
 
     expect(spec).toContain("test.fixme(");
     expect(spec).not.toContain("@silly-rabbit/");
