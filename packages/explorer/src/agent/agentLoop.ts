@@ -11,6 +11,7 @@ import type { AgentRunSummary, AgentStopReason, AgentTurn, AllowedActions, Provi
 import { buildAgentPrompt, summarizeBatch, type TurnRecord } from "./agentPrompt.js";
 import { AGENT_TURN_TOOL_NAME, buildAgentTurnTool, parseAgentTurn } from "./agentTurnTool.js";
 import { runWithSafetyGate, type SafetyCheckGate } from "./safetyCheckGate.js";
+import { lockSuccessCriteria, type LockedSuccessCriteria } from "./successCriteria.js";
 
 export const STUCK_ABORT_THRESHOLD = 6;
 export const MAX_CONSECUTIVE_NO_ACTION_TURNS = 2;
@@ -37,6 +38,7 @@ interface LoopState {
   wantsVision: boolean;
   recordedObservations: number;
   history: TurnRecord[];
+  successCriteria?: LockedSuccessCriteria;
 }
 
 type TurnOutcome =
@@ -88,6 +90,13 @@ async function requestTurn(
 ): Promise<AgentTurn | undefined> {
   const { options } = loop;
   const { selection, observation, acknowledged } = context;
+  state.successCriteria ??= await lockSuccessCriteria({
+    client: options.clientFactory(),
+    model: selection.model,
+    charter: options.charter,
+    startPage: observation,
+    acknowledged,
+  });
   const response = await options.clientFactory().messages.create({
     ...(acknowledged.length > 0 ? { acknowledgedSafetyChecks: acknowledged } : {}),
     model: selection.model,
@@ -123,12 +132,12 @@ async function runBatchTurn(session: AgentPageSession, turn: AgentTurn, state: L
   state.consecutiveFailures = hadProblem || madeNoProgress ? state.consecutiveFailures + 1 : 0;
 }
 
-async function reportGoal(session: AgentPageSession, turn: AgentTurn, state: LoopState): Promise<TurnOutcome> {
+async function reportGoal(session: AgentPageSession, state: LoopState): Promise<TurnOutcome> {
   if (state.recordedObservations === 0) {
     await session.recordObservation();
     state.recordedObservations += 1;
   }
-  const verification = await session.verifyEndState(turn.expectedEndState);
+  const verification = await session.verifyEndState(state.successCriteria?.expectation);
   return { kind: "stop", stopReason: "goal_reported", summary: { endStateVerified: verification.verified, verificationNotes: verification.notes } };
 }
 
@@ -172,7 +181,7 @@ async function playTurn(session: AgentPageSession, options: AgentLoopOptions, st
   }
   state.wantsVision = turn.needsVision ?? false;
   if (turn.goalReached) {
-    return reportGoal(session, turn, state);
+    return reportGoal(session, state);
   }
   if (!turn.actions || turn.actions.length === 0) {
     state.consecutiveFailures += 1;

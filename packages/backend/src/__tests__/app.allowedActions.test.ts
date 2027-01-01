@@ -28,16 +28,19 @@ const CLICK_LOCATIONS: AgentTurn = {
   reasoning: "open the locations list",
   actions: [{ kind: "click", target: { by: "role", role: "link", value: "Locations" } }],
 };
-const CLAIM_GOAL: AgentTurn = { reasoning: "done", goalReached: true, expectedEndState: { textVisible: "Never shown" } };
+const CLAIM_GOAL: AgentTurn = { reasoning: "done", goalReached: true };
 
 function scriptedAnthropic(turns: AgentTurn[]): AnthropicVisionLike {
   return {
     messages: {
-      create: () =>
-        Promise.resolve({
-          content: [{ type: "tool_use", name: "submit_turn", input: turns.shift() ?? CLAIM_GOAL }],
+      create: (parameters) => {
+        const locking = parameters.tool_choice?.name === "lock_success_criteria";
+        const input = locking ? { textVisible: "Never shown" } : (turns.shift() ?? CLAIM_GOAL);
+        return Promise.resolve({
+          content: [{ type: "tool_use", name: parameters.tool_choice?.name ?? "", input }],
           usage: { input_tokens: 100, output_tokens: 10 },
-        }),
+        });
+      },
     },
   };
 }

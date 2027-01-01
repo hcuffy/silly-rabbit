@@ -17,8 +17,9 @@ describe("AgentTurnSchema", () => {
     expect(AgentTurnSchema.safeParse({ reasoning: "go", actions: oversizedBatch }).success).toBe(false);
   });
 
-  it("accepts a turn that only reports the goal", () => {
-    expect(AgentTurnSchema.safeParse({ reasoning: "done", goalReached: true, expectedEndState: { urlContains: "/done" } }).success).toBe(true);
+  it("accepts a goal report but no pass condition from the turn", () => {
+    expect(AgentTurnSchema.safeParse({ reasoning: "done", goalReached: true }).success).toBe(true);
+    expect(AgentTurnSchema.safeParse({ reasoning: "done", goalReached: true, expectedEndState: { urlContains: "/done" } }).success).toBe(false);
   });
 
   it("rejects unknown keys so a model cannot smuggle extra fields", () => {
