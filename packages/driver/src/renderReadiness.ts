@@ -71,6 +71,11 @@ interface ContentProbe {
   panelIdsByUrl: Record<string, number[]>;
 }
 
+interface OpenedPanels {
+  originRouteKey: string;
+  ids: number[];
+}
+
 export interface RenderState {
   documentStartedAt: number;
   url: string;
@@ -80,7 +85,7 @@ export interface RenderState {
   isLoading: boolean;
   panels: SidePanel[];
   panelIdsByUrl: Record<string, number[]>;
-  openedPanelIds: number[];
+  openedPanels?: OpenedPanels;
 }
 
 const renderedByPage = new WeakMap<Page, RenderState>();
@@ -122,8 +127,19 @@ async function readRenderState(page: Page): Promise<RenderState> {
     isLoading: busyCount > 0 || hasLoadingText(texts),
     panels,
     panelIdsByUrl,
-    openedPanelIds: [],
   };
+}
+
+function openPanelsFromOrigin(current: RenderState, previous: RenderState, openedIds: number[]): OpenedPanels | undefined {
+  const stillOpen = previous.openedPanels?.ids.filter((id) => current.panels.some((panel) => panel.id === id)) ?? [];
+  const originRouteKey = stillOpen.length > 0 ? previous.openedPanels?.originRouteKey : previous.routeKey;
+  const ids = [...stillOpen, ...openedIds];
+  return ids.length > 0 && originRouteKey !== undefined ? { originRouteKey, ids } : undefined;
+}
+
+function closesPanelByReturning(current: RenderState, previous: RenderState, baselineIds: number[]): boolean {
+  const opened = previous.openedPanels;
+  return opened?.originRouteKey === current.routeKey && hasClosedPanel(current.panels, baselineIds, opened.ids);
 }
 
 function compareWithPreviousRoute(current: RenderState, previous: RenderState | undefined): RenderState | undefined {
@@ -131,17 +147,17 @@ function compareWithPreviousRoute(current: RenderState, previous: RenderState | 
     return current;
   }
   if (previous.routeKey === current.routeKey) {
-    return { ...current, openedPanelIds: previous.openedPanelIds };
+    return { ...current, openedPanels: previous.openedPanels };
   }
   if (previous.content !== current.content) {
     return current;
   }
   const baselineIds = current.panelIdsByUrl[previous.url] ?? previous.panels.map((panel) => panel.id);
-  const openedPanelIds = findOpenedPanelIds(current.panels, baselineIds, hasLoadingText);
-  if (openedPanelIds.length === 0 && !hasClosedPanel(current.panels, baselineIds, previous.openedPanelIds)) {
-    return undefined;
+  if (closesPanelByReturning(current, previous, baselineIds)) {
+    return current;
   }
-  return { ...current, openedPanelIds };
+  const openedIds = findOpenedPanelIds(current.panels, baselineIds, hasLoadingText);
+  return openedIds.length > 0 ? { ...current, openedPanels: openPanelsFromOrigin(current, previous, openedIds) } : undefined;
 }
 
 export async function readRenderedState(page: Page): Promise<RenderState | undefined> {
