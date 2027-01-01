@@ -8,7 +8,7 @@ import { TargetProfileRepo } from "../targetProfileRepo.js";
 const basicAuthUrl = "http://fake-user:fake-pass@host.example.com/";
 const loginUrl = "https://fake-user:fake-pass@login.example.com/";
 
-describe("configured target base URLs keep their basic-auth credentials", () => {
+describe("configured target and login URLs keep their basic-auth credentials", () => {
   let mongod: MongoMemoryServer;
   let connection: MongoConnection;
 
@@ -29,10 +29,11 @@ describe("configured target base URLs keep their basic-auth credentials", () => 
 
     await repo.create({ id, name: "basic", baseUrl: basicAuthUrl, loginUrl, allowedDomains: ["host.example.com"], createdAt: now, updatedAt: now });
     expect((await repo.get(id))?.baseUrl).toBe(basicAuthUrl);
-    expect((await repo.get(id))?.loginUrl).toBe("https://login.example.com/");
+    expect((await repo.get(id))?.loginUrl).toBe(loginUrl);
 
-    await repo.update(id, { baseUrl: `${basicAuthUrl}app` });
+    await repo.update(id, { baseUrl: `${basicAuthUrl}app`, loginUrl: `${loginUrl}sign-in` });
     expect((await repo.get(id))?.baseUrl).toBe(`${basicAuthUrl}app`);
+    expect((await repo.get(id))?.loginUrl).toBe(`${loginUrl}sign-in`);
   });
 
   it("loads a session recording with its target base URL intact and its steps redacted", async () => {

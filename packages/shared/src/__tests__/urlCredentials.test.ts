@@ -118,6 +118,62 @@ describe("redactUrlCredentials performance", () => {
   });
 });
 
+describe("credential-free documents", () => {
+  const urls = [
+    "https://h.example",
+    "https://h.example.",
+    "https://h.example:8080",
+    "https://h.example:8080.",
+    "https://h.example:8080!",
+    "https://[::1]:3000",
+    "//h.example",
+  ];
+  const prefixes = ["", "see ", "Listening at ", "(", "url=", "it's "];
+  const suffixes = ["", ".", ")", ";", "'", '"'];
+  const documents = urls.flatMap((url) =>
+    prefixes.flatMap((prefix) =>
+      suffixes.flatMap((suffix) => {
+        const message = `${prefix}${url}${suffix}`;
+        const object = { message, email: "p@e.example", id: 1 };
+        const compact = JSON.stringify(object);
+        return [
+          compact,
+          JSON.stringify(object, null, 2),
+          JSON.stringify([message, 1, "p@e.example"]),
+          JSON.stringify({ [message]: "p@e.example" }),
+          `{'m':'${message}','e':'p@e.example'}`,
+          `['${message}','p@e.example']`,
+          `"${message}","p@e.example"`,
+          JSON.stringify({ nested: compact }),
+          encodeURIComponent(compact),
+          `https://outer.example.com/?payload=${encodeURIComponent(compact)}`,
+        ];
+      }),
+    ),
+  );
+
+  it("are all unchanged", () => {
+    expect(documents.filter((document) => redactUrlCredentials(document) !== document)).toEqual([]);
+  });
+
+  it.each(['{"message":"Listening at https://h.example:8080.","email":"p@e.example","id":1}', "{'m':'see https://h.example','e':'p@e.example'}"])(
+    "keeps every field of %s",
+    (input) => {
+      expect(redactUrlCredentials(input)).toBe(input);
+    },
+  );
+
+  it("still redacts a quoted password followed by another address", () => {
+    const input = `{"message":"see https://fake-user:fa'ke@h.example","email":"p@e.example"}`;
+    expect(redactUrlCredentials(input)).toBe('{"message":"see https://h.example","email":"p@e.example"}');
+  });
+
+  it("redacts a unicode-escaped at sign", () => {
+    const input = String.raw`{"url":"https://fake-user:fake-pass\u0040h.example/"}`;
+    expect(redactUrlCredentials(input)).toBe(String.raw`{"url":"https://h.example/"}`);
+  });
+});
+
 describe("redactStoredCredentials", () => {
   it("keeps preserved keys as they are and redacts the rest", () => {
     const redacted = redactStoredCredentials({ baseUrl: withCredentials, other: withCredentials }, ["baseUrl"]);

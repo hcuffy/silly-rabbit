@@ -3,8 +3,9 @@ const SCHEME_OR_VALUE_BOUNDARY_PATTERN = /(?::|=|^|[\s"'\x60(<>[{,]|%(?:25)*(?:3
 const SCHEME_PATTERN = /[a-z][a-z0-9+.-]*(?::|%(?:25)*3a)$/i;
 const WRAPPER_PATTERN = /(["'\x60<]|%(?:25)*(?:22|27|3c|60))[a-z][a-z0-9+.-]*(?::|%(?:25)*3a)$/i;
 const PARAMETER_VALUE_PATTERN = /(?:=|%(?:25)*3d)(?:[a-z][a-z0-9+.-]*(?::|%(?:25)*3a))?$/i;
-const AT_SIGN_PATTERN = /@|%(?:25)*40/gi;
-const LITERAL_TERMINATORS = String.raw`[\/?#\\\s]`;
+const AT_SIGN_PATTERN = /@|%(?:25)*40|\\{1,8}u0040/gi;
+const LITERAL_TERMINATORS = String.raw`[\/?#\s]|\\(?!\\{0,7}u0040)`;
+const STRING_EXIT = String.raw`(?:["'\x60]|%(?:25)*(?:22|27|60))(?=[,;:)\]}]|%(?:25)*(?:2c|3b|3a|29|5d|7d))`;
 const NEXT_PARAMETER = String.raw`&[\w.\[\]%-]*=`;
 const ENCODED_TERMINATOR_CODES = "2f|3f|23|20|0a|0d";
 const AFTER_CLOSING_WRAPPER = String.raw`(?=$|[\s,;:.+)\]}<>|&=\/?#\\])`;
@@ -12,7 +13,6 @@ const QUOTE_PATTERN = /["'<>\x60]|%(?:25)*(?:22|27|3c|3e|60)/i;
 const ENCODED_PUNCTUATION_PATTERN = /%(?:25)*(22|27|3a|3c|3e|40|60)/gi;
 const USER_AND_PASSWORD_PATTERN = /^[^:"<>\x60]*:/;
 const PORT_THEN_QUOTE_PATTERN = /^[^:]*:\d{1,5}(?:[<>]|["'\x60](?:[,;:)\]}<>=|"'\x60]|$))/;
-const HOST_THEN_QUOTE_PATTERN = /@[\w.[\]:-]+["'<>\x60][,;:)\]}<>=|"'\x60]/;
 const SCHEMELESS_USERINFO_PATTERN = /^[\w.~%!$&*+,;=:-]+$/;
 const SCHEMELESS_HOST_PATTERN = /^[\w.[\]:%-]+(?:$|["'<>\x60),;&])/;
 const BOUNDARY_LOOKBEHIND = 64;
@@ -39,7 +39,7 @@ function closingWrapperPattern(wrapper: string): string {
 }
 
 function terminatorPattern({ encodingDepth, isParameterValue, wrapper }: AuthorityContext): RegExp {
-  const alternatives = [LITERAL_TERMINATORS];
+  const alternatives = [LITERAL_TERMINATORS, STRING_EXIT];
   if (encodingDepth > 0) {
     const prefix = `%(?:25){0,${encodingDepth - 1}}`;
     alternatives.push("&", `${prefix}(?:${ENCODED_TERMINATOR_CODES})`, String.raw`${prefix}26[\w.\[\]-]*${prefix}3d`);
@@ -62,7 +62,7 @@ function isPlausibleUserinfo(userinfo: string): boolean {
     return true;
   }
   const decoded = userinfo.replace(ENCODED_PUNCTUATION_PATTERN, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
-  return USER_AND_PASSWORD_PATTERN.test(decoded) && !PORT_THEN_QUOTE_PATTERN.test(decoded) && !HOST_THEN_QUOTE_PATTERN.test(decoded);
+  return USER_AND_PASSWORD_PATTERN.test(decoded) && !PORT_THEN_QUOTE_PATTERN.test(decoded);
 }
 
 function schemeUserinfoLength(authority: string): number | undefined {
