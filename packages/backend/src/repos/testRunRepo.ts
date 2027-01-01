@@ -1,4 +1,4 @@
-import { TestRunSchema, type TestRun } from "@silly-rabbit/shared";
+import { credentialFreeCollection, TestRunSchema, type TestRun } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
@@ -22,7 +22,7 @@ export class TestRunRepo {
   private readonly collection: Collection<TestRunDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<TestRunDocument>("testRuns");
+    this.collection = credentialFreeCollection(db.collection<TestRunDocument>("testRuns"));
   }
 
   async create(testRun: TestRun): Promise<void> {

@@ -1,4 +1,4 @@
-import { AppMapSchema, type AppMap } from "@silly-rabbit/shared";
+import { credentialFreeCollection, AppMapSchema, type AppMap } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -18,7 +18,7 @@ export class AppMapRepo {
   private readonly collection: Collection<AppMapDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<AppMapDocument>("appMap");
+    this.collection = credentialFreeCollection(db.collection<AppMapDocument>("appMap"));
   }
 
   async get(): Promise<AppMap | null> {

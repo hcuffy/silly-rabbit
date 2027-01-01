@@ -1,4 +1,4 @@
-import { ActiveCycleSchema, type ActiveCycle } from "@silly-rabbit/shared";
+import { credentialFreeCollection, ActiveCycleSchema, type ActiveCycle } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 
 type ActiveCycleDocument = ActiveCycle & { _id: string };
@@ -9,7 +9,7 @@ export class ActiveCycleRepo {
   private readonly collection: Collection<ActiveCycleDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<ActiveCycleDocument>("activeCycle");
+    this.collection = credentialFreeCollection(db.collection<ActiveCycleDocument>("activeCycle"));
   }
 
   async get(): Promise<ActiveCycle | null> {

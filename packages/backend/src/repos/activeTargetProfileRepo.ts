@@ -1,4 +1,4 @@
-import { ActiveTargetProfileSchema, type ActiveTargetProfile } from "@silly-rabbit/shared";
+import { credentialFreeCollection, ActiveTargetProfileSchema, type ActiveTargetProfile } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 
 type ActiveTargetProfileDocument = ActiveTargetProfile & { _id: string };
@@ -9,7 +9,7 @@ export class ActiveTargetProfileRepo {
   private readonly collection: Collection<ActiveTargetProfileDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<ActiveTargetProfileDocument>("activeTargetProfile");
+    this.collection = credentialFreeCollection(db.collection<ActiveTargetProfileDocument>("activeTargetProfile"));
   }
 
   async get(): Promise<ActiveTargetProfile | null> {

@@ -1,4 +1,4 @@
-import { RunSchema, type Run, type RunStep, type SafetyPause, type SafetyPauseResolution } from "@silly-rabbit/shared";
+import { credentialFreeCollection, RunSchema, type Run, type RunStep, type SafetyPause, type SafetyPauseResolution } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { z } from "zod";
 import { stripUndefinedKeys } from "./mongoDocument.js";
@@ -26,7 +26,7 @@ export class RunRepo {
   private readonly collection: Collection<RunDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<RunDocument>("runs");
+    this.collection = credentialFreeCollection(db.collection<RunDocument>("runs"));
   }
 
   async ensureIndexes(): Promise<void> {

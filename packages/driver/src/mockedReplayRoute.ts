@@ -1,4 +1,4 @@
-import type { NetworkCapture } from "@silly-rabbit/shared";
+import { redactUrlCredentials, type NetworkCapture } from "@silly-rabbit/shared";
 import { readFile } from "node:fs/promises";
 import type { Page } from "playwright";
 
@@ -10,7 +10,7 @@ interface QueuedResponse {
 }
 
 function captureKey(method: string, url: string): string {
-  return `${method} ${url}`;
+  return `${method} ${redactUrlCredentials(url)}`;
 }
 
 async function buildResponseQueues(networkCaptures: NetworkCapture[]): Promise<Map<string, QueuedResponse[]>> {

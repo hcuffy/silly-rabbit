@@ -179,4 +179,20 @@ describe("installMockedReplayRoute (session-replay-spec §4.3/§5.3), real chrom
       expect(hits).toBe(2);
     },
   );
+
+  it("matches a redacted stored capture against a live request that still carries nested credentials", async () => {
+    page = await browser.newPage();
+    await page.route(`${FIXTURE_URL}**`, (route) => route.fulfill({ contentType: "text/html", body: "<html><body>ok</body></html>" }));
+    const bodyPath = await writeCaptureBody("nested.json", { recorded: true });
+    const url = `${FIXTURE_URL}api/data?next=https://inner.example.com/`;
+    await installMockedReplayRoute(page, [{ url, method: "GET", status: 200, bodyPath, timestampOffsetMs: 0 }]);
+    await page.goto(FIXTURE_URL);
+
+    const result = await page.evaluate(
+      async (): Promise<{ recorded: boolean }> =>
+        (await (await fetch("/api/data?next=https://fake-user:fake-pass@inner.example.com/")).json()) as { recorded: boolean },
+    );
+
+    expect(result).toEqual({ recorded: true });
+  });
 });

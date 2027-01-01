@@ -1,4 +1,4 @@
-import { LearningSchema, type Learning } from "@silly-rabbit/shared";
+import { credentialFreeCollection, LearningSchema, type Learning } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -18,7 +18,7 @@ export class LearningRepo {
   private readonly collection: Collection<LearningDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<LearningDocument>("learnings");
+    this.collection = credentialFreeCollection(db.collection<LearningDocument>("learnings"));
   }
 
   async ensureIndexes(): Promise<void> {

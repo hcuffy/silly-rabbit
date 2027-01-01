@@ -1,4 +1,4 @@
-import { BaselineSchema, type Baseline } from "@silly-rabbit/shared";
+import { credentialFreeCollection, BaselineSchema, type Baseline } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -18,7 +18,7 @@ export class BaselineRepo {
   private readonly collection: Collection<BaselineDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<BaselineDocument>("baselines");
+    this.collection = credentialFreeCollection(db.collection<BaselineDocument>("baselines"));
   }
 
   async getByScreenIds(screenIds: string[]): Promise<Baseline[]> {
