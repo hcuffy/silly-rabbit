@@ -13,13 +13,14 @@ export async function readVisibleBlockTexts(page: Page): Promise<string[]> {
         if (hasOwnText(current.parentElement)) {
           return true;
         }
-        if (current.parentElement.innerText.trim() !== current.innerText.trim()) {
+        if (!(current.parentElement instanceof HTMLElement) || current.parentElement.innerText.trim() !== current.innerText.trim()) {
           return false;
         }
       }
       return false;
     };
-    return [...document.body.querySelectorAll<HTMLElement>("*")]
+    return [...document.body.querySelectorAll("*")]
+      .filter((element) => element instanceof HTMLElement)
       .filter((element) => {
         const display = getComputedStyle(element).display;
         return (

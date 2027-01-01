@@ -75,6 +75,22 @@ describe("end state text (real chromium)", () => {
     expect(await verifies("<div></div><p>Ready</p>", textVisible)).toBe(false);
   });
 
+  it.each([
+    ['<svg style="display:block"></svg><div role="alert">Order confirmed</div>', "Order confirmed"],
+    ['<button style="display:flex"><svg></svg><span>Close</span></button>', "Close"],
+    ['<div contenteditable="true"><svg></svg>Draft</div><div role="alert">Saved</div>', "Saved"],
+  ])("verifies text next to an svg in %s", async (html, textVisible) => {
+    expect(await verifies(html, textVisible)).toBe(true);
+  });
+
+  it("verifies a url criterion on a page with a block svg", async () => {
+    await page.route("http://t/orders", (route) =>
+      route.fulfill({ contentType: "text/html", body: '<svg style="display:block"></svg><p>Ready</p>' }),
+    );
+    await page.goto("http://t/orders");
+    expect((await session.verifyEndState({ urlContains: "/orders" })).verified).toBe(true);
+  });
+
   it("does not verify a field that was filled but never submitted", async () => {
     await page.setContent('<label>Project name <input></label><button type="button">Create</button>');
     await page.getByLabel("Project name").fill("Apollo");
