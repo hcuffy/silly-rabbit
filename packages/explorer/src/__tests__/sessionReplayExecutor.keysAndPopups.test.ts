@@ -112,4 +112,29 @@ describe("executeSessionReplayStep — key presses and popups, real chromium", (
     expect(result.status).toBe("executed");
     await vi.waitFor(() => expect(page.context().pages()).toHaveLength(1));
   });
+
+  it.each([
+    {
+      label: "an unlabelled dialog",
+      role: "dialog",
+      accessibleName: "Settings Theme",
+      html: `<div role="dialog" tabindex="-1"><h2>Settings</h2><p>Theme</p></div>`,
+    },
+    {
+      label: "a dialog labelled with a destructive name",
+      role: "dialog",
+      accessibleName: "Delete project?",
+      html: `<div role="dialog" aria-label="Delete project?" tabindex="-1">Sure?</div>`,
+    },
+    { label: "a Delete button", role: "button", accessibleName: "Delete", html: `<button>Delete</button>` },
+  ])("replays an Escape recorded on $label", async ({ role, accessibleName, html }) => {
+    const page = await browser.newPage();
+    await page.setContent(`${html}<script>onkeydown = (event) => (document.title = event.key);</script>`);
+    await page.getByRole(role as "button").focus();
+
+    const result = await executeSessionReplayStep(buildInput(page, { action: "press", role, accessibleName, value: "Escape" }));
+
+    expect(result.status).toBe("executed");
+    await expect(page.title()).resolves.toBe("Escape");
+  });
 });

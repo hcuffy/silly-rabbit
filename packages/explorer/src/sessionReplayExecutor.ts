@@ -98,7 +98,7 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
     return { status: "skipped", findings: [] };
   }
 
-  if (step.action === "press" && step.value === "Escape" && step.selectorStrategy !== "role") {
+  if (step.action === "press" && step.value === "Escape") {
     await page.keyboard.press("Escape");
     return undefined;
   }
