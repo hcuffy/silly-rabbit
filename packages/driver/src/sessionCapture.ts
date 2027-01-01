@@ -26,6 +26,7 @@ function isJsonResponse(contentType: string | undefined): boolean {
 }
 
 const CAPTURE_BINDING_NAME = "__sillyRabbitRecordStep";
+const KEEP_NAMES_SHIM = "globalThis.__name ||= (target) => target;";
 
 function isSameTarget(a: Omit<SessionRecordingStep, "timestampOffsetMs">, b: SessionRecordingStep): boolean {
   if (a.selectorStrategy !== b.selectorStrategy || a.pageIndex !== b.pageIndex) {
@@ -120,6 +121,7 @@ export async function attachSessionCapture(
     watchPage(source.page);
     recordPageStep(source.page, event);
   });
+  await context.addInitScript({ content: KEEP_NAMES_SHIM });
   await context.addInitScript(installPageListeners, CAPTURE_BINDING_NAME);
 
   return { getSteps: () => steps, getNetworkCaptures: () => networkCaptures };

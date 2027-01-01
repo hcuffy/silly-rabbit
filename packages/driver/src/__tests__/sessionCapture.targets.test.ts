@@ -136,4 +136,21 @@ describe("attachSessionCapture — target resolution, keys and popups, real chro
       expect(capture.getSteps().map((step) => step.action)).toEqual(["click", "click", "navigate", "fill", "click", "navigate"]),
     );
   });
+
+  it("does not record Enter on an element that has no accessible name", async () => {
+    const { page, capture } = await record(`<div contenteditable="true" id="notes"></div><button>Done</button>`);
+
+    await page.locator("#notes").press("Enter");
+    await page.getByRole("button").click();
+
+    await expectSteps(capture, [roleStep("click", "button", "Done")]);
+  });
+
+  it("records Escape with nothing focused", async () => {
+    const { page, capture } = await record(`<p>Dialog</p>`);
+
+    await page.keyboard.press("Escape");
+
+    await expectSteps(capture, [{ action: "press", selectorStrategy: "css", value: "Escape" }]);
+  });
 });

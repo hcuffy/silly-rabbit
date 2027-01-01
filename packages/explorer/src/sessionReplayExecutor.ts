@@ -15,7 +15,7 @@ import type { Locator, Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { pressRecordedKey } from "./replayKeyPress.js";
 import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
-import { resolveReplayPage, trackReplayPages } from "./replayPages.js";
+import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
 import { settlePage } from "@silly-rabbit/driver";
 
@@ -96,6 +96,11 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
 
   if (step.action === "fill" && step.value === REDACTED_PASSWORD_VALUE) {
     return { status: "skipped", findings: [] };
+  }
+
+  if (step.action === "press" && step.value === "Escape" && step.selectorStrategy !== "role") {
+    await page.keyboard.press("Escape");
+    return undefined;
   }
 
   const locator = await resolveReplayLocator(page, step);
@@ -249,9 +254,10 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
     return reconcileStepFailure(pageInput, { status: "error", findings: [buildStepFailureFinding(pageInput, `execution error: ${message}`)] });
   }
 
-  if (page.isClosed()) {
-    return captureAndCompare(input, captureFor(input.page));
-  }
-  await settlePage(page);
-  return captureAndCompare(pageInput, handle);
+  return observeStepPage({
+    page,
+    mainPage: input.page,
+    observe: () => captureAndCompare(pageInput, handle),
+    observeMain: () => captureAndCompare(input, captureFor(input.page)),
+  });
 }

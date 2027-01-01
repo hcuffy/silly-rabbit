@@ -1,14 +1,3 @@
-/**
- * Runs inside the page (via addInitScript, re-injected on every navigation) — public Playwright
- * primitives only (exposeFunction/addInitScript), not codegen's internal recorder (session-replay-spec
- * §4.1: no exported API for that exists in the installed playwright-core, confirmed via audit).
- *
- * Written with `const` arrow-function bindings throughout, not function declarations — a named function
- * declaration here gets esbuild's `__name(fn, "name")` name-preservation wrapper under tsx/vitest's dev
- * transform, and that helper doesn't exist once this function's source is torn out by `.toString()` and
- * re-injected into the page in isolation (confirmed via a real `page.on("pageerror")` repro: "__name is
- * not defined", silently breaking every listener inside — arrow bindings don't trigger the wrapper).
- */
 export const installPageListeners = (bindingName: string): void => {
   const INTERACTIVE_SELECTOR = [
     "button",
@@ -205,13 +194,17 @@ export const installPageListeners = (bindingName: string): void => {
       if (!target || (domEvent.key === "Enter" && isActivatedByClickOnEnter(target))) {
         return;
       }
+      const selector = describeSelector(target);
+      if (domEvent.key === "Enter" && selector.selectorStrategy !== "role") {
+        return;
+      }
       if (domEvent.key === "Enter") {
         isImplicitSubmissionPending = true;
         setTimeout(() => {
           isImplicitSubmissionPending = false;
         });
       }
-      report({ action: "press", ...describeSelector(target), value: domEvent.key });
+      report({ action: "press", ...selector, value: domEvent.key });
     },
     true,
   );
@@ -236,8 +229,6 @@ export const installPageListeners = (bindingName: string): void => {
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) || isToggle(target) || inferRole(target) === "button") {
         return;
       }
-      // Never capture a real password value — redacted at the point of capture, in-browser, not after
-      // (a recorded session may be against a real login form with a real credential).
       const isPassword = target instanceof HTMLInputElement && target.type === "password";
       report({ action: "fill", ...describeSelector(target), value: isPassword ? "[REDACTED]" : target.value });
     },

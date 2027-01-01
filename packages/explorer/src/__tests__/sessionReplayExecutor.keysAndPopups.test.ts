@@ -1,7 +1,7 @@
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import { assertNotDestructive, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { executeSessionReplayStep, type SessionReplayStepInput } from "../sessionReplayExecutor.js";
 
 const throwingJudgeClient = (): AnthropicLike => ({
@@ -73,5 +73,43 @@ describe("executeSessionReplayStep — key presses and popups, real chromium", (
 
     expect(result.status).toBe("executed");
     await expect(page.context().pages()[1]?.title()).resolves.toBe("1");
+  });
+
+  it.each([
+    { label: "a child image alt", button: `<button><img alt="Delete account" width="20" height="20"></button>` },
+    { label: "a child svg aria-label", button: `<button><svg role="img" aria-label="Delete account" width="20" height="20"></svg></button>` },
+    { label: "no name at all", button: `<button></button>` },
+  ])("refuses an Enter whose default submit button has $label", async ({ button }) => {
+    const page = await browser.newPage();
+    await page.setContent(`<form onsubmit="document.title = 'submitted'; return false"><input aria-label="Query">${button}</form>`);
+
+    const result = await executeSessionReplayStep(buildInput(page, pressEnter));
+
+    expect(result.status).toBe("error");
+    await expect(page.title()).resolves.not.toBe("submitted");
+  });
+
+  it("replays an Escape recorded with nothing focused", async () => {
+    const page = await browser.newPage();
+    await page.setContent(`<p>Dialog</p><script>onkeydown = (event) => (document.title = event.key);</script>`);
+    const input = buildInput(page, { action: "press", value: "Escape" });
+
+    const result = await executeSessionReplayStep({ ...input, step: { ...input.step, selectorStrategy: "css", cssSelector: "html > body" } });
+
+    expect(result.status).toBe("executed");
+    await expect(page.title()).resolves.toBe("Escape");
+  });
+
+  it.each([0, 100, 400])("reports a popup that closes itself after %i ms as executed", async (delay) => {
+    const page = await browser.newPage();
+    const closeLater = `onclick=&quot;setTimeout(() => window.close(), ${delay})&quot;`;
+    const openPopup = `const popup = window.open(); popup.document.write('<button ${closeLater}>Allow</button>')`;
+    await page.setContent(`<button onclick="${openPopup}">Open</button>`);
+    await executeSessionReplayStep(buildInput(page, { action: "click", role: "button", accessibleName: "Open" }));
+
+    const result = await executeSessionReplayStep(buildInput(page, { action: "click", role: "button", accessibleName: "Allow", pageIndex: 1 }));
+
+    expect(result.status).toBe("executed");
+    await vi.waitFor(() => expect(page.context().pages()).toHaveLength(1));
   });
 });
