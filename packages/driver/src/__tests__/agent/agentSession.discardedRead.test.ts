@@ -8,7 +8,7 @@ import { attachCapture } from "../../capture.js";
 import { launchChromium } from "../../launchChromium.js";
 
 const PAGE_URL = "http://fixture.test/";
-const PAGE = `<!doctype html><html lang="en"><head><title>t</title></head><body><h1>Home</h1><button></button></body></html>`;
+const PAGE = `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>Home</h1><button></button></main></body></html>`;
 
 const onlyAccessibility: AuditConfig = { ...DEFAULT_AUDIT_CONFIG, securityEnabled: false, performanceEnabled: false };
 

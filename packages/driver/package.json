@@ -17,6 +17,7 @@
     "@silly-rabbit/engine": "workspace:*",
     "@silly-rabbit/format": "workspace:*",
     "@silly-rabbit/shared": "workspace:*",
+    "axe-core": "^4.14.1",
     "dotenv": "^18.0.10",
     "mongodb": "^7.10.0",
     "pixelmatch": "^8.0.0",
