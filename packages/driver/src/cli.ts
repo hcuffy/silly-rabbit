@@ -27,7 +27,7 @@ Options:
                      paths and reports only deterministic signals (console errors, HTTP errors, blank screens);
                      it makes no LLM calls and neither learns nor compares baselines
   --config <ref>     Run from a *.rabbit.yaml run file: a bare name resolves to ./<name>.rabbit.yaml in the
-                     current directory, anything with a / or ending in .yaml is read as a path. Cannot be
+                     directory you run the command from, anything with a / or ending in .yaml is read as a path. Cannot be
                      combined with --charter, --mode or --profile. Budgets in the file can only lower
                      MAX_LLM_CALLS / MAX_USD_PER_RUN, never raise them
   --validate <ref>   Check a run file and print its normalized settings (URL credentials redacted) or its
@@ -82,8 +82,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     return;
   }
 
+  const callerDirectory = process.env.INIT_CWD ?? process.cwd();
+
   if (values.validate !== undefined) {
-    process.exitCode = (await validateRunFile(values.validate, process.cwd(), values)) ? 0 : 1;
+    process.exitCode = (await validateRunFile(values.validate, callerDirectory, values)) ? 0 : 1;
     return;
   }
 
@@ -93,7 +95,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS");
   resolveAuditConfig(process.env);
 
-  const requests = await resolveCliRunRequests(values, process.cwd());
+  const requests = await resolveCliRunRequests(values, callerDirectory);
   assertRunModelsPriced();
 
   let judgeClient: Anthropic | undefined;
