@@ -17,7 +17,7 @@ export class SessionRecordingStore {
   private readonly collection: Collection<SessionRecordingDocument>;
 
   constructor(db: Db) {
-    this.collection = credentialFreeCollection(db.collection<SessionRecordingDocument>("sessionRecordings"));
+    this.collection = credentialFreeCollection(db.collection<SessionRecordingDocument>("sessionRecordings"), ["targetBaseUrl"]);
   }
 
   async create(sessionRecording: SessionRecording): Promise<void> {

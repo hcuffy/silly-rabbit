@@ -33,7 +33,7 @@ export class TargetProfileRepo {
   private readonly credentialEncryptionKey: string;
 
   constructor(db: Db, credentialEncryptionKey: string) {
-    this.collection = credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"));
+    this.collection = credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"), ["baseUrl"]);
     this.credentialEncryptionKey = credentialEncryptionKey;
   }
 

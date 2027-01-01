@@ -57,7 +57,73 @@ describe("redactUrlCredentials", () => {
   });
 });
 
+describe("redactUrlCredentials selectors", () => {
+  it.each([
+    "//input[@type='email']",
+    '//input[@type="email"]',
+    "xpath=//input[@type='email']",
+    "//*[contains(text(),'person@example.com')]",
+    "//div/@class",
+    "//@href",
+    "//a|//@id",
+    "//ns:item[@name='a@b']",
+    '[data-cy-id="login.password"]',
+    "//a[@href='https://host.example.com']",
+  ])("never alters %s", (selector) => {
+    expect(redactUrlCredentials(selector)).toBe(selector);
+  });
+});
+
+describe("redactUrlCredentials quotes in userinfo", () => {
+  it.each(["'", '"', "<", ">", "`"])("redacts a password containing %s", (quote) => {
+    const url = `https://fake-user:fa${quote}ke@host.example.com/`;
+    expect(redactUrlCredentials(url)).toBe("https://host.example.com/");
+    expect(redactUrlCredentials(`open ${url} now`)).toBe("open https://host.example.com/ now");
+    expect(redactUrlCredentials(outer + encodeURIComponent(url))).toBe(outer + encodeURIComponent("https://host.example.com/"));
+  });
+
+  it.each([
+    [`"https://fake-user:fa'ke@host.example.com/"`, `"https://host.example.com/"`],
+    ["'https://fake-user:fa'ke@host.example.com/'", "'https://host.example.com/'"],
+    [outer + encodeURIComponent("https://fake-user:fa&ke@host.example.com/"), outer + encodeURIComponent("https://host.example.com/")],
+  ])("redacts %s", (input, expected) => {
+    expect(redactUrlCredentials(input)).toBe(expected);
+  });
+
+  it.each([
+    '{"url":"https://host.example.com","email":"person@example.com"}',
+    '{"url":"https://host.example.com:8080","email":"person@example.com"}',
+    "['https://host.example.com:8080','person@example.com']",
+    "<a href=https://host.example.com>person@example.com</a>",
+    "<https://host.example.com:80>person@example.com",
+    encodeURIComponent('{"url":"https://host.example.com","email":"person@example.com"}'),
+  ])("leaves %s unchanged", (input) => {
+    expect(redactUrlCredentials(input)).toBe(input);
+  });
+});
+
+describe("redactUrlCredentials JSON escapes", () => {
+  it("redacts a URL with unicode-escaped slashes", () => {
+    const input = String.raw`{"next":"https:\u002f\u002ffake-user:fake-pass@host.example.com\u002f"}`;
+    expect(redactUrlCredentials(input)).toBe(String.raw`{"next":"https:\u002f\u002fhost.example.com\u002f"}`);
+  });
+});
+
+describe("redactUrlCredentials performance", () => {
+  it.each(["\\", "/", "%2f", "\\/", "%25", "'", "//a'"])("handles a long run of %s quickly", (unit) => {
+    const input = `https:${unit.repeat(80_000)}`;
+    const startedAt = performance.now();
+    redactUrlCredentials(input);
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+});
+
 describe("redactStoredCredentials", () => {
+  it("keeps preserved keys as they are and redacts the rest", () => {
+    const redacted = redactStoredCredentials({ baseUrl: withCredentials, other: withCredentials }, ["baseUrl"]);
+    expect(redacted).toEqual({ baseUrl: withCredentials, other: withoutCredentials });
+  });
+
   it("walks nested objects and arrays and keeps non-plain values", () => {
     const capturedAt = new Date();
     const image = Buffer.from("image");

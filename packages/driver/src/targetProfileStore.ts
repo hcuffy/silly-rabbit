@@ -15,13 +15,13 @@ function fromDocument(document: TargetProfileDocument, credentialEncryptionKey: 
 }
 
 export async function resolveTargetProfileByNameOrId(db: Db, nameOrId: string, credentialEncryptionKey: string): Promise<TargetProfile | undefined> {
-  const collection = credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"));
+  const collection = credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"), ["baseUrl"]);
   const document = (await collection.findOne({ _id: nameOrId })) ?? (await collection.findOne({ name: nameOrId }));
   return document ? fromDocument(document, credentialEncryptionKey) : undefined;
 }
 
 export async function linkTargetProfileLogin(db: Db, profileId: string, authProfile: string): Promise<void> {
-  await credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles")).updateOne(
+  await credentialFreeCollection(db.collection<TargetProfileDocument>("targetProfiles"), ["baseUrl"]).updateOne(
     { _id: profileId },
     { $set: { authProfile, updatedAt: new Date() } },
   );
