@@ -2,6 +2,8 @@ import { redactUrlCredentials } from "@silly-rabbit/shared";
 import type { SpecSource } from "./types.js";
 
 const ENVIRONMENT_PLACEHOLDER = /\{\{ env\.(\w+) \}\}/;
+const USERINFO_PATTERN = /^([a-z][a-z\d+.-]*:\/\/)[^/?#]*@/i;
+const ORIGIN_BOUNDARY_PATTERN = /^(?:$|[/?#])/;
 
 const REQUIRE_ENVIRONMENT_HELPER = `function requireEnvironment(name: string): string {
   const value = process.env[name];
@@ -44,9 +46,21 @@ export function literal(text: string): string {
   return parts.join(" + ") || '""';
 }
 
+export function withoutCredentials(url: string): string {
+  return redactUrlCredentials(url).replace(USERINFO_PATTERN, "$1");
+}
+
+export function isOnOrigin(url: string, origin: string): boolean {
+  return url.startsWith(origin) && ORIGIN_BOUNDARY_PATTERN.test(url.slice(origin.length));
+}
+
 export function urlExpression(url: string, baseOrigin: string): string {
-  const safeUrl = redactUrlCredentials(url);
-  return safeUrl.startsWith(`${baseOrigin}/`) ? `resolveUrl(${literal(safeUrl.slice(baseOrigin.length))})` : literal(safeUrl);
+  const safeUrl = withoutCredentials(url);
+  if (!isOnOrigin(safeUrl, baseOrigin)) {
+    return literal(safeUrl);
+  }
+  const path = safeUrl.slice(baseOrigin.length);
+  return `resolveUrl(${literal(path.startsWith("/") ? path : `/${path}`)})`;
 }
 
 export function renderSpec(source: SpecSource): string {

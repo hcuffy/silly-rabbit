@@ -103,6 +103,36 @@ describe("Playwright spec export regressions", () => {
     await expectSpecPasses({ HOST_URL: baseUrl });
   }, 90_000);
 
+  it("never writes TARGET_BASE_URL credentials into the spec", async () => {
+    vi.stubEnv("TARGET_BASE_URL", baseUrl.replace("//", "//shopper:hunter2-pass@"));
+
+    await exportYaml({ "login.yaml": yamlTest("login", "/x", VISIBLE_HEADING) }, "login.yaml");
+
+    const spec = await readFile(join(workspace, "specs/login.spec.ts"), "utf8");
+    expect(spec).not.toMatch(/shopper|hunter2-pass/);
+    await expectSpecPasses();
+  }, 90_000);
+
+  it("honours BASE_URL on the opening page when the target has no trailing slash", async () => {
+    await exportYaml({ "open.yaml": ["fileType: silly-rabbit/test/v1", "name: open", "steps:", ...VISIBLE_HEADING, ""].join("\n") }, "open.yaml");
+    const requestedPaths: (string | undefined)[] = [];
+    const replacement = createServer((request, response) => {
+      requestedPaths.push(request.url);
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(HTML);
+    });
+    await new Promise<void>((resolve) => replacement.listen(0, "127.0.0.1", resolve));
+
+    try {
+      await expectSpecPasses({ BASE_URL: `http://127.0.0.1:${(replacement.address() as AddressInfo).port}` });
+    } finally {
+      replacement.closeAllConnections();
+      await new Promise((resolve) => replacement.close(resolve));
+    }
+
+    expect(requestedPaths).toContain("/");
+  }, 90_000);
+
   it("never overwrites one exported spec with another", async () => {
     const named = { "suite/a/x.yaml": "one", "suite/b/x.yaml": "two", "suite/c/x-2.yaml": "three" };
     const files = Object.fromEntries(Object.entries(named).map(([file, name]) => [file, yamlTest(name, "/", VISIBLE_HEADING)]));
