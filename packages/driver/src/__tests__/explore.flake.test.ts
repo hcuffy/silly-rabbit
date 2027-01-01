@@ -13,6 +13,18 @@ const HEALTHY = `<html><head><title>Shop</title></head><body><main><h1>Orders</h
 const LATE = `<html><head><title>Shop</title></head><body><main><h1>Orders</h1></main>
 <script>setTimeout(() => document.querySelector("main").insertAdjacentHTML("beforeend", ${JSON.stringify(TABLE)}), ${LATE_TABLE_DELAY_MS});</script>
 </body></html>`;
+const TO_LOGIN = `<html><body><script>location.replace("/login")</script></body></html>`;
+const LOGIN = "<html><head><title>Login</title></head><body><main><h1>Sign in</h1></main></body></html>";
+const STACK_TRACE = "TypeError: boom\n    at handler (/srv/app/server.js:10:5)\n    at next (/srv/app/router.js:3:1)";
+const LATE_SIGNALS = `<html><head><title>Shop</title></head><body><main><h1>Orders</h1><button></button></main>
+<script>console.error("EARLY CRASH");
+setTimeout(() => {
+  console.error("LATE CRASH");
+  fetch("/api/orders");
+  document.querySelector("button").remove();
+  document.querySelector("main").insertAdjacentHTML("beforeend", ${JSON.stringify(TABLE)});
+}, ${LATE_TABLE_DELAY_MS});</script>
+</body></html>`;
 const BROKEN = "<html><head><title>Shop</title></head><body><main><h1>Orders</h1></main></body></html>";
 
 describe("explore — bounded retry and flake classification (real chromium)", () => {
@@ -39,6 +51,9 @@ describe("explore — bounded retry and flake classification (real chromium)", (
         await context.route(`${BASE_URL}/**`, (route) => {
           const body = bodies[Math.min(requestCount, bodies.length - 1)] ?? ABORT;
           requestCount += 1;
+          if (body === STACK_TRACE) {
+            return route.fulfill({ status: 500, contentType: "text/plain", body });
+          }
           return body === ABORT ? route.abort() : route.fulfill({ contentType: "text/html", body });
         });
       },
@@ -72,5 +87,31 @@ describe("explore — bounded retry and flake classification (real chromium)", (
 
     expect(observation.loadFailed).toBeUndefined();
     expect(observation.flaky).toBe(true);
+  });
+
+  it.each([
+    ["redirects to login", [BROKEN, TO_LOGIN, LOGIN]],
+    ["aborts", [BROKEN, ABORT]],
+  ])("keeps the divergent capture when the reload %s", async (_case, bodies) => {
+    const observation = await visit(bodies, await healthyBaseline());
+
+    expect(observation.flaky).toBeUndefined();
+    expect(observation.url).toBe(`${BASE_URL}/`);
+    expect(observation.ariaSnapshot).toContain("Orders");
+  });
+
+  it("keeps console and security signals that arrive after the first capture", async () => {
+    const observation = await visit([LATE_SIGNALS, STACK_TRACE], await healthyBaseline());
+
+    expect(observation.consoleErrors).toEqual(expect.arrayContaining(["EARLY CRASH", "LATE CRASH"]));
+    expect(observation.auditSignals?.map((signal) => signal.rule)).toContain("stack-trace-exposed");
+  });
+
+  it("drops accessibility violations that only the loading state had", async () => {
+    const observation = await visit([LATE_SIGNALS, STACK_TRACE], await healthyBaseline());
+
+    const rules = observation.auditSignals?.map((signal) => signal.rule) ?? [];
+    expect(rules).toContain("document-language-missing");
+    expect(rules.filter((rule) => rule.startsWith("button"))).toEqual([]);
   });
 });

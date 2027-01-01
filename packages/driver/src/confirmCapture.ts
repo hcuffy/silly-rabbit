@@ -1,5 +1,6 @@
-import type { CapturedObservation } from "@silly-rabbit/engine";
+import { deriveScreenId, type CapturedObservation } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
+import { mergeEventSignals } from "./mergeSignals.js";
 import { settlePage } from "./settlePage.js";
 
 export const CONFIRMATION_DELAY_MS = 1_000;
@@ -13,10 +14,11 @@ export interface ConfirmCaptureInput {
   canReload?: boolean;
 }
 
-function keepEarlierSignals(earlier: CapturedObservation, later: CapturedObservation): CapturedObservation {
-  const { consoleErrors, httpErrors, auditSignals, headerCheckedRoutes, performanceSample } = earlier;
-  const signals = Object.entries({ consoleErrors, httpErrors, auditSignals, headerCheckedRoutes, performanceSample });
-  return { ...later, ...Object.fromEntries(signals.filter(([, value]) => value !== undefined)) };
+async function reloaded(page: Page): Promise<boolean> {
+  return page.reload().then(
+    () => true,
+    () => false,
+  );
 }
 
 export async function captureConfirmed(input: ConfirmCaptureInput): Promise<CapturedObservation> {
@@ -25,14 +27,19 @@ export async function captureConfirmed(input: ConfirmCaptureInput): Promise<Capt
   if (!(await isSuspect(observation))) {
     return observation;
   }
+  const { screenId } = deriveScreenId(observation);
 
   for (const shouldReload of [false, canReload]) {
     await page.waitForTimeout(CONFIRMATION_DELAY_MS);
-    if (shouldReload) {
-      await page.reload().catch(() => undefined);
+    if (shouldReload && !(await reloaded(page))) {
+      break;
     }
     await settlePage(page);
-    observation = keepEarlierSignals(observation, await capture());
+    const recapture = await capture();
+    if (deriveScreenId(recapture).screenId !== screenId) {
+      return { ...observation, ...mergeEventSignals(observation, recapture) };
+    }
+    observation = { ...recapture, ...mergeEventSignals(observation, recapture) };
     if (!(await isSuspect(observation))) {
       return { ...observation, flaky: true };
     }

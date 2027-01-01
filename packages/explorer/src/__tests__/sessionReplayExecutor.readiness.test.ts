@@ -71,4 +71,40 @@ describe("executeSessionReplayStep — readiness and locators (real chromium)", 
 
     expect(result.newBaseline).toBeUndefined();
   });
+
+  it.each([
+    {
+      reason: "a required marker added by CSS",
+      role: "textbox",
+      accessibleName: "Email",
+      body: `<style>label::after { content: " *" }</style><label for="field">Email</label><input id="field">`,
+    },
+    {
+      reason: "a multi-id aria-labelledby",
+      role: "textbox",
+      accessibleName: "Age",
+      body: `<span id="label">Age</span><span id="unit">years</span><input aria-labelledby="label unit">`,
+    },
+    {
+      reason: "an icon glyph inside the name",
+      role: "button",
+      accessibleName: "Orders \uE939 List",
+      body: `<button>Orders \uE939 List</button>`,
+    },
+  ])("replays a recording despite $reason", async ({ role, accessibleName, body }) => {
+    const page = await open(body);
+    const step: SessionRecordingStep = { ...SAVE, role, accessibleName };
+
+    const result = await executeSessionReplayStep(input(page, { step, targetTimeoutMs: 500 }));
+
+    expect(result.status).toBe("executed");
+  });
+
+  it("reports drift when only several partial matches exist", async () => {
+    const page = await open("<button>Save draft</button><button>Save and close</button>");
+
+    const result = await executeSessionReplayStep(input(page, { targetTimeoutMs: 500 }));
+
+    expect(result.status).toBe("drift");
+  });
 });
