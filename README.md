@@ -84,7 +84,7 @@ Run 1 prints `"newBaselines": 1, "findings": []` — it just learned what the sc
 
 `pnpm --filter driver explore --help` shows the full option list and both commands above.
 
-**Exit code.** The CLI exits 1 when a run reports active findings, so run 2 above fails a CI step. `--fail-on any` (default) counts new and recurring findings, `--fail-on new` counts only first sightings and reappearances, `--fail-on never` ignores findings. Dismissed, resolved and intended changes never fail a run.
+**Exit code.** The CLI exits 1 when a run reports active findings, so run 2 above fails a CI step. `--fail-on any` (default) counts new and recurring findings, `--fail-on new` counts only first sightings and reappearances, `--fail-on never` ignores findings. Dismissed and resolved findings never fail a run. A change judged intended does not fail the run that judges it, but counts as a known finding under `any` if it recurs (use `--fail-on new` to tolerate it).
 
 ### Run modes and `*.rabbit.yaml` run files
 
