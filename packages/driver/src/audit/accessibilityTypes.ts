@@ -1,3 +1,5 @@
+import type { AuditSignal } from "@silly-rabbit/engine";
+
 export type AccessibilityRule = "image-alt-missing" | "control-name-missing" | "button-link-name-missing" | "document-language-missing";
 
 export interface Violation {
@@ -24,6 +26,16 @@ export interface ScannedRule {
   help: string;
   tags: string[];
   nodes: ScannedNode[];
+}
+
+export interface AxeViolations {
+  violations: Map<string, AxeRuleElements>;
+  isIncomplete: boolean;
+}
+
+export interface AccessibilityInspection {
+  signals: AuditSignal[];
+  isIncomplete: boolean;
 }
 
 export interface AxeRuleElements {

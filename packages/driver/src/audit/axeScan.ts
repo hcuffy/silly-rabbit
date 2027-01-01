@@ -1,6 +1,6 @@
 import axe from "axe-core";
 import type { CDPSession, Frame, Page } from "playwright";
-import type { AccessibilityRule, AxeRuleElements, CustomFindings, ScannedNode, ScannedRule } from "./accessibilityTypes.js";
+import type { AccessibilityRule, AxeRuleElements, AxeViolations, CustomFindings, ScannedNode, ScannedRule } from "./accessibilityTypes.js";
 import { describeScannedElement, IDENTIFYING_ATTRIBUTES } from "./elementDescription.js";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
@@ -16,11 +16,13 @@ const LANDMARK_RULES = [
   "landmark-unique",
   "region",
 ];
-const FRAME_RULES = axe
+const DOCUMENT_ONLY_RULES = ["aria-hidden-body", "document-title", "html-has-lang", "meta-viewport"];
+const WCAG_RULES = axe
   .getRules(WCAG_TAGS)
   .filter((rule) => !rule.tags.includes("experimental"))
   .map((rule) => rule.ruleId);
-const PAGE_RULES = [...FRAME_RULES, ...LANDMARK_RULES];
+const FRAME_RULES = WCAG_RULES.filter((ruleId) => !DOCUMENT_ONLY_RULES.includes(ruleId));
+const PAGE_RULES = [...WCAG_RULES, ...LANDMARK_RULES];
 
 const CUSTOM_RULE_BY_AXE_RULE: Record<string, AccessibilityRule> = {
   "image-alt": "image-alt-missing",
@@ -48,12 +50,16 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
   try {
     return await engine.evaluate(
       async (injected, options) => {
-        const { violations } = await injected.run(document, {
+        const { violations, incomplete } = await injected.run(document, {
           runOnly: { type: "rule", values: options.ruleIds },
           iframes: false,
           elementRef: true,
-          resultTypes: ["violations"],
+          preload: false,
+          resultTypes: ["violations", "incomplete"],
         });
+        if (incomplete.some((rule) => "error" in rule)) {
+          throw new Error("accessibility rule failed to run");
+        }
         return violations.map((violation) => ({
           id: violation.id,
           help: violation.help,
@@ -112,12 +118,16 @@ async function isAlreadyReported(session: CDPSession, custom: CustomFindings, ma
   return backendNodeId !== undefined && reported.has(backendNodeId);
 }
 
-export async function collectAxeViolations(page: Page, session: CDPSession, custom: CustomFindings): Promise<Map<string, AxeRuleElements>> {
+export async function collectAxeViolations(page: Page, session: CDPSession, custom: CustomFindings): Promise<AxeViolations> {
   const found = new Map<string, AxeRuleElements>();
+  let isIncomplete = false;
   const childFrames = page.frames().filter((frame) => frame !== page.mainFrame());
   for (const frame of [page.mainFrame(), ...childFrames.slice(0, MAX_FRAMES)]) {
     const isMainFrame = frame === page.mainFrame();
-    const rules = await withTimeout(isMainFrame ? scanFrame(frame, PAGE_RULES) : scanChildFrame(frame)).catch(() => []);
+    const rules = await withTimeout(isMainFrame ? scanFrame(frame, PAGE_RULES) : scanChildFrame(frame)).catch(() => {
+      isIncomplete ||= !frame.isDetached();
+      return [];
+    });
     for (const { id, help, tags, nodes } of rules) {
       for (const node of nodes) {
         const entry = found.get(id) ?? { help, tags, elements: [] };
@@ -129,5 +139,5 @@ export async function collectAxeViolations(page: Page, session: CDPSession, cust
       }
     }
   }
-  return found;
+  return { violations: found, isIncomplete };
 }

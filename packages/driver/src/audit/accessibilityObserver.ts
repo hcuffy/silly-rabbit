@@ -1,6 +1,6 @@
-import { normalizeUrl, type AuditSignal } from "@silly-rabbit/engine";
+import { normalizeUrl } from "@silly-rabbit/engine";
 import type { CDPSession, Page } from "playwright";
-import type { AccessibilityRule, CustomFindings, Violation } from "./accessibilityTypes.js";
+import type { AccessibilityInspection, AccessibilityRule, CustomFindings, Violation } from "./accessibilityTypes.js";
 import { collectAxeViolations } from "./axeScan.js";
 import { describeScannedElement } from "./elementDescription.js";
 
@@ -18,7 +18,7 @@ interface UnnamedElement {
 }
 
 export interface AccessibilityObserver {
-  inspect(): Promise<AuditSignal[]>;
+  inspect(): Promise<AccessibilityInspection>;
 }
 
 const MAX_EXAMPLES = 3;
@@ -107,16 +107,17 @@ async function collectCustomViolations(page: Page, session: CDPSession): Promise
   return { violations, reportedNodes };
 }
 
-async function collectViolations(page: Page): Promise<Map<string, Violation>> {
+async function collectViolations(page: Page): Promise<{ violations: Map<string, Violation>; isIncomplete: boolean }> {
   const session = await page.context().newCDPSession(page);
   try {
     const custom = await collectCustomViolations(page, session);
     const violations = new Map(custom.violations);
-    for (const [rule, { help, tags, elements }] of await collectAxeViolations(page, session, custom)) {
+    const scan = await collectAxeViolations(page, session, custom);
+    for (const [rule, { help, tags, elements }] of scan.violations) {
       const criteria = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
       violations.set(rule, { summary: `${elements.length} element(s): ${help}${criteria}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
     }
-    return violations;
+    return { violations, isIncomplete: scan.isIncomplete };
   } finally {
     await session.detach();
   }
@@ -127,17 +128,24 @@ export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
     async inspect() {
       const url = page.url();
       if (!/^https?:/.test(url)) {
-        return [];
+        return { signals: [], isIncomplete: false };
       }
-      const violations = await collectViolations(page).catch(() => new Map<string, Violation>());
+      const { violations, isIncomplete } = await collectViolations(page).catch(() => ({
+        violations: new Map<string, Violation>(),
+        isIncomplete: true,
+      }));
       if (page.url() !== url) {
-        return [];
+        return { signals: [], isIncomplete: true };
+      }
+      if (isIncomplete) {
+        console.warn(`Accessibility scan incomplete for ${normalizeUrl(url)}; earlier accessibility findings stay open`);
       }
       const { origin } = new URL(url);
-      return [...violations].map(([rule, violation]) => {
+      const signals = [...violations].map(([rule, violation]) => {
         const signature = `${rule} ${normalizeUrl(url)}`;
         return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, ...violation };
       });
+      return { signals, isIncomplete };
     },
   };
 }
