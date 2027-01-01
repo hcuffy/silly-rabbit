@@ -13,8 +13,11 @@ const HEALTHY = `<html><head><title>Shop</title></head><body><main><h1>Orders</h
 const LATE = `<html><head><title>Shop</title></head><body><main><h1>Orders</h1></main>
 <script>setTimeout(() => document.querySelector("main").insertAdjacentHTML("beforeend", ${JSON.stringify(TABLE)}), ${LATE_TABLE_DELAY_MS});</script>
 </body></html>`;
-const TO_LOGIN = `<html><body><script>location.replace("/login")</script></body></html>`;
+const BROKEN = "<html><head><title>Shop</title></head><body><main><h1>Orders</h1></main></body></html>";
 const LOGIN = "<html><head><title>Login</title></head><body><main><h1>Sign in</h1></main></body></html>";
+const UNNAMED_BUTTON_PAGE = BROKEN.replace("</h1>", "</h1><button></button>");
+const LOGIN_WITH_IMAGE = LOGIN.replace("</h1>", '</h1><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">');
+const TO_LOGIN = `<html><body><script>location.replace("/login")</script></body></html>`;
 const STACK_TRACE = "TypeError: boom\n    at handler (/srv/app/server.js:10:5)\n    at next (/srv/app/router.js:3:1)";
 const LATE_SIGNALS = `<html><head><title>Shop</title></head><body><main><h1>Orders</h1><button></button></main>
 <script>console.error("EARLY CRASH");
@@ -25,7 +28,6 @@ setTimeout(() => {
   document.querySelector("main").insertAdjacentHTML("beforeend", ${JSON.stringify(TABLE)});
 }, ${LATE_TABLE_DELAY_MS});</script>
 </body></html>`;
-const BROKEN = "<html><head><title>Shop</title></head><body><main><h1>Orders</h1></main></body></html>";
 
 describe("explore — bounded retry and flake classification (real chromium)", () => {
   let browser: Browser;
@@ -89,11 +91,19 @@ describe("explore — bounded retry and flake classification (real chromium)", (
     expect(observation.flaky).toBe(true);
   });
 
-  it.each([
-    ["redirects to login", [BROKEN, TO_LOGIN, LOGIN]],
-    ["aborts", [BROKEN, ABORT]],
-  ])("keeps the divergent capture when the reload %s", async (_case, bodies) => {
-    const observation = await visit(bodies, await healthyBaseline());
+  it("keeps the divergent capture and its own violations when the reload redirects to login", async () => {
+    const observation = await visit([UNNAMED_BUTTON_PAGE, TO_LOGIN, LOGIN_WITH_IMAGE], await healthyBaseline());
+
+    const rules = observation.auditSignals?.map((signal) => signal.rule) ?? [];
+    expect(observation.flaky).toBeUndefined();
+    expect(observation.url).toBe(`${BASE_URL}/`);
+    expect(observation.ariaSnapshot).toContain("Orders");
+    expect(rules).toContain("button-link-name-missing");
+    expect(rules).not.toContain("image-alt-missing");
+  });
+
+  it("keeps the divergent capture when the reload aborts", async () => {
+    const observation = await visit([BROKEN, ABORT], await healthyBaseline());
 
     expect(observation.flaky).toBeUndefined();
     expect(observation.url).toBe(`${BASE_URL}/`);

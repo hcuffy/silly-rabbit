@@ -37,7 +37,7 @@ export async function captureConfirmed(input: ConfirmCaptureInput): Promise<Capt
     await settlePage(page);
     const recapture = await capture();
     if (deriveScreenId(recapture).screenId !== screenId) {
-      return { ...observation, ...mergeEventSignals(observation, recapture) };
+      return { ...observation, ...mergeEventSignals(observation, recapture, observation) };
     }
     observation = { ...recapture, ...mergeEventSignals(observation, recapture) };
     if (!(await isSuspect(observation))) {

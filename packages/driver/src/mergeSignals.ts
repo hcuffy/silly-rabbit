@@ -12,8 +12,13 @@ function auditKey({ category, origin, signature, route }: AuditSignal): string {
   return JSON.stringify([category, origin, signature, route]);
 }
 
-export function mergeEventSignals(earlier: EventSignals, later: EventSignals): EventSignals {
-  const earlierEvents = (earlier.auditSignals ?? []).filter((signal) => signal.category !== "ACCESSIBILITY");
+function isAccessibility(signal: AuditSignal): boolean {
+  return signal.category === "ACCESSIBILITY";
+}
+
+export function mergeEventSignals(earlier: EventSignals, later: EventSignals, accessibilitySource = later): EventSignals {
+  const events = [...(earlier.auditSignals ?? []), ...(later.auditSignals ?? [])].filter((signal) => !isAccessibility(signal));
+  const accessibility = (accessibilitySource.auditSignals ?? []).filter(isAccessibility);
   const performanceSample =
     earlier.performanceSample && later.performanceSample
       ? mergeSamples(earlier.performanceSample, later.performanceSample)
@@ -22,7 +27,7 @@ export function mergeEventSignals(earlier: EventSignals, later: EventSignals): E
   return {
     consoleErrors: uniqueBy([...(earlier.consoleErrors ?? []), ...(later.consoleErrors ?? [])], (message) => message),
     httpErrors: uniqueBy([...(earlier.httpErrors ?? []), ...(later.httpErrors ?? [])], ({ method, url, status }) => `${method} ${url} ${status}`),
-    auditSignals: uniqueBy([...earlierEvents, ...(later.auditSignals ?? [])], auditKey),
+    auditSignals: uniqueBy([...events, ...accessibility], auditKey),
     headerCheckedRoutes: uniqueBy([...(earlier.headerCheckedRoutes ?? []), ...(later.headerCheckedRoutes ?? [])], (route) => route),
     performanceSample,
   };
