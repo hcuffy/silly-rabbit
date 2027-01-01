@@ -1,4 +1,4 @@
-import { RunSchema, type Run } from "@silly-rabbit/shared";
+import { credentialFreeCollection, RunSchema, type Run } from "@silly-rabbit/shared";
 import { MongoClient, type Collection, type Db } from "mongodb";
 import { z } from "zod";
 import { currentProcess, type OwnerProcess } from "./ownerProcess.js";
@@ -43,7 +43,7 @@ export class RunStore {
   private readonly collection: Collection<RunDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<RunDocument>("runs");
+    this.collection = credentialFreeCollection(db.collection<RunDocument>("runs"));
   }
 
   async create(run: Run): Promise<void> {

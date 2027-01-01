@@ -1,4 +1,4 @@
-import type { Finding } from "@silly-rabbit/shared";
+import { redactUrlCredentials, type Finding } from "@silly-rabbit/shared";
 
 export interface ReproSpecInput {
   finding: Finding;
@@ -8,7 +8,7 @@ export interface ReproSpecInput {
 export function generateReproSpec({ finding, url }: ReproSpecInput): string {
   const expectedMasked = finding.evidence.ariaSnapshot ?? "";
 
-  return `import { expect, test } from "@playwright/test";
+  return redactUrlCredentials(`import { expect, test } from "@playwright/test";
 import { deriveFingerprint } from "@silly-rabbit/engine";
 
 test("repro: ${finding.type} on screen ${finding.screenId}", async ({ page }) => {
@@ -17,5 +17,5 @@ test("repro: ${finding.type} on screen ${finding.screenId}", async ({ page }) =>
   const { ariaSnapshotMasked } = deriveFingerprint(ariaSnapshot);
   expect(ariaSnapshotMasked).toBe(${JSON.stringify(expectedMasked)});
 });
-`;
+`);
 }

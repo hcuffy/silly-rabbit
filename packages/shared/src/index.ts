@@ -38,3 +38,4 @@ export * from "./environmentNumbers.js";
 export * from "./scriptedCharter.js";
 export * from "./quickLaunch.js";
 export * from "./formatVideoOffset.js";
+export * from "./urlCredentials.js";

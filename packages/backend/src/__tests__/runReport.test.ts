@@ -180,6 +180,10 @@ describe("run report — credential and markdown hardening", () => {
     }),
   ];
 
+  it.each(["'", '"', "<", ">", "`"])("sanitizes a password containing %s", (quote) => {
+    expect(sanitizeReportText(`"https://fake-user:fa${quote}ke@host.example.com/"`)).not.toContain("fake-user");
+  });
+
   it("leaves no userinfo or token anywhere in the markdown or json report", () => {
     const report = buildRunReport(userinfoRun, userinfoFindings, GENERATED_AT);
     for (const output of [renderRunReportMarkdown(report), JSON.stringify(report)]) {

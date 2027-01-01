@@ -1,4 +1,4 @@
-import { SessionRecordingSchema, type SessionRecording } from "@silly-rabbit/shared";
+import { credentialFreeCollection, SessionRecordingSchema, type SessionRecording } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -22,7 +22,7 @@ export class SessionRecordingRepo {
   private readonly collection: Collection<SessionRecordingDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<SessionRecordingDocument>("sessionRecordings");
+    this.collection = credentialFreeCollection(db.collection<SessionRecordingDocument>("sessionRecordings"), ["targetBaseUrl"]);
   }
 
   async create(sessionRecording: SessionRecording): Promise<void> {

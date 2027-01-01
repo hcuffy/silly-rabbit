@@ -1,4 +1,4 @@
-import { FeatureDocumentSchema, type FeatureDocument } from "@silly-rabbit/shared";
+import { credentialFreeCollection, FeatureDocumentSchema, type FeatureDocument } from "@silly-rabbit/shared";
 import type { Collection, Db } from "mongodb";
 import { stripUndefinedKeys } from "./mongoDocument.js";
 
@@ -18,7 +18,7 @@ export class FeatureDocumentRepo {
   private readonly collection: Collection<FeatureDocumentDocument>;
 
   constructor(db: Db) {
-    this.collection = db.collection<FeatureDocumentDocument>("featureDocs");
+    this.collection = credentialFreeCollection(db.collection<FeatureDocumentDocument>("featureDocs"));
   }
 
   async create(featureDocument: FeatureDocument): Promise<void> {

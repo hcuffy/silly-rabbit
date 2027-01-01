@@ -1,6 +1,7 @@
 import { redactSensitiveQueryValues } from "@silly-rabbit/engine";
 import {
   describeUnverifiedGoal,
+  redactUrlCredentials,
   type Finding,
   type JudgeEvidence,
   type LlmUsageEntry,
@@ -136,7 +137,8 @@ export function stripControlCharacters(text: string): string {
 }
 
 export function sanitizeReportText(text: string): string {
-  const bounded = text.length > MAX_TEXT_LENGTH ? `${text.slice(0, MAX_TEXT_LENGTH)}…` : text;
+  const withoutUserinfo = redactUrlCredentials(text);
+  const bounded = withoutUserinfo.length > MAX_TEXT_LENGTH ? `${withoutUserinfo.slice(0, MAX_TEXT_LENGTH)}…` : withoutUserinfo;
   const withoutControlCharacters = stripControlCharacters(bounded);
   return redactCredentialsInText(redactUrlsInText(withoutControlCharacters.replace(URL_USERINFO_PATTERN, "$1")));
 }

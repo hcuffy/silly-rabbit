@@ -1,5 +1,5 @@
 import type { EngineLoopOutput } from "@silly-rabbit/engine";
-import type { Baseline, Finding } from "@silly-rabbit/shared";
+import { redactStoredCredentials, type Baseline, type Finding } from "@silly-rabbit/shared";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -61,5 +61,5 @@ export async function saveLocalStore(path: string, store: LocalStore): Promise<v
     })),
   };
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(serialized, null, 2), "utf8");
+  await writeFile(path, JSON.stringify(redactStoredCredentials(serialized), null, 2), "utf8");
 }
