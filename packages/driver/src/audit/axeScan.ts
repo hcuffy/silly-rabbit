@@ -1,6 +1,8 @@
 import axe from "axe-core";
+import dayjs, { type Dayjs } from "dayjs";
 import type { CDPSession, Frame, Page } from "playwright";
 import type { AccessibilityRule, AxeRuleElements, AxeViolations, CustomFindings, ScannedNode, ScannedRule } from "./accessibilityTypes.js";
+import { canScanFrame } from "./frameScannability.js";
 import { describeScannedElement, IDENTIFYING_ATTRIBUTES } from "./elementDescription.js";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
@@ -41,7 +43,8 @@ const CUSTOM_RULE_BY_AXE_RULE: Record<string, AccessibilityRule> = {
 
 const MAX_ELEMENTS_PER_RULE = 50;
 const MAX_FRAMES = 20;
-const FRAME_TIMEOUT_MS = 10_000;
+const MAIN_FRAME_TIMEOUT_MS = 10_000;
+const CHILD_FRAMES_BUDGET_MS = 10_000;
 
 async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]> {
   const engine = await frame.evaluateHandle<typeof axe>(
@@ -78,10 +81,10 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
   }
 }
 
-async function withTimeout<Result>(work: Promise<Result>): Promise<Result> {
+async function withTimeout<Result>(work: Promise<Result>, timeoutMs: number): Promise<Result> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("accessibility frame scan timed out")), FRAME_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error("accessibility frame scan timed out")), timeoutMs);
   });
   try {
     return await Promise.race([work, timeout]);
@@ -90,9 +93,15 @@ async function withTimeout<Result>(work: Promise<Result>): Promise<Result> {
   }
 }
 
-async function scanChildFrame(frame: Frame): Promise<ScannedRule[]> {
-  const owner = await frame.frameElement();
-  return (await owner.isVisible()) ? scanFrame(frame, FRAME_RULES) : [];
+async function scanChildFrame(frame: Frame, deadline: Dayjs): Promise<ScannedRule[]> {
+  if (!(await canScanFrame(frame))) {
+    return [];
+  }
+  const remainingMs = deadline.diff(dayjs());
+  if (remainingMs <= 0) {
+    throw new Error("accessibility child frame budget exhausted");
+  }
+  return withTimeout(scanFrame(frame, FRAME_RULES), remainingMs);
 }
 
 async function backendNodeIdOf(session: CDPSession, selectorPath: string[]): Promise<number | undefined> {
@@ -122,9 +131,12 @@ export async function collectAxeViolations(page: Page, session: CDPSession, cust
   const found = new Map<string, AxeRuleElements>();
   let isIncomplete = false;
   const childFrames = page.frames().filter((frame) => frame !== page.mainFrame());
+  let childFramesDeadline: Dayjs | undefined;
   for (const frame of [page.mainFrame(), ...childFrames.slice(0, MAX_FRAMES)]) {
     const isMainFrame = frame === page.mainFrame();
-    const rules = await withTimeout(isMainFrame ? scanFrame(frame, PAGE_RULES) : scanChildFrame(frame)).catch(() => {
+    childFramesDeadline ??= isMainFrame ? undefined : dayjs().add(CHILD_FRAMES_BUDGET_MS, "millisecond");
+    const scan = childFramesDeadline ? scanChildFrame(frame, childFramesDeadline) : withTimeout(scanFrame(frame, PAGE_RULES), MAIN_FRAME_TIMEOUT_MS);
+    const rules = await scan.catch(() => {
       isIncomplete ||= !frame.isDetached();
       return [];
     });

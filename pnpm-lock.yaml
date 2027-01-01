@@ -148,6 +148,9 @@ importers:
       axe-core:
         specifier: ^4.14.1
         version: 4.14.1
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -339,6 +342,9 @@ importers:
       axe-core:
         specifier: ^4.14.1
         version: 4.14.1
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       mongodb:
         specifier: ^7.10.0
         version: 7.10.0
