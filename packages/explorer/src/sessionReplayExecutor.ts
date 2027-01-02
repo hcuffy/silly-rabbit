@@ -17,8 +17,9 @@ import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecor
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import { pressRecordedKey } from "./replayKeyPress.js";
-import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
+import { buildStepFailureFinding, describeStepSelector, describeUnguardable, reconcileReplayFinding } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
+import { uploadPlaceholderFiles } from "./replayUpload.js";
 import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 import { settlePage } from "@silly-rabbit/driver";
 
@@ -43,8 +44,6 @@ export interface SessionReplayStepResult {
   findings: Finding[];
 }
 
-type GuardedStep = Pick<SessionRecordingStep, "action" | "selectorStrategy" | "role" | "accessibleName" | "cssSelector">;
-
 async function applyElementAction(locator: Locator, input: SessionReplayStepInput): Promise<void> {
   const { step } = input;
   if (step.action === "click") {
@@ -60,13 +59,6 @@ async function applyElementAction(locator: Locator, input: SessionReplayStepInpu
   } else if (step.action === "press") {
     await pressRecordedKey(locator, step.value, input.onBeforeAction);
   }
-}
-
-function describeUnguardable(step: GuardedStep): string {
-  return (
-    `${step.action} step has no accessible role/name to check against the destructive-action guard — ` +
-    `refusing to ${step.action} blind (${describeStepSelector(step)})`
-  );
 }
 
 async function performStepAction(input: SessionReplayStepInput): Promise<SessionReplayStepResult | undefined> {
@@ -106,6 +98,10 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
     };
   }
 
+  if (step.action === "upload") {
+    await uploadPlaceholderFiles(locator, step);
+    return undefined;
+  }
   if (step.action === "fill") {
     if (step.value !== undefined) {
       await locator.fill(step.value);

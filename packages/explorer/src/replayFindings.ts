@@ -10,6 +10,15 @@ export function describeStepSelector(step: Pick<SessionRecordingStep, "selectorS
   return `css=${step.cssSelector ?? "?"}`;
 }
 
+type GuardedStep = Pick<SessionRecordingStep, "action" | "selectorStrategy" | "role" | "accessibleName" | "cssSelector">;
+
+export function describeUnguardable(step: GuardedStep): string {
+  return (
+    `${step.action} step has no accessible role/name to check against the destructive-action guard — ` +
+    `refusing to ${step.action} blind (${describeStepSelector(step)})`
+  );
+}
+
 export function buildStepFailureFinding(input: SessionReplayStepInput, reason: string): Finding {
   const { screenId } = deriveScreenId({ url: input.page.url(), ariaSnapshot: "" });
   const maskedSignature = `session-replay-step-failed:${describeStepSelector(input.step)}`;

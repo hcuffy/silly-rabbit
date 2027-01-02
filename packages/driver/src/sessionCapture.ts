@@ -1,5 +1,7 @@
-import type { SessionRecordingStep } from "@silly-rabbit/shared";
+import { SENSITIVE_FIELD_PATTERN, type PageOutcome, type SessionRecordingStep } from "@silly-rabbit/shared";
 import type { Page, Response } from "playwright";
+import { installElementDescriber } from "./sessionElementDescriber.js";
+import { installOutcomeListeners } from "./sessionOutcomeListeners.js";
 import { installPageListeners } from "./sessionPageListeners.js";
 
 export interface RawNetworkCapture {
@@ -13,6 +15,8 @@ export interface RawNetworkCapture {
 export interface SessionCaptureHandle {
   getSteps(): SessionRecordingStep[];
   getNetworkCaptures(): RawNetworkCapture[];
+  noteDirectNavigation(url: string): void;
+  flush(): Promise<void>;
 }
 
 export interface SessionCaptureOptions {
@@ -28,8 +32,14 @@ function isJsonResponse(contentType: string | undefined): boolean {
 const CAPTURE_BINDING_NAME = "__sillyRabbitRecordStep";
 const KEEP_NAMES_SHIM = "globalThis.__name ||= (target) => target;";
 
+type PageEvent = Omit<SessionRecordingStep, "timestampOffsetMs">;
+type OutcomeEvent = PageOutcome & { action: "outcome" };
+
 function isSameTarget(a: Omit<SessionRecordingStep, "timestampOffsetMs">, b: SessionRecordingStep): boolean {
   if (a.selectorStrategy !== b.selectorStrategy || a.pageIndex !== b.pageIndex) {
+    return false;
+  }
+  if (a.frameSelectors?.join() !== b.frameSelectors?.join()) {
     return false;
   }
   return a.selectorStrategy === "role" ? a.role === b.role && a.accessibleName === b.accessibleName : a.cssSelector === b.cssSelector;
@@ -90,6 +100,16 @@ export async function attachSessionCapture(
   };
 
   const openPages: Page[] = [];
+  const directNavigations = new Set<string>();
+
+  const recordOutcome = (source: Page, event: OutcomeEvent): void => {
+    const { headings, texts, hasAlert, frameSelectors } = event;
+    const lastStep = steps.at(-1);
+    const isSamePage = (lastStep?.pageIndex ?? 0) === Math.max(openPages.indexOf(source), 0);
+    if (lastStep && isSamePage && lastStep.frameSelectors?.join() === frameSelectors?.join()) {
+      lastStep.outcome = { headings, texts, hasAlert, ...(frameSelectors ? { frameSelectors } : {}) };
+    }
+  };
 
   const recordPageStep = (source: Page, partial: Omit<SessionRecordingStep, "timestampOffsetMs">): void => {
     const pageIndex = openPages.indexOf(source);
@@ -101,7 +121,7 @@ export async function attachSessionCapture(
       return;
     }
     const pageIndex = openPages.push(watched) - 1;
-    let hasSkippedInitialNavigation = false;
+    let hasSkippedInitialNavigation = watched === page && page.url() !== "about:blank";
     watched.on("framenavigated", (frame) => {
       if (frame !== watched.mainFrame()) {
         return;
@@ -109,7 +129,8 @@ export async function attachSessionCapture(
       const isOpeningNavigation = pageIndex === 0 ? !hasSkippedInitialNavigation : !steps.some((step) => step.pageIndex === pageIndex);
       hasSkippedInitialNavigation = true;
       if (!isOpeningNavigation) {
-        recordPageStep(watched, { action: "navigate", selectorStrategy: "css", value: frame.url() });
+        const direct = directNavigations.delete(frame.url());
+        recordPageStep(watched, { action: "navigate", selectorStrategy: "css", value: frame.url(), ...(direct ? { direct } : {}) });
       }
     });
   };
@@ -117,12 +138,46 @@ export async function attachSessionCapture(
   watchPage(page);
   context.on("page", watchPage);
 
-  await context.exposeBinding(CAPTURE_BINDING_NAME, (source, event: Omit<SessionRecordingStep, "timestampOffsetMs">) => {
+  await context.exposeBinding(CAPTURE_BINDING_NAME, (source, event: PageEvent | OutcomeEvent) => {
     watchPage(source.page);
-    recordPageStep(source.page, event);
+    if (event.action === "outcome") {
+      recordOutcome(source.page, event);
+    } else {
+      recordPageStep(source.page, event);
+    }
   });
   await context.addInitScript({ content: KEEP_NAMES_SHIM });
-  await context.addInitScript(installPageListeners, CAPTURE_BINDING_NAME);
+  const scripts = [
+    { script: installElementDescriber, argument: SENSITIVE_FIELD_PATTERN.source },
+    { script: installOutcomeListeners, argument: CAPTURE_BINDING_NAME },
+    { script: installPageListeners, argument: CAPTURE_BINDING_NAME },
+  ];
+  for (const { script, argument } of scripts) {
+    await context.addInitScript(script, argument);
+  }
+  if (page.url() !== "about:blank") {
+    for (const frame of page.frames()) {
+      await frame.evaluate(KEEP_NAMES_SHIM);
+      for (const { script, argument } of scripts) {
+        await frame.evaluate(script, argument);
+      }
+    }
+  }
 
-  return { getSteps: () => steps, getNetworkCaptures: () => networkCaptures };
+  const flush = async (): Promise<void> => {
+    for (const open of openPages.filter((candidate) => !candidate.isClosed())) {
+      for (const frame of open.frames()) {
+        await frame
+          .evaluate(() => (globalThis as unknown as { __sillyRabbitFlushOutcome?: () => void }).__sillyRabbitFlushOutcome?.())
+          .catch(() => undefined);
+      }
+    }
+  };
+
+  return {
+    getSteps: () => steps,
+    getNetworkCaptures: () => networkCaptures,
+    noteDirectNavigation: (url) => directNavigations.add(new URL(url).href),
+    flush,
+  };
 }

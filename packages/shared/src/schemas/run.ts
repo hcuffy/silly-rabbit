@@ -7,7 +7,9 @@ import { LlmUsageSummarySchema, RoutingPreferenceSchema } from "./llmRouting.js"
 import { DEFAULT_RUN_MODE, RunModeSchema } from "./runMode.js";
 import { SafetyPauseSchema } from "./safetyPause.js";
 import { PerformanceSummarySchema } from "./performanceSummary.js";
+import { RecordedLoginSchema } from "./recordedLogin.js";
 import { RunStepSchema } from "./runStep.js";
+import { SessionRecordingStepSchema } from "./sessionRecording.js";
 import { TestPillarSchema } from "./testPillar.js";
 
 export const RUN_STATUSES = ["PENDING", "RUNNING", "AWAITING_SAFETY_CONFIRMATION", "COMPLETED", "FAILED", "CANCELLED"] as const;
@@ -42,6 +44,8 @@ export const RunSchema = z.object({
   pillars: z.array(TestPillarSchema).optional(),
   authProfile: z.string().optional(),
   steps: z.array(RunStepSchema).optional(),
+  recordedSteps: z.array(SessionRecordingStepSchema).optional(),
+  recordedLogin: RecordedLoginSchema.optional(),
 });
 
 export type Run = z.infer<typeof RunSchema>;

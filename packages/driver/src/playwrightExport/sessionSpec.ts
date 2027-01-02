@@ -1,5 +1,6 @@
-import { REDACTED_PASSWORD_VALUE, redactUrlCredentials } from "@silly-rabbit/shared";
+import { REDACTED_PASSWORD_VALUE, redactUrlCredentials, SENSITIVE_FIELD_PATTERN } from "@silly-rabbit/shared";
 import { environmentValue, literal, renderSpec, urlExpression } from "./code.js";
+import { createOutcomeWriter } from "./outcomeAssertions.js";
 import type { ExportableSession, ExportableSessionStep } from "./types.js";
 
 const PASSWORD_VARIABLE = "TEST_PASSWORD";
@@ -10,6 +11,15 @@ function pageName(step: ExportableSessionStep): string {
   return step.pageIndex ? `popup${step.pageIndex}` : "page";
 }
 
+function scopeName(step: ExportableSessionStep): string {
+  return (step.frameSelectors ?? []).reduce((scope, selector) => `${scope}.frameLocator(${literal(selector)})`, pageName(step));
+}
+
+function redactSensitiveStep(step: ExportableSessionStep): ExportableSessionStep {
+  const isSensitive = step.action === "fill" && SENSITIVE_FIELD_PATTERN.test(step.accessibleName ?? step.cssSelector ?? "");
+  return isSensitive ? { ...step, value: REDACTED_PASSWORD_VALUE } : step;
+}
+
 const PRIVATE_USE_AREA_PATTERN = /[\uE000-\uF8FF]/g;
 
 interface Target {
@@ -18,7 +28,7 @@ interface Target {
 }
 
 function targetFor(step: ExportableSessionStep, index: number): Target {
-  const page = pageName(step);
+  const page = scopeName(step);
   const { selectorStrategy, role, accessibleName, cssSelector } = step;
   if (selectorStrategy === "role" && role && accessibleName) {
     const name = literal(accessibleName);
@@ -37,7 +47,18 @@ function targetFor(step: ExportableSessionStep, index: number): Target {
   return { setup: [], expression: `${page}.locator(${literal(cssSelector)})` };
 }
 
+function uploadCall(step: ExportableSessionStep): string {
+  const files = (step.values ?? []).map((name, index) => {
+    const mimeType = step.mimeTypes?.[index] || "application/octet-stream";
+    return `{ name: ${literal(name)}, mimeType: ${literal(mimeType)}, buffer: Buffer.from("") }`;
+  });
+  return `setInputFiles([${files.join(", ")}])`;
+}
+
 function actionCall(step: ExportableSessionStep): string {
+  if (step.action === "upload") {
+    return uploadCall(step);
+  }
   if (step.action === "fill") {
     const value = step.value === REDACTED_PASSWORD_VALUE ? environmentValue(PASSWORD_VARIABLE) : literal(step.value ?? "");
     return `fill(${value})`;
@@ -74,16 +95,23 @@ function navigationLine(steps: ExportableSessionStep[], index: number, baseOrigi
   const page = pageName(navigation);
   const url = urlExpression(navigation.value ?? "", baseOrigin);
   const cause = steps.slice(0, index).findLast((step) => step.action !== "navigate");
-  if (!isCausedByAction(navigation, cause)) {
+  if (navigation.direct || !isCausedByAction(navigation, cause)) {
     return [`await ${page}.goto(${url});`];
   }
   const next = steps[index + 1];
   const isIntermediateRedirect = next?.action === "navigate" && next.pageIndex === navigation.pageIndex && isCausedByAction(next, cause);
-  return isIntermediateRedirect ? [] : [`await expect(${page}).toHaveURL(${url});`];
+  const isRedacted = /(?:\[|%5B)REDACTED/i.test(navigation.value ?? "");
+  return isIntermediateRedirect || isRedacted ? [] : [`await expect(${page}).toHaveURL(${url});`];
 }
 
-export function exportSessionToPlaywrightSpec(session: ExportableSession): string {
-  const { steps } = session;
+export interface SessionBody {
+  baseOrigin: string;
+  fixtures: string[];
+  body: string[];
+}
+
+export function sessionBody(session: ExportableSession, options: { assertOutcomes: boolean }): SessionBody {
+  const steps = session.steps.map(redactSensitiveStep);
   const targetUrl = redactUrlCredentials(session.targetBaseUrl);
   const baseOrigin = new URL(targetUrl).origin;
   const popupIndexes = new Set(steps.flatMap((step) => step.pageIndex ?? []));
@@ -91,6 +119,7 @@ export function exportSessionToPlaywrightSpec(session: ExportableSession): strin
   body.push(`await page.goto(${urlExpression(new URL(targetUrl).href, baseOrigin)});`);
 
   const declaredPopups = new Set<number>();
+  const writeOutcome = createOutcomeWriter(steps.findLastIndex((step) => step.outcome !== undefined));
   for (const [index, step] of steps.entries()) {
     const { pageIndex } = step;
     if (pageIndex && !declaredPopups.has(pageIndex)) {
@@ -98,8 +127,16 @@ export function exportSessionToPlaywrightSpec(session: ExportableSession): strin
       body.push(`await expect.poll(() => pages.length).toBeGreaterThan(${pageIndex});`, `const popup${pageIndex} = pages[${pageIndex}]!;`);
     }
     body.push(...(step.action === "navigate" ? navigationLine(steps, index, baseOrigin) : actionLines(step, index)));
+    if (options.assertOutcomes && step.outcome) {
+      const scope = scopeName({ ...step, frameSelectors: step.outcome.frameSelectors });
+      body.push(...writeOutcome({ outcome: step.outcome, scope, index }));
+    }
   }
 
-  const fixtures = popupIndexes.size > 0 ? ["page", "context"] : ["page"];
-  return renderSpec({ title: `recorded session on ${new URL(targetUrl).host}`, baseOrigin, fixtures, body });
+  return { baseOrigin, fixtures: popupIndexes.size > 0 ? ["page", "context"] : ["page"], body };
+}
+
+export function exportSessionToPlaywrightSpec(session: ExportableSession): string {
+  const title = `recorded session on ${new URL(redactUrlCredentials(session.targetBaseUrl)).host}`;
+  return renderSpec({ title, ...sessionBody(session, { assertOutcomes: true }) });
 }

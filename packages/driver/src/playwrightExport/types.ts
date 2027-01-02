@@ -5,7 +5,7 @@ export const ExportableSessionSchema = z.object({
   targetBaseUrl: z.string(),
   steps: z.array(
     SessionRecordingStepSchema.extend({
-      action: z.enum(["click", "fill", "check", "select", "navigate", "press"]),
+      action: z.enum(["click", "fill", "check", "select", "navigate", "press", "upload"]),
       pageIndex: z.number().int().positive().optional(),
     }),
   ),
@@ -20,4 +20,5 @@ export interface SpecSource {
   baseOrigin: string;
   fixtures: string[];
   body: string[];
+  declarations?: string[];
 }

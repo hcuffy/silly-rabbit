@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp, type AppDeps } from "../app.js";
 import { closeMongo, connectMongo, type MongoConnection } from "../db/connection.js";
 import { AppMapRepo } from "../repos/appMapRepo.js";
@@ -94,6 +94,7 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
       sessionReplayRunRepo: new SessionReplayRunRepo(connection.db),
       reproSpecDirectory,
       screenshotDirectory,
+      videoDirectory: await mkdtemp(join(tmpdir(), "silly-rabbit-explorer-video-")),
       screenshotStorageCapBytes: 1_000_000_000,
       judgeClientFactory: emptyPlanJudgeClient,
       allowedDomains: ["mock.local"],
@@ -196,8 +197,16 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
       expect(body.testRun.runId).toBe(runId);
       expect(body.testRun.testPlan).toHaveLength(1);
       expect(body.findings).toHaveLength(2);
+      expect(body.recordedSteps?.length).toBeGreaterThan(0);
+      await vi.waitFor(async () => expect((await injectAuthed({ method: "GET", url: `/runs/${runId}/video` })).statusCode).toBe(200), {
+        timeout: 10_000,
+      });
+      const trace = await injectAuthed({ method: "GET", url: `/runs/${runId}/trace` });
+      expect(trace.statusCode).toBe(200);
+      const spec = await injectAuthed({ method: "GET", url: `/runs/${runId}/playwright-spec` });
+      expect([spec.statusCode, spec.body]).toEqual([409, expect.stringContaining("did not pass")]);
     },
-    15_000,
+    30_000,
   );
 
   it(

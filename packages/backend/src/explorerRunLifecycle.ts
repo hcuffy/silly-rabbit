@@ -2,8 +2,11 @@ import {
   establishAuthenticatedSession,
   extractAuthOutcome,
   getTriggeredBy,
+  attachSessionCapture,
   installNavigationGuard,
   launchChromium,
+  redactNavigationSteps,
+  toRecordedLogin,
   type LoginCreds,
 } from "@silly-rabbit/driver";
 import { locateSection, trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
@@ -13,7 +16,9 @@ import { randomUUID } from "node:crypto";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveRunCycleFields } from "./cycleAssignment.js";
 import { runExplorerTestRun, type ExplorerOrchestratorDeps } from "./explorerOrchestrator.js";
+import { buildNavMapCallbacks } from "./navMapCallbacks.js";
 import { sweepAndPersistNavMap } from "./navMapSweep.js";
+import { startRunEvidence, type RunEvidenceDeps } from "./runEvidence.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
 import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
@@ -22,7 +27,7 @@ import type { NavMapRepo } from "./repos/navMapRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
 import { assertAllowedUrl, assertNotProductionUrl, buildNavigationAllowedCheck } from "./safety.js";
 
-export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps, ProfileAuthenticationDeps {
+export interface ExplorerRunLifecycleDeps extends ExplorerOrchestratorDeps, ProfileAuthenticationDeps, RunEvidenceDeps {
   runRepo: RunRepo;
   loginCreds?: LoginCreds;
   storageState?: string;
@@ -152,14 +157,17 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       return; // cancelled during launch — CANCELLED already written by cancelExplorerRun()
     }
     registryEntry.browser = browser;
+    const evidence = await startRunEvidence(run.id, deps);
+    let context: BrowserContext | undefined;
     try {
       const loginState = await resolveLoginState(deps);
-      const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
+      context = await browser.newContext({ ...(loginState ? { storageState: loginState.storageState } : {}), ...evidence.contextOptions });
       if (deps.installRoutes) {
         await deps.installRoutes(context);
       }
 
       const page = await context.newPage();
+      evidence.trackPage(page);
       await installNavigationGuard(page, {
         isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
       });
@@ -178,6 +186,12 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         onBeforeNavigate,
       });
       await deps.runRepo.updateStatus(run.id, { authOutcome });
+      await evidence.startTrace(context);
+      const recorder = await attachSessionCapture(page, new Date(), new URL(run.targetBaseUrl).origin);
+      const onBeforeRecordedNavigate = (url: string): void => {
+        onBeforeNavigate(url);
+        recorder.noteDirectNavigation(url);
+      };
 
       const routed = await resolveRoutedLlm(deps, undefined);
       const judge = buildJudgeOptions(deps, routed);
@@ -190,30 +204,12 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       const navMapRepo = deps.navMapRepo;
 
       const located = await locateSection(page, input.sectionDescription, {
-        onBeforeNavigate,
+        onBeforeNavigate: onBeforeRecordedNavigate,
         onBeforeAction: deps.onBeforeAction,
         llmClientFactory: trackedJudgeClientFactory,
         llmModel: judge.sonnetModel,
         navMap,
-        onNavMapEntryVerified: navMapRepo
-          ? (entry) =>
-              navMapRepo.updateEntryVerification(run.targetBaseUrl, entry.role, entry.label, {
-                isStale: false,
-                lastVerifiedAt: new Date(),
-              })
-          : undefined,
-        onNavMapEntryStale: navMapRepo
-          ? (entry) => navMapRepo.updateEntryVerification(run.targetBaseUrl, entry.role, entry.label, { isStale: true })
-          : undefined,
-        onNavMapEntryRelabeled: navMapRepo
-          ? (entry, newLabel) =>
-              navMapRepo.updateEntryVerification(run.targetBaseUrl, entry.role, entry.label, {
-                isStale: false,
-                label: newLabel,
-                lastVerifiedAt: new Date(),
-                lastRelabeledAt: new Date(),
-              })
-          : undefined,
+        ...buildNavMapCallbacks(navMapRepo, run.targetBaseUrl),
       });
       if (!located) {
         throw new Error(`section "${input.sectionDescription}" not found in navigation`);
@@ -227,10 +223,18 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
           testPlanModel: judge.sonnetModel ?? deps.testPlanModel,
           outcomeJudgeModel: judge.sonnetModel ?? deps.outcomeJudgeModel,
           isCancelled: () => registryEntry.cancelRequested,
+          readVideoOffsetMs: evidence.elapsedMs,
+          onBeforeNavigate: async (url) => {
+            await deps.onBeforeNavigate?.(url);
+            recorder.noteDirectNavigation(url);
+          },
         },
       );
 
+      await recorder.flush();
       await deps.runRepo.updateStatus(run.id, {
+        recordedSteps: redactNavigationSteps(recorder.getSteps()),
+        recordedLogin: toRecordedLogin(deps.loginCreds, loginState !== undefined),
         status: "COMPLETED",
         finishedAt: new Date(),
         stepsUsed: testRun.checkOutcomes.length,
@@ -247,6 +251,10 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
         }
       }
     } finally {
+      const { hasVideo } = await evidence.finish(context);
+      if (hasVideo) {
+        await deps.runRepo.updateStatus(run.id, { hasVideo });
+      }
       await browser.close();
     }
   } catch (error) {

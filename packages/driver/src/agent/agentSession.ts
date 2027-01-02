@@ -33,6 +33,7 @@ export interface ObservationContext {
   blockedActions: BlockedActionRecord[];
   videoOffsetMs?: number;
   thumbnail?: Buffer;
+  recordedStepCount?: number;
 }
 
 export interface AgentSessionOptions {

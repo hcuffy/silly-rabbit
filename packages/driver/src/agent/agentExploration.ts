@@ -30,6 +30,7 @@ export interface AgentExplorationInput {
   readVideoOffsetMs?: () => number | undefined;
   stepThumbnails?: StepThumbnailOptions;
   takeExcludedVisit?: () => boolean;
+  onStartPage?: () => Promise<void>;
 }
 
 export async function runAgentExploration(input: AgentExplorationInput): Promise<CapturedObservation[]> {
@@ -51,6 +52,7 @@ export async function runAgentExploration(input: AgentExplorationInput): Promise
     await input.onAuthOutcome?.(outcome);
   }
 
+  await input.onStartPage?.();
   const session = createAgentSession({
     page,
     capture: input.capture,
