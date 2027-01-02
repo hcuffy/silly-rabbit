@@ -74,6 +74,10 @@ export function isApprovedState(baseline: Baseline, candidate: BaselineState): b
   return listComparableStates(baseline, candidate.entityKey).some((state) => isSameState(state, candidate));
 }
 
+function isLearnedForEntity(baseline: Baseline, candidate: BaselineState): boolean {
+  return listStates(baseline).some((state) => state.entityKey === candidate.entityKey && isSameState(state, candidate));
+}
+
 export function addMissingText(baseline: Baseline, current: FingerprintResult): Baseline | undefined {
   const states = listStates(baseline);
   const index = states.findIndex((state) => state.fingerprint === current.fingerprint && state.textSnapshot === undefined);
@@ -87,7 +91,7 @@ export function learnBaselineState({ existing, screenId, current, runId, now }: 
   if (!existing) {
     return { screenId, ...toState(current), capturedAt: now, runId };
   }
-  if (existing.runId !== runId || isApprovedState(existing, current)) {
+  if (existing.runId !== runId || isLearnedForEntity(existing, current)) {
     return undefined;
   }
   return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(current)] };
@@ -112,7 +116,7 @@ export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: Acc
   if (!existing) {
     return accepted;
   }
-  if (isApprovedState(existing, accepted)) {
+  if (isLearnedForEntity(existing, accepted)) {
     return existing;
   }
   const { ariaSnapshotBefore, structureSnapshotBefore } = replacedEvidence;

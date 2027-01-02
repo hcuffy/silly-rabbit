@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
 import { parseAriaSnapshot } from "../ariaTree.js";
+import { acceptIntoBaseline } from "../baselineStates.js";
 import { buildJudgePrompt } from "../judgePrompt.js";
-import { runEngineLoop } from "../runner.js";
+import { buildAcceptedBaseline, runEngineLoop } from "../runner.js";
 import { deriveScreenId } from "../screenId.js";
 
 interface Page {
@@ -95,9 +96,26 @@ describe("alert and status messages", () => {
     expect(errorAlerts(fixed.findings)).toMatchObject([{ status: "RESOLVED" }]);
   });
 
-  it("stays quiet about a harmless status", async () => {
-    expect((await run([{ ariaSnapshot: page("- status: Saved with no errors") }])).findings).toEqual([]);
+  it.each([
+    "Saved with no errors",
+    "3 passed, 0 failed",
+    "0 items failed",
+    "Failed: 0",
+    "Errors: 0",
+    "0 invalid rows",
+    "Error-free",
+    "Import finished with no validation errors",
+    "Lost and found",
+  ])("stays quiet about %s", async (message) => {
+    expect((await run([{ ariaSnapshot: page(`- status: "${message}"`) }])).findings).toEqual([]);
   });
+
+  it.each(["0 passed, 3 failed", "Your draft was lost", "Connection lost", "Errors: 2", "0 warnings, 1 error"])(
+    "still reports %s",
+    async (message) => {
+      expect(errorAlerts((await run([{ ariaSnapshot: page(`- status: "${message}"`) }])).findings)).toHaveLength(1);
+    },
+  );
 });
 
 describe("ids anywhere in the path", () => {
@@ -115,6 +133,27 @@ describe("ids anywhere in the path", () => {
 
     expect((await run([order(1), order(2)], learned.baselines)).findings).toEqual([]);
     expect(types((await run([wrongOrder], learned.baselines)).findings)).toEqual(["STATE_DIVERGENCE"]);
+  });
+});
+
+describe("one run visiting entities with identical text", () => {
+  const items = (id: number, text: string) => ({ url: `https://shop.invalid/o/${id}`, ariaSnapshot: `- paragraph: ${text}` });
+  const pages = [items(1, "No items"), items(2, "No items"), items(2, "One item")];
+
+  it("stays quiet on an identical rerun", async () => {
+    const learned = await run(pages);
+
+    expect((await run(pages, learned.baselines)).findings).toEqual([]);
+  });
+
+  it("keeps an accepted state for its own entity", async () => {
+    const learned = await run([items(1, "No items"), items(2, "Two items")]);
+    const { findings } = await run([items(2, "No items")], learned.baselines);
+    const accepted = buildAcceptedBaseline(findings[0]!, new Date())!;
+    const baseline = acceptIntoBaseline({ existing: learned.baselines[0], accepted, replacedEvidence: findings[0]!.evidence });
+
+    expect((await run([items(2, "No items")], [baseline])).findings).toEqual([]);
+    expect((await run([items(1, "No items")], [baseline])).findings).toEqual([]);
   });
 });
 

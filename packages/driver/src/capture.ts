@@ -1,7 +1,8 @@
 import type { CapturedObservation, HttpErrorSignal } from "@silly-rabbit/engine";
-import { parseAriaSnapshot } from "@silly-rabbit/engine";
+import { parseAriaSnapshot, redactSnapshotValues } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
 import type { AuditHandle } from "./audit/auditHandle.js";
+import { readPasswordValues } from "./passwordValues.js";
 import { readRenderedState } from "./renderReadiness.js";
 import { settlePage, trackRequestActivity } from "./settlePage.js";
 
@@ -58,7 +59,10 @@ export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
 async function readPageState(page: Page): Promise<PageState> {
   const url = page.url();
   const documentTitle = await page.title();
-  const ariaSnapshot = await page.ariaSnapshot({ boxes: true });
+  const snapshotFrames = [page.mainFrame()];
+  const typedPasswords = await readPasswordValues(page, snapshotFrames);
+  const rawSnapshot = await page.ariaSnapshot({ boxes: true });
+  const ariaSnapshot = redactSnapshotValues(rawSnapshot, [...typedPasswords, ...(await readPasswordValues(page, snapshotFrames))]);
   const screenshotBuffer = await page.screenshot().catch(() => undefined);
   return { url, documentTitle, ariaSnapshot, screenshotBuffer };
 }

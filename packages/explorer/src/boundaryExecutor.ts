@@ -1,5 +1,5 @@
 import { computeDedupKey, deriveFingerprint, deriveScreenId, DEFAULT_CONFIDENCE_THRESHOLD, type FindingDraft } from "@silly-rabbit/engine";
-import { attachCapture, captureObservation, type ActionDescriptor } from "@silly-rabbit/driver";
+import { attachCapture, captureObservation, readPasswordValues, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { BoundaryCheck, CheckOutcome, Finding, ResearchInventory } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
@@ -7,7 +7,6 @@ import { buildDedupSignature } from "./dedupSignature.js";
 import { describeExcludedAction, findElementByAccessibleName, performResolvedActionClick, resolveActionButton } from "./happyPathExecutor.js";
 import { fillElement } from "./fillElement.js";
 import { judgeOutcome, type OutcomeJudgeOptions } from "./outcomeJudge.js";
-import { readPasswordValues } from "./passwordValues.js";
 import type { RollbackOptions, RollbackResult } from "./rollback.js";
 import { cleanUpTestRecord, planTestRecordCleanup } from "./testRecordCleanup.js";
 import { settlePage } from "@silly-rabbit/driver";

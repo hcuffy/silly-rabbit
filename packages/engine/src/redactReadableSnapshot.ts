@@ -29,9 +29,23 @@ function redactKnownSecrets(text: string, secrets: readonly string[]): string {
   const variants = secrets.flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1), secret.trim().replace(/\s+/g, " ")]);
   const longestFirst = [...new Set(variants)].filter((secret) => secret.trim().length > 0).toSorted((left, right) => right.length - left.length);
   return longestFirst.reduce((redacted, secret) => {
-    const pattern = secret.length < SHORT_SECRET_LENGTH ? new RegExp(`(?<![\\w])${escapePattern(secret)}(?![\\w])`, "g") : escapePattern(secret);
+    const pattern = secret.length < SHORT_SECRET_LENGTH ? new RegExp(`(?<![\\w])${escapePattern(secret)}(?![\\w])`, "g") : secret;
     return redacted.replaceAll(pattern, REDACTED);
   }, text);
+}
+
+const SNAPSHOT_LINE = /^(\s*- '?[^\s:'"]+)( "(?:[^"\\]|\\.)*")?((?: \[[^\]]*\])*'?)(:.*)?$/;
+
+export function redactSnapshotValues(snapshot: string, secrets: readonly string[]): string {
+  return snapshot
+    .split("\n")
+    .map((line) =>
+      line.replace(SNAPSHOT_LINE, (_match, ...groups: (string | undefined)[]) => {
+        const [role = "", name = "", attributes = "", value = ""] = groups.slice(0, 4).map((group) => (typeof group === "string" ? group : ""));
+        return [role, redactKnownSecrets(name, secrets), attributes, redactKnownSecrets(value, secrets)].join("");
+      }),
+    )
+    .join("\n");
 }
 
 export function redactReadableSnapshot(text: string, secrets: readonly string[] = []): string {
