@@ -22,8 +22,18 @@ describe("resolveExplorationPlan", () => {
     expect(plan.steps).toHaveLength(3);
   });
 
-  it("charter mode still requires a charter the scripted explorer understands", () => {
-    expect(() => resolveExplorationPlan({ mode: "charter", charter: "do something unrelated" })).toThrow(/charter-scripted only/);
+  it("charter mode plans a root visit for free text instead of rejecting it", () => {
+    const plan = resolveExplorationPlan({ mode: "charter", charter: "do something unrelated" });
+
+    expect(plan.steps[0]).toEqual({ kind: "navigate", path: "" });
+  });
+
+  it("fails clearly when a charter only names a destructive route, unless routes.include opts in", () => {
+    expect(() => resolveExplorationPlan({ mode: "charter", charter: "check /logout" })).toThrow(/routes\.include/);
+
+    const plan = resolveExplorationPlan({ mode: "charter", charter: "check /logout", routes: { include: ["/logout"] } });
+
+    expect(plan.steps).toEqual([{ kind: "navigate", path: "/logout" }]);
   });
 
   it("charter mode resolves the charter plan and appends included routes after it", () => {

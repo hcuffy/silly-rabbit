@@ -81,7 +81,7 @@ export function registerSessionReplayAndFindingTools(server: McpServer, deps: Mc
       if (!run) {
         return errorResult("session-replay run not found");
       }
-      const [findings, sessionRecording] = await Promise.all([deps.findingRepo.findByRunIds([run.id]), deps.sessionRecordingRepo.get(run.sessionId)]);
+      const [findings, sessionRecording] = await Promise.all([deps.findingRepo.listByRun(run.id), deps.sessionRecordingRepo.get(run.sessionId)]);
       return jsonResult({ ...run, findings, steps: sessionRecording?.steps ?? [] });
     },
   );

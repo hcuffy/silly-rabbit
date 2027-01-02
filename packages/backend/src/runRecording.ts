@@ -1,15 +1,18 @@
 import { redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
-import type { VideoRecordingRequest } from "@silly-rabbit/driver";
+import type { TraceRecordingRequest, VideoRecordingRequest } from "@silly-rabbit/driver";
 import type { BlockedActionRecord, Run, RunStep } from "@silly-rabbit/shared";
 import { access } from "node:fs/promises";
 import type { RunRepo } from "./repos/runRepo.js";
-import { enforceVideoStorageCap } from "./screenshotRetention.js";
+import { runTracePath } from "./runTraceStore.js";
+import { enforceTraceStorageCap, enforceVideoStorageCap } from "./screenshotRetention.js";
 import { DEFAULT_VIDEO_STORAGE_CAP_BYTES, runVideoPath } from "./runVideoStore.js";
 
 export interface RunRecordingDeps {
   runRepo: RunRepo;
   videoDirectory?: string;
   videoStorageCapBytes?: number;
+  traceDirectory?: string;
+  recordTrace?: boolean;
   stepScreenshotMaxPerRun?: number;
   stepScreenshotStorageCapBytes?: number;
 }
@@ -52,6 +55,27 @@ export function buildRunVideoRequest(run: Run, deps: RunRecordingDeps, recordVid
       );
       if (retained) {
         await deps.runRepo.updateStatus(run.id, { hasVideo: true });
+      }
+    },
+  };
+}
+
+export function buildRunTraceRequest(run: Run, deps: RunRecordingDeps): TraceRecordingRequest | undefined {
+  const { traceDirectory, recordTrace, videoStorageCapBytes = DEFAULT_VIDEO_STORAGE_CAP_BYTES } = deps;
+  if (!traceDirectory || !recordTrace) {
+    return undefined;
+  }
+  const destinationPath = runTracePath(traceDirectory, run.id);
+  return {
+    destinationPath,
+    onSaved: async () => {
+      await enforceTraceStorageCap(traceDirectory, videoStorageCapBytes);
+      const retained = await access(destinationPath).then(
+        () => true,
+        () => false,
+      );
+      if (retained) {
+        await deps.runRepo.updateStatus(run.id, { hasTrace: true });
       }
     },
   };

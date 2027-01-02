@@ -12,6 +12,7 @@ import {
   resolveAuditConfig,
   readNonNegativeInteger,
   readNonNegativeNumber,
+  resolveMongoUri,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { closeMongo, connectMongo } from "./db/connection.js";
@@ -25,6 +26,7 @@ import { FindingRepo } from "./repos/findingRepo.js";
 import { CycleRepo } from "./repos/cycleRepo.js";
 import { LearningRepo } from "./repos/learningRepo.js";
 import { NavMapRepo } from "./repos/navMapRepo.js";
+import { resolveTraceSettings } from "./runTraceStore.js";
 import { RunRepo } from "./repos/runRepo.js";
 import { SessionRecordingRepo } from "./repos/sessionRecordingRepo.js";
 import { SessionReplayRunRepo } from "./repos/sessionReplayRunRepo.js";
@@ -71,10 +73,11 @@ function parseLoginCreds(environment: NodeJS.ProcessEnv): LoginCreds | undefined
 
 async function main(): Promise<void> {
   assertRunModelsPriced();
-  const mongoUri = process.env.MONGO_URI ?? "mongodb://localhost:27017/silly-rabbit";
+  const mongoUri = resolveMongoUri(process.env);
   const reproSpecDirectory = process.env.REPRO_SPEC_DIR ?? "./repro-specs";
   const screenshotDirectory = process.env.SCREENSHOT_DIR ?? "./screenshots";
   const videoDirectory = process.env.RUN_VIDEO_DIR ?? "./run-videos";
+  const { traceDirectory, recordTrace } = resolveTraceSettings(process.env);
   const screenshotStorageCapBytes = readPositiveNumber(process.env, "SCREENSHOT_STORAGE_CAP_MB", DEFAULT_SCREENSHOT_STORAGE_CAP_MB) * BYTES_PER_MB;
   const { stepScreenshotMaxPerRun, stepScreenshotStorageCapBytes } = readStepScreenshotLimits(process.env);
   const videoStorageCapBytes = readPositiveNumber(process.env, "VIDEO_STORAGE_CAP_MB", DEFAULT_VIDEO_STORAGE_CAP_MB) * BYTES_PER_MB;
@@ -141,6 +144,8 @@ async function main(): Promise<void> {
     stepScreenshotMaxPerRun,
     stepScreenshotStorageCapBytes,
     videoDirectory,
+    traceDirectory,
+    recordTrace,
     videoStorageCapBytes,
     judgeClientFactory,
     llmRuntime: createDefaultLlmRuntime(process.env),

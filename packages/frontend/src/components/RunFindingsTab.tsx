@@ -18,11 +18,13 @@ interface RunFindingsTabProps {
   onFeedback: (findingId: string, verdict: FeedbackVerdict) => void;
   feedbackPendingId: string | undefined;
   onAcceptBaseline: (findingId: string) => void;
+  videoOffsetFor?: (finding: Finding) => number | undefined;
+  onJumpToVideo?: (offsetMs: number) => void;
 }
 
 export function RunFindingsTab(props: RunFindingsTabProps) {
   const { allFindings, visibleFindings, performanceSummary, stats, judgeAccuracy, filters, activeIndex, feedbackPendingId } = props;
-  const { onFiltersChange, onSelect, onFeedback, onAcceptBaseline } = props;
+  const { onFiltersChange, onSelect, onFeedback, onAcceptBaseline, videoOffsetFor, onJumpToVideo } = props;
   const hasScoredAccuracy = judgeAccuracy.agree + judgeAccuracy.disagree > 0;
 
   return (
@@ -56,6 +58,8 @@ export function RunFindingsTab(props: RunFindingsTabProps) {
                 onFeedback={(verdict) => onFeedback(finding.id, verdict)}
                 feedbackPending={feedbackPendingId === finding.id}
                 onAcceptBaseline={() => onAcceptBaseline(finding.id)}
+                videoOffsetMs={videoOffsetFor?.(finding)}
+                onJumpToVideo={onJumpToVideo}
               />
             ))}
           </ul>

@@ -16,21 +16,18 @@ import { flushLateAudit } from "./audit/lateSignals.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
 import type { CharterNavConfig } from "./charter.js";
+import { findMentionedLinkSteps } from "./charterLinks.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
 import type { LoginCreds } from "./login.js";
 import { installNavigationGuard, type NavigationGuardOptions } from "./navigationGuard.js";
 import { isRouteExcluded } from "./routeScope.js";
+import { toFailedRouteObservation, type RouteFailure } from "./routeFailure.js";
 import { buildRouteNavigationCheck } from "./routeNavigationCheck.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingRequest } from "./videoRecording.js";
 import { settlePage } from "./settlePage.js";
+import { startTraceRecording, type TraceRecording, type TraceRecordingRequest } from "./traceRecording.js";
 import { captureStepThumbnail, type StepThumbnailOptions } from "./stepThumbnail.js";
-
-interface RouteFailure {
-  videoOffsetMs: number | undefined;
-  url: string;
-  error: Error;
-}
 
 export interface ActionDescriptor {
   role: string;
@@ -55,6 +52,7 @@ export interface ExploreOptions {
   maxSteps?: number;
   charterNav?: CharterNavConfig;
   recordVideo?: VideoRecordingRequest;
+  recordTrace?: TraceRecordingRequest;
   agent?: AgentExploration;
   audit?: AuditConfig;
   isSuspectObservation?: SuspectCheck;
@@ -83,6 +81,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       await recording?.finalize();
       throw error;
     });
+  let trace: TraceRecording | undefined;
 
   try {
     if (options.installRoutes) {
@@ -113,6 +112,9 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (options.loginCreds) {
       authOutcome = await loginWithCredentials(page, options.loginCreds, options.onBeforeNavigate);
       await options.onAuthOutcome?.(authOutcome);
+    }
+    if (options.recordTrace) {
+      trace = await startTraceRecording(context, options.recordTrace);
     }
 
     if (options.agent) {
@@ -228,22 +230,20 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs, thumbnail });
     }
 
-    for (const step of steps) {
-      await visitStep(step);
+    const pendingSteps = [...steps];
+    for (const step of pendingSteps) {
+      if (step.kind === "visitMentionedLinks") {
+        pendingSteps.push(...(await findMentionedLinkSteps({ page, charter: step.charter, pendingSteps, options })));
+      } else {
+        await visitStep(step);
+      }
     }
     if (observations.length === 0 && routeFailures[0]) {
       throw routeFailures[0].error;
     }
     await flushLateAudit(observations, handle.audit);
     for (const failure of routeFailures) {
-      const observation: CapturedObservation = {
-        url: failure.url,
-        ariaSnapshot: "",
-        documentTitle: "",
-        isBlank: false,
-        loadFailed: true,
-        consoleErrors: [`route failed to load: ${failure.error.message}`],
-      };
+      const observation = toFailedRouteObservation(failure);
       observations.push(observation);
       await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: failure.videoOffsetMs });
     }
@@ -253,6 +253,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
     return observations;
   } finally {
+    await trace?.stop();
     await closeContextAndFinalizeVideo(context, recording);
   }
 }

@@ -1,5 +1,5 @@
 import { credentialFreeCollection, RunSchema, type Run } from "@silly-rabbit/shared";
-import { MongoClient, type Collection, type Db } from "mongodb";
+import { MongoClient, type Collection, type Db, type MongoClientOptions } from "mongodb";
 import { z } from "zod";
 import { currentProcess, type OwnerProcess } from "./ownerProcess.js";
 
@@ -29,8 +29,8 @@ export interface RunStoreConnection {
   db: Db;
 }
 
-export async function connectMongo(uri: string): Promise<RunStoreConnection> {
-  const client = new MongoClient(uri);
+export async function connectMongo(uri: string, options: MongoClientOptions = {}): Promise<RunStoreConnection> {
+  const client = new MongoClient(uri, options);
   await client.connect();
   return { client, db: client.db() };
 }

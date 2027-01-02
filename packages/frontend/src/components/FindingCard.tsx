@@ -1,6 +1,7 @@
 import type { Finding } from "@silly-rabbit/shared";
 import { reproDownloadUrl, screenshotUrl, type FeedbackVerdict } from "../lib/apiClient.js";
 import { FINDING_SEVERITY_LABELS, FINDING_TYPE_LABELS, FINDING_VERDICT_LABELS, formatAuditRule } from "../lib/findingLabels.js";
+import { formatVideoOffset } from "../lib/formatVideoOffset.js";
 import { usePixelDiff } from "../lib/queries.js";
 import { FindingEvidencePanel } from "./FindingEvidencePanel.js";
 import { FindingTriageButtons } from "./FindingTriageButtons.js";
@@ -17,10 +18,12 @@ interface FindingCardProps {
   onFeedback?: (verdict: FeedbackVerdict) => void;
   feedbackPending?: boolean;
   onAcceptBaseline?: () => void;
+  videoOffsetMs?: number;
+  onJumpToVideo?: (offsetMs: number) => void;
 }
 
 export function FindingCard(props: FindingCardProps) {
-  const { finding, isActive = false, onSelect, onFeedback, feedbackPending = false, onAcceptBaseline } = props;
+  const { finding, isActive = false, onSelect, onFeedback, feedbackPending = false, onAcceptBaseline, videoOffsetMs, onJumpToVideo } = props;
   const hasPixelDiffInputs = Boolean(finding.beforeScreenshotPath && finding.screenshotPath);
   const { data: pixelDiffScore } = usePixelDiff(finding.id, hasPixelDiffInputs);
 
@@ -59,9 +62,15 @@ export function FindingCard(props: FindingCardProps) {
       {finding.screenshotPath && (
         <a className="finding-card__screenshot-link" href={screenshotUrl(finding.id)} target="_blank" rel="noreferrer">
           <img className="finding-card__screenshot" src={screenshotUrl(finding.id)} alt="Screenshot at time of finding" />
+          <span>Open full screenshot</span>
         </a>
       )}
       {pixelDiffScore !== undefined && <span className="finding-card__pixel-diff">pixel diff {(pixelDiffScore * 100).toFixed(1)}%</span>}
+      {videoOffsetMs !== undefined && onJumpToVideo && (
+        <button type="button" className="button button--secondary button--small" onClick={() => onJumpToVideo(videoOffsetMs)}>
+          Jump to video {formatVideoOffset(videoOffsetMs)}
+        </button>
+      )}
       {finding.reproSpecPath && (
         <a className="finding-card__repro-link" href={reproDownloadUrl(finding.id)} download>
           Download repro

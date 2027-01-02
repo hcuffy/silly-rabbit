@@ -17,6 +17,7 @@ import type { CliRunRequest } from "./cliRunRequests.js";
 import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
 import type { LoginCreds } from "./login.js";
 import type { MockVariant } from "./mock/pages.js";
+import { createSharedEngineStore } from "./engineStore.js";
 import { RunStore, type RunStoreConnection } from "./runStore.js";
 import { resolveStorageStateDirectory } from "./storageStateStore.js";
 import { loadProfileLogin, type ProfileLogin } from "./profileLogin.js";
@@ -35,7 +36,8 @@ const REQUIRED_REAL_TARGET_VARS = [
 ] as const;
 
 export interface CliRunContext {
-  mongoConnection: RunStoreConnection;
+  mongoConnection?: RunStoreConnection;
+  recordTrace?: boolean;
   judgeClientFactory: () => AnthropicLike;
   statePath: string;
   outputDirectory: string;
@@ -73,6 +75,9 @@ async function resolveCycleFields(context: CliRunContext): Promise<{ cycleId?: s
   if (!context.cycle) {
     return {};
   }
+  if (!context.mongoConnection) {
+    throw new Error("--cycle needs a shared store; set MONGO_URI");
+  }
   const cycle = await resolveCycleByNameOrId(context.mongoConnection.db, context.cycle);
   if (!cycle) {
     throw new Error(`cycle not found: "${context.cycle}"`);
@@ -91,6 +96,9 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
 
   if (request.profile) {
+    if (!context.mongoConnection) {
+      throw new Error("--profile needs a shared store; set MONGO_URI");
+    }
     const credentialEncryptionKeyPath = process.env.CREDENTIAL_ENCRYPTION_KEY_PATH || DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH;
     const credentialEncryptionKey = await resolveCredentialEncryptionKey(process.env, credentialEncryptionKeyPath);
     const profile = await resolveTargetProfileByNameOrId(context.mongoConnection.db, request.profile, credentialEncryptionKey);
@@ -121,9 +129,11 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
   }
 
   const cycleFields = await resolveCycleFields(context);
-  const runStore = new RunStore(context.mongoConnection.db);
+  const database = context.mongoConnection?.db;
+  const runStore = database ? new RunStore(database) : undefined;
+  const engineStore = database ? await createSharedEngineStore(database, context.statePath) : undefined;
   const mongoRunId = randomUUID();
-  await runStore.create({
+  await runStore?.create({
     id: mongoRunId,
     charter: request.charter,
     mode: request.mode,
@@ -143,6 +153,9 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       mode: request.mode,
       routes: request.routes,
       runId: request.runId,
+      storeRunId: runStore ? mongoRunId : undefined,
+      engineStore,
+      recordTrace: context.recordTrace,
       statePath: context.statePath,
       outputDirectory: context.outputDirectory,
       judgeClientFactory: context.judgeClientFactory,
@@ -161,7 +174,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       recordVideo: request.recordVideo,
     });
 
-    await runStore.updateStatus(mongoRunId, {
+    await runStore?.updateStatus(mongoRunId, {
       status: "COMPLETED",
       finishedAt: new Date(),
       stepsUsed: result.stepsUsed,
@@ -174,6 +187,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       JSON.stringify(
         {
           runId: request.runId,
+          dashboardRunId: runStore ? mongoRunId : undefined,
           mode: request.mode,
           triggeredBy: getTriggeredBy(),
           newBaselines: result.newBaselines,
@@ -181,6 +195,8 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
           flakyScreenIds: result.flakyScreenIds,
           reproSpecPaths: result.reproSpecPaths,
           videoPath: result.videoPath,
+          tracePath: result.tracePath,
+          traceHint: result.tracePath ? `npx playwright show-trace "${result.tracePath}"` : undefined,
         },
         null,
         2,
@@ -188,7 +204,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     );
     return result.findings;
   } catch (error) {
-    await runStore.updateStatus(mongoRunId, {
+    await runStore?.updateStatus(mongoRunId, {
       status: "FAILED",
       finishedAt: new Date(),
       error: error instanceof Error ? error.message : String(error),

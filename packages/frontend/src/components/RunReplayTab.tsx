@@ -1,16 +1,27 @@
 import { isExplorerRun, type RunStep } from "@silly-rabbit/shared";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RunDetail } from "../lib/apiClient.js";
 import { isTerminalStatus } from "../lib/queries.js";
 import { findActiveStepIndex, findAdjacentStep, resolveStepSeekOffsetMs, seekVideoToOffset } from "../lib/seekVideo.js";
 import { RunStepTimeline } from "./RunStepTimeline.js";
 import { RunVideoPlayer } from "./RunVideoPlayer.js";
 
-export function RunReplayTab({ run }: { run: RunDetail }) {
+interface RunReplayTabProps {
+  run: RunDetail;
+  initialOffsetMs?: number;
+}
+
+export function RunReplayTab({ run, initialOffsetMs }: RunReplayTabProps) {
   const showTimeline = !isExplorerRun(run);
   const steps = run.steps ?? [];
   const videoReference = useRef<HTMLVideoElement>(null);
   const [activeStepIndex, setActiveStepIndex] = useState<number | undefined>();
+
+  useEffect(() => {
+    if (initialOffsetMs !== undefined && videoReference.current) {
+      seekVideoToOffset(videoReference.current, initialOffsetMs);
+    }
+  }, [initialOffsetMs]);
 
   function seekToStep(step: RunStep): void {
     if (step.videoOffsetMs === undefined || !videoReference.current) {

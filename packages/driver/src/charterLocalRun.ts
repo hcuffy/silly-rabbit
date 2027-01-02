@@ -1,6 +1,7 @@
 import {
   deriveScreenId,
   needsConfirmation,
+  originOf,
   redactSensitiveQueryValues,
   runEngineLoop,
   type AnthropicLike,
@@ -32,14 +33,14 @@ import { join } from "node:path";
 import { loadJudgeVideoAttachment } from "./confinedVideo.js";
 import { explore } from "./explore.js";
 import { launchChromium } from "./launchChromium.js";
-import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
+import { createLocalEngineStore, type EngineStore } from "./engineStore.js";
 import type { LoginCreds } from "./login.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import type { MockSeed, MockVariant } from "./mock/pages.js";
 import { MOCK_BASE_URL } from "./mock/constants.js";
 import { installMockTarget } from "./mock/routes.js";
 import { generateReproSpec } from "./reproSpec.js";
-import { toVideoFileName } from "./videoFileName.js";
+import { toTraceFileName, toVideoFileName } from "./videoFileName.js";
 
 export { MOCK_BASE_URL };
 export const DEFAULT_LOCAL_STORE_PATH = ".silly-rabbit/driver-state.json";
@@ -50,6 +51,9 @@ export interface CharterLocalRunOptions {
   routes?: RouteScope;
   runId: string;
   statePath: string;
+  engineStore?: EngineStore;
+  storeRunId?: string;
+  recordTrace?: boolean;
   outputDirectory: string;
   judgeClientFactory: () => AnthropicLike;
   judgeOptions?: Omit<JudgeRunOptions, "clientFactory">;
@@ -81,6 +85,7 @@ export interface CharterLocalRunResult {
   stepsUsed: number;
   authOutcome?: AuthOutcome;
   videoPath?: string;
+  tracePath?: string;
   judgeEvidence?: JudgeEvidence;
   performanceSummary?: PerformanceSummary;
 }
@@ -129,7 +134,9 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
   const seed = buildSeed();
   const browser = await launchChromium();
   try {
-    const store = await loadLocalStore(statePath);
+    const store = options.engineStore ?? createLocalEngineStore(statePath);
+    let tracePath: string | undefined;
+    const traceDestinationPath = join(outputDirectory, "traces", toTraceFileName(runId));
     let authOutcome: AuthOutcome | undefined;
     let videoPath: string | undefined;
     const destinationPath = join(outputDirectory, "videos", toVideoFileName(runId));
@@ -140,9 +147,10 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       maxSteps,
       baseUrl,
       browser,
-      isSuspectObservation: (observation) => {
+      isSuspectObservation: async (observation) => {
         const { screenId } = deriveScreenId(observation);
-        const baseline = mode === "smoke" ? undefined : store.baselines.find((candidate) => candidate.screenId === screenId);
+        const baselines = mode === "smoke" ? [] : await store.loadBaselines([screenId]);
+        const baseline = baselines.find((candidate) => candidate.screenId === screenId);
         return needsConfirmation(observation, baseline);
       },
       loginCreds,
@@ -155,6 +163,14 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       installRoutes: usingMock ? (context) => installMockTarget(context, variant, seed) : undefined,
       charterNav: { locationsPath },
       audit,
+      recordTrace: options.recordTrace
+        ? {
+            destinationPath: traceDestinationPath,
+            onSaved: () => {
+              tracePath = traceDestinationPath;
+            },
+          }
+        : undefined,
       recordVideo: recordVideo
         ? {
             destinationPath,
@@ -182,13 +198,16 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
           })
       : { kind: "unavailable", reason: "no_video" };
 
+    const screenIds = observations.map((observation) => deriveScreenId(observation).screenId);
+    const existingBaselines = await store.loadBaselines(screenIds);
+    const existingFindings = await store.loadFindings(screenIds, [...new Set(observations.map((observation) => originOf(observation.url)))]);
     const output = await runEngineLoop({
-      runId,
+      runId: options.storeRunId ?? runId,
       charter,
       mode,
       observations,
-      existingBaselines: store.baselines,
-      existingFindings: store.findings,
+      existingBaselines,
+      existingFindings,
       audit,
       judge: { ...options.judgeOptions, clientFactory: judgeClientFactory, video: judgeVideo },
       maxLlmCalls,
@@ -211,7 +230,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       reproSpecPaths.push(specPath);
     }
 
-    await saveLocalStore(statePath, applyEngineOutput(store, output));
+    await store.save(output);
     return {
       runId,
       newBaselines: output.baselines.length,
@@ -223,6 +242,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       stepsUsed: observations.length,
       authOutcome,
       videoPath,
+      tracePath,
       judgeEvidence: output.judgeEvidence,
       performanceSummary: output.performanceSummary,
     };

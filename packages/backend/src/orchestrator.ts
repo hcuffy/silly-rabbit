@@ -27,7 +27,7 @@ import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
-import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo } from "./runArtifacts.js";
+import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, attachStepIndexes, type ScreenInfo } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
 import { exploreForRun, resolveRunAudit, type RunExecutionScope } from "./runExploration.js";
 import {
@@ -259,7 +259,8 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
     const findingsWithScreenshots = await attachScreenshots(findingsWithRepro, screens, deps);
     const baselinesWithScreenshots = await attachBaselineScreenshots(output.baselines, screens, deps);
     await Promise.all(baselinesWithScreenshots.map((baseline) => deps.baselineRepo.upsert(baseline)));
-    await Promise.all(findingsWithScreenshots.map((finding) => deps.findingRepo.upsert(finding)));
+    const locatedFindings = attachStepIndexes(findingsWithScreenshots, screens);
+    await Promise.all(locatedFindings.map((finding) => deps.findingRepo.upsert(finding)));
     await persistAppMap(screens, run.targetBaseUrl, deps.appMapRepo);
 
     await deps.runRepo.updateStatus(run.id, {

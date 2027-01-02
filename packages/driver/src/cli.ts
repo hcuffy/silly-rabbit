@@ -9,9 +9,8 @@ import { parseFailOn, shouldFailRun } from "./failOn.js";
 import type { MockVariant } from "./mock/pages.js";
 import { runExportCommand } from "./playwrightExport/exportCommand.js";
 import { validateRunFile } from "./runFileValidation.js";
-import { closeMongo, connectMongo } from "./runStore.js";
-
-const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
+import { closeMongo } from "./runStore.js";
+import { connectSharedStore } from "./sharedStoreConnection.js";
 
 const HELP_TEXT = `explore — run a charter-scripted or smoke Silly Rabbit check.
 
@@ -44,11 +43,13 @@ Options:
   --export-playwright <path>
                      Write standalone Playwright .spec.ts files that import only @playwright/test. <path> is
                      a YAML test file or directory, a session recording .json file, or a recorded session id
-                     (read from MONGO_URI). YAML tests are run first against TARGET_BASE_URL to resolve their
+                     (read from MONGO_URI or MONGODB_URI). YAML tests are run first against TARGET_BASE_URL to resolve their
                      locators, so they perform real actions and must pass. --out takes a directory, or a
                      .ts file when exporting a single spec (default: ./repro-specs)
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)
-  --state <path>     Local baseline/finding store (default: .silly-rabbit/driver-state.json)
+  --state <path>     Local baseline/finding store, used when no shared store is available
+                     (default: .silly-rabbit/driver-state.json). Runs are saved to MongoDB (MONGO_URI or
+                     MONGODB_URI, else localhost when it is running) so they show in the dashboard
   --out <dir>        Directory for generated repro specs (default: ./repro-specs)
   --profile <name-or-id>  Use a saved target profile's baseUrl/login/allowedDomains instead
                           of env vars (fully replaces them, not a per-field merge)
@@ -63,6 +64,8 @@ Options:
   --no-video         Do not record a Playwright video of the run (recording is on by default;
                      videos are written to <out>/videos/<run-id>.webm). --record-video forces it on,
                      overriding recordVideo: false in a --config run file.
+  --trace            Save a Playwright trace to <out>/traces/<run-id>.zip (or set RECORD_TRACE=true). Traces
+                     hold page content and session cookies, so treat the file as a secret
   --help, -h         Show this help and exit
 
 Zero-config demo (no .env edits needed beyond \`cp .env.example .env\` + \`pnpm db:up\`):
@@ -96,6 +99,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       "fail-on": { type: "string", default: "any" },
       "record-video": { type: "boolean" },
       "no-video": { type: "boolean" },
+      trace: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -140,11 +144,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
-  const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
+  const mongoConnection = await connectSharedStore(process.env);
   try {
     for (const request of requests) {
       const findings = await executeCliRun(request, {
         mongoConnection,
+        recordTrace: values.trace ?? process.env.RECORD_TRACE === "true",
         judgeClientFactory,
         statePath: values.state,
         outputDirectory: values.out,
@@ -158,7 +163,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       }
     }
   } finally {
-    await closeMongo(mongoConnection);
+    if (mongoConnection) {
+      await closeMongo(mongoConnection);
+    }
   }
 }
 

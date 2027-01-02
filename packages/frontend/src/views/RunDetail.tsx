@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { LoadingSkeleton } from "../components/LoadingSkeleton.js";
 import { RunDetailsTab } from "../components/RunDetailsTab.js";
 import { RunFindingsTab } from "../components/RunFindingsTab.js";
+import { RunArtifactsPanel } from "../components/RunArtifactsPanel.js";
+import { RunOutcomeBanner } from "../components/RunOutcomeBanner.js";
 import { RunHeader } from "../components/RunHeader.js";
 import { RunReplayTab } from "../components/RunReplayTab.js";
 import { SafetyCheckBanner } from "../components/SafetyCheckBanner.js";
@@ -35,6 +37,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
   const [activeFindingIndex, setActiveFindingIndex] = useState(0);
   const [filters, setFilters] = useState<FindingFilters>(DEFAULT_FINDING_FILTERS);
   const [chosenTab, setChosenTab] = useState<RunTab | undefined>(undefined);
+  const [jumpOffsetMs, setJumpOffsetMs] = useState<number | undefined>(undefined);
 
   const run = runQuery.data;
   const allFindings = run?.findings ?? [];
@@ -49,6 +52,7 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
     setActiveFindingIndex(0);
     setFilters(DEFAULT_FINDING_FILTERS);
     setChosenTab(undefined);
+    setJumpOffsetMs(undefined);
   }, [runId]);
 
   useTriageShortcuts({
@@ -84,8 +88,19 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
           Error: {loadedRun.error}
         </p>
       )}
+      {loadedRun.status === "COMPLETED" && <RunOutcomeBanner steps={loadedRun.steps ?? []} findings={allFindings} />}
+      {isTerminalStatus(loadedRun.status) && <RunArtifactsPanel run={loadedRun} />}
       <TriageStatus triage={triage} />
-      <TabList label="Run sections" idPrefix={TAB_ID_PREFIX} tabs={RUN_TABS} activeId={activeTab} onChange={setChosenTab} />
+      <TabList
+        label="Run sections"
+        idPrefix={TAB_ID_PREFIX}
+        tabs={RUN_TABS}
+        activeId={activeTab}
+        onChange={(tab) => {
+          setJumpOffsetMs(undefined);
+          setChosenTab(tab);
+        }}
+      />
       <div id={panelId(TAB_ID_PREFIX, activeTab)} role="tabpanel" aria-labelledby={tabId(TAB_ID_PREFIX, activeTab)}>
         {activeTab === "findings" && (
           <RunFindingsTab
@@ -101,9 +116,16 @@ export function RunDetail({ runId, runNumber, onDeleted }: RunDetailProps) {
             onFeedback={triage.submitFeedback}
             feedbackPendingId={triage.pendingFindingId}
             onAcceptBaseline={triage.acceptBaseline}
+            videoOffsetFor={(finding) =>
+              loadedRun.hasVideo ? loadedRun.steps?.find((step) => step.index === finding.stepIndex)?.videoOffsetMs : undefined
+            }
+            onJumpToVideo={(offsetMs) => {
+              setJumpOffsetMs(offsetMs);
+              setChosenTab("replay");
+            }}
           />
         )}
-        {activeTab === "replay" && <RunReplayTab run={loadedRun} />}
+        {activeTab === "replay" && <RunReplayTab run={loadedRun} initialOffsetMs={jumpOffsetMs} />}
         {activeTab === "details" && <RunDetailsTab run={loadedRun} targetStats={targetStats} />}
       </div>
     </section>

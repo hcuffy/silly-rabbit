@@ -1,4 +1,4 @@
-import type { Finding } from "@silly-rabbit/shared";
+import { isActiveFinding, type Finding } from "@silly-rabbit/shared";
 
 const FAIL_ON_VALUES = ["any", "new", "never"] as const;
 
@@ -13,16 +13,6 @@ export function parseFailOn(value: string): FailOn {
     throw new Error(`invalid --fail-on "${value}": expected ${FAIL_ON_VALUES.join(", ")}`);
   }
   return value;
-}
-
-function isActiveFinding(finding: Finding): boolean {
-  if (finding.status !== "NEW" && finding.status !== "RECURRING") {
-    return false;
-  }
-  if (finding.humanVerdict === "confirmed_issue") {
-    return true;
-  }
-  return finding.humanVerdict !== "intended_behavior" && finding.verdict !== "INTENDED_CHANGE";
 }
 
 export function shouldFailRun(findings: readonly Finding[], failOn: FailOn): boolean {
