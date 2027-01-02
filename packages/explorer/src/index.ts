@@ -14,6 +14,7 @@ export type { OutcomeJudgeInput, OutcomeJudgeOptions, OutcomeJudgeResult } from 
 export { executeHappyPathCheck } from "./happyPathExecutor.js";
 export type { HappyPathCheckInput, HappyPathCheckResult } from "./happyPathExecutor.js";
 export { executeAccessibilityCheck } from "./accessibilityCheck.js";
+export type { AccessibilityCheckResult } from "./accessibilityCheck.js";
 export { executeBoundaryCheck } from "./boundaryExecutor.js";
 export type { BoundaryCheckInput, BoundaryCheckResult } from "./boundaryExecutor.js";
 export { generateMarker, injectMarker, selectFreeTextFields, acceptsFreeText } from "./marker.js";
@@ -32,5 +33,5 @@ export type { TrackedClientFactory, UsageTotals } from "./usageTracking.js";
 export { generateFeatureDocument } from "./featureDocumentGenerator.js";
 export type { FeatureDocumentGeneratorOptions, FeatureDocumentGenerationResult } from "./featureDocumentGenerator.js";
 export { buildStepFailureFinding, executeSessionReplayStep, reconcileReplayFinding } from "./sessionReplayExecutor.js";
-export type { SessionReplayStepInput, SessionReplayStepResult } from "./sessionReplayExecutor.js";
+export type { RunSighting, SessionReplayStepInput, SessionReplayStepResult } from "./sessionReplayExecutor.js";
 export * from "./agent/index.js";

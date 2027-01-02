@@ -1,6 +1,6 @@
 import { launchChromium } from "@silly-rabbit/driver";
 import type { Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { executeAccessibilityCheck } from "../accessibilityCheck.js";
 
 describe("executeAccessibilityCheck (real chromium)", () => {
@@ -21,11 +21,24 @@ describe("executeAccessibilityCheck (real chromium)", () => {
     );
     await page.goto("http://a11y.local/");
 
-    const findings = await executeAccessibilityCheck({ page, runId: "run-1", featureId: "home" });
+    const { findings, isIncomplete } = await executeAccessibilityCheck({ page, runId: "run-1", featureId: "home" });
 
+    expect(isIncomplete).toBe(false);
     expect(findings).toContainEqual(
       expect.objectContaining({ type: "ACCESSIBILITY", origin: "explorer", featureId: "home", severity: "CRITICAL", status: "NEW" }),
     );
+    await page.close();
+  });
+
+  it("reports a failed scan as incomplete rather than clean", async () => {
+    const page = await browser.newPage();
+    await page.route("http://a11y.local/**", (route) => route.fulfill({ contentType: "text/html", body: "<main><button></button></main>" }));
+    await page.goto("http://a11y.local/");
+    vi.spyOn(page.context(), "newCDPSession").mockRejectedValue(new Error("protocol closed"));
+
+    const result = await executeAccessibilityCheck({ page, runId: "run-1", featureId: "home" });
+
+    expect(result).toEqual({ findings: [], isIncomplete: true });
     await page.close();
   });
 });

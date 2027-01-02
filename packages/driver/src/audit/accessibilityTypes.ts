@@ -16,7 +16,7 @@ export interface CustomFindings {
 export interface ElementContext {
   text: string;
   labels: string[];
-  ancestry: string;
+  anchor: string;
   position: string;
 }
 

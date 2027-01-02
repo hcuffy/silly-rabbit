@@ -80,6 +80,25 @@ describe("accessibility history (real chromium)", () => {
     expect(grown?.audit?.summary).toMatch(/^60 button/);
   });
 
+  it.each([
+    ["a greeting changes", `<p><span ${FAINT}>Good morning</span></p>`, `<p><span ${FAINT}>Good evening</span></p>`],
+    [
+      "an inline script token changes",
+      `</main><div>Stray<script>window.token = "alpha"</script></div><div>`,
+      `</main><div>Stray<script>window.token = "omega"</script></div><div>`,
+    ],
+    ["a list item's text changes", `</main><ul><li>Apples</li></ul><div>`, `</main><ul><li>Pears</li></ul><div>`],
+    ["a notice is inserted before the content", `<div><button></button></div>`, `<div>Notice</div><div><button></button></div>`],
+  ])("leaves dismissed violations dismissed when %s", async (_label, before, after) => {
+    const first = await run(before, "run-1");
+    const dismissed = first.map((finding): Finding => ({ ...finding, status: "DISMISSED" }));
+
+    const second = await run(after, "run-2", dismissed);
+
+    expect(dismissed.length).toBeGreaterThan(0);
+    expect(second.map((finding) => [finding.audit?.rule, finding.status])).toEqual(dismissed.map((finding) => [finding.audit?.rule, "DISMISSED"]));
+  });
+
   it("keeps a violation known when unrelated wrappers appear", async () => {
     const faint = `<p><span ${FAINT}>Alpha</span></p>`;
     const first = await run(faint, "run-1");

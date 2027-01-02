@@ -13,16 +13,16 @@ import {
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
 import { captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
-import { findingRunIds, REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
+import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import { pressRecordedKey } from "./replayKeyPress.js";
-import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
+import { buildStepFailureFinding, describeStepSelector, recurAuditSighting, reconcileReplayFinding, type RunSighting } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
 import { captureFor, observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 import { settlePage } from "@silly-rabbit/driver";
 
-export { buildStepFailureFinding, reconcileReplayFinding };
+export { buildStepFailureFinding, reconcileReplayFinding, type RunSighting };
 
 export interface SessionReplayStepInput {
   page: Page;
@@ -32,6 +32,7 @@ export interface SessionReplayStepInput {
   judge: JudgeRunOptions;
   targetTimeoutMs?: number;
   accessibilityEnabled?: boolean;
+  runSightings?: Map<string, RunSighting>;
   getBaseline: (screenId: string) => Promise<Baseline | undefined>;
   getExistingFinding: (dedupKey: string) => Promise<Finding | undefined>;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -171,15 +172,21 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
 
   const now = new Date();
   const findings: Finding[] = [];
+  const runSightings = input.runSightings ?? new Map<string, RunSighting>();
   for (const draft of drafts) {
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
-    if (existing) {
-      if (draft.type !== "ACCESSIBILITY" || !findingRunIds(existing).includes(runId)) {
-        const isPartialRender = observation.isAccessibilityScanIncomplete || !isFullyRendered(observation);
-        const { evidence, audit, severity } = draft;
-        findings.push(recurFinding(existing, { runId, seenAt: now, evidence, audit, severity, isPartialRender }));
+    if (draft.type === "ACCESSIBILITY") {
+      const isPartialRender = observation.isAccessibilityScanIncomplete || !isFullyRendered(observation);
+      const { evidence, audit, severity } = draft;
+      const sighting = { runId, seenAt: now, evidence, audit, severity, isPartialRender };
+      const recurred = recurAuditSighting({ runSightings, dedupKey, existing, sighting });
+      if (recurred) {
+        findings.push(recurred);
+        continue;
       }
+    } else if (existing) {
+      findings.push(recurFinding(existing, { runId, seenAt: now, evidence: draft.evidence }));
       continue;
     }
 

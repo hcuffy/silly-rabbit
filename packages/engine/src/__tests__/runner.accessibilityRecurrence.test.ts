@@ -146,17 +146,28 @@ describe("runEngineLoop — accessibility recurrence", () => {
   });
 
   it("catches a swap between two elements that share a tag", async () => {
-    const baselined = await sight(["span @aaaaaaaa", "span @bbbbbbbb"]);
+    const baselined = await sight(["span @aaaaaaaa.11111111", "span @bbbbbbbb.22222222"]);
 
-    const swapped = await sight(["span @aaaaaaaa", "span @cccccccc"], { existingFindings: [baselined], runId: "run-2" });
+    const swapped = await sight(["span @aaaaaaaa.11111111", "span @cccccccc.33333333"], { existingFindings: [baselined], runId: "run-2" });
 
     expect(swapped).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
+  });
+
+  it("keeps a human confirmation on a finding that was not dismissed", async () => {
+    const baselined = await sight(["button"]);
+
+    const grown = await sight(["button", "button"], {
+      existingFindings: [{ ...baselined, humanVerdict: "confirmed_issue" }],
+      runId: "run-2",
+    });
+
+    expect(grown).toMatchObject({ status: "NEW", humanVerdict: "confirmed_issue" });
   });
 
   it("matches elements stored before identities were recorded", async () => {
     const baselined = await sight(["span", "span"]);
 
-    const repeated = await sight(["span @aaaaaaaa", "span @bbbbbbbb"], { existingFindings: [baselined], runId: "run-2" });
+    const repeated = await sight(["span @aaaaaaaa.11111111", "span @bbbbbbbb.22222222"], { existingFindings: [baselined], runId: "run-2" });
 
     expect(repeated.status).toBe("RECURRING");
   });

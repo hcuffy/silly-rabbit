@@ -91,7 +91,7 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
             selectorPath: node.target.flat(),
             tag: node.element?.localName ?? "element",
             attributes: Object.fromEntries(options.attributes.map((name) => [name, node.element?.getAttribute(name) ?? ""])),
-            context: node.element ? readContext(node.element) : { text: "", labels: [], ancestry: "", position: node.target.join(">") },
+            context: node.element ? readContext(node.element) : { text: "", labels: [], anchor: "", position: node.target.join(">") },
           })),
         }));
       },

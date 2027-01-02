@@ -4,31 +4,33 @@ import type { ScannedElement } from "./accessibilityTypes.js";
 const MAX_ATTRIBUTE_LENGTH = 60;
 const RELATIVE_URL_BASE = "http://relative.invalid";
 export const IDENTIFYING_ATTRIBUTES = ["id", "name", "type", "src", "href"];
-const DISTINGUISHING_ATTRIBUTES = ["id", "name", "src", "href"];
 const VOLATILE_VALUE = /[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|\d+/gi;
 
 export const ELEMENT_CONTEXT_READER = `(element) => {
-  const landmarks = new Set([
-    "main", "nav", "header", "footer", "aside", "section", "article", "form", "fieldset", "dialog",
-    "table", "tr", "td", "ul", "ol", "li", "a", "button", "label",
-  ]);
-  const ancestry = [];
+  const anchors = new Set(["main", "nav", "header", "footer", "aside", "section", "article", "form", "dialog", "body"]);
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
   const position = [];
-  for (let current = element; current; current = current.parentElement ?? current.getRootNode().host) {
+  let current = element;
+  let anchor = "";
+  while (current && !anchor) {
     const tag = current.localName;
-    if (current !== element && (current.id || landmarks.has(tag))) {
-      ancestry.push(tag + "#" + current.id);
-    }
     let index = 0;
     for (let sibling = current.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
-      index += sibling.localName === tag ? 1 : 0;
+      const isComparable = current === element || sibling.querySelector(element.localName);
+      index += sibling.localName === tag && isComparable ? 1 : 0;
     }
     position.push(tag + ":" + index);
+    current = parentOf(current);
+    if (current && (current.id || anchors.has(current.localName))) {
+      anchor = current.localName + "#" + current.id;
+    }
   }
+  const isCode = element.localName === "script" || element.localName === "style";
+  const ownText = isCode ? [] : Array.from(element.childNodes).filter((node) => node.nodeType === 3);
   return {
-    text: (element.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 200),
+    text: ownText.map((node) => node.textContent).join(" ").replace(/\\s+/g, " ").trim().slice(0, 200),
     labels: ["aria-label", "alt", "title", "value", "placeholder"].map((name) => element.getAttribute(name) ?? ""),
-    ancestry: ancestry.join(">"),
+    anchor,
     position: position.join(">"),
   };
 }`;
@@ -52,14 +54,15 @@ function describeAttribute(name: string, value: string): string {
   return `[${name}=${withoutQuery.slice(0, MAX_ATTRIBUTE_LENGTH)}]`;
 }
 
-function identityOf({ attributes, context }: ScannedElement): string {
-  const { text, labels, ancestry, position } = context;
-  const isAnonymous = !text && labels.every((label) => !label) && DISTINGUISHING_ATTRIBUTES.every((name) => !attributes[name]);
-  const stable = [text, ...labels, ancestry].map((value) => value.replace(VOLATILE_VALUE, "#"));
-  return createHash("sha256")
-    .update(JSON.stringify([...stable, isAnonymous ? position : ""]))
-    .digest("hex")
-    .slice(0, 8);
+function hashOf(values: readonly string[]): string {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex").slice(0, 8);
+}
+
+function identityOf({ context }: ScannedElement): string {
+  const { text, labels, anchor, position } = context;
+  const content = [text, ...labels].map((value) => value.replace(VOLATILE_VALUE, "#"));
+  const contentHash = content.some((value) => value) ? hashOf(content) : "-";
+  return `${contentHash}.${hashOf([anchor.replace(VOLATILE_VALUE, "#"), position])}`;
 }
 
 export function describeScannedElement(element: ScannedElement): string {
@@ -73,6 +76,6 @@ export function describeScannedElement(element: ScannedElement): string {
 export function exampleElements(elements: readonly string[], limit: number): string {
   return elements
     .slice(0, limit)
-    .map((element) => element.replace(/ @[0-9a-f]{8}$/, ""))
+    .map((element) => element.replace(/ @(?:[0-9a-f]{8}|-)\.[0-9a-f]{8}$/, ""))
     .join(", ");
 }

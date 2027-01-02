@@ -5,6 +5,7 @@ import {
   buildStepFailureFinding,
   executeSessionReplayStep,
   reconcileReplayFinding,
+  type RunSighting,
   type SessionReplayStepResult,
   type UsageTotals,
 } from "@silly-rabbit/explorer";
@@ -68,6 +69,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
   let stepsErrored = 0;
   let stepsSkipped = 0;
   const findings: Finding[] = [];
+  const runSightings = new Map<string, RunSighting>();
 
   /**
    * delete-cancel-spec.md §4 gap fix: reads real current status from Mongo, not a cached
@@ -89,6 +91,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       step,
       runId,
       charter,
+      runSightings,
       accessibilityEnabled: (deps.audit ?? resolveAuditConfig(process.env)).accessibilityEnabled,
       judge: { ...deps.judgeOptions, clientFactory: deps.judgeClientFactory },
       getBaseline,

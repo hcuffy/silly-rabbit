@@ -83,6 +83,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
 
   const checkOutcomes: CheckOutcome[] = [];
   const findings: Finding[] = [];
+  let isAccessibilityScanIncomplete = false;
 
   const persistFinding = async (finding: Finding): Promise<void> => {
     const persisted = await deps.findingRepo.upsert(finding);
@@ -101,6 +102,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
           evidence: finding.evidence,
           audit: finding.audit,
           severity: finding.type === "ACCESSIBILITY" ? finding.severity : undefined,
+          isPartialRender: finding.type === "ACCESSIBILITY" && isAccessibilityScanIncomplete,
         })
       : finding;
     if (findingToPersist.status === "DISMISSED") {
@@ -134,7 +136,12 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
   };
 
   if (resolveAuditConfig(process.env).accessibilityEnabled) {
-    for (const finding of await executeAccessibilityCheck({ page, runId, featureId })) {
+    const scan = await executeAccessibilityCheck({ page, runId, featureId });
+    isAccessibilityScanIncomplete = scan.isIncomplete;
+    if (isAccessibilityScanIncomplete) {
+      await deps.testRunRepo.update(testRunId, { isAccessibilityScanIncomplete });
+    }
+    for (const finding of scan.findings) {
       await recordFinding(finding);
     }
     await persistProgress();

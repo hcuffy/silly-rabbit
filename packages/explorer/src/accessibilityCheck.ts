@@ -1,5 +1,5 @@
 import { attachAccessibilityAudit, attachCapture, captureObservation } from "@silly-rabbit/driver";
-import { computeDedupKey, deriveScreenId, runOracle } from "@silly-rabbit/engine";
+import { computeDedupKey, deriveScreenId, isFullyRendered, runOracle } from "@silly-rabbit/engine";
 import type { Finding } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
@@ -10,11 +10,16 @@ interface AccessibilityCheckInput {
   featureId: string;
 }
 
-export async function executeAccessibilityCheck({ page, runId, featureId }: AccessibilityCheckInput): Promise<Finding[]> {
+export interface AccessibilityCheckResult {
+  findings: Finding[];
+  isIncomplete: boolean;
+}
+
+export async function executeAccessibilityCheck({ page, runId, featureId }: AccessibilityCheckInput): Promise<AccessibilityCheckResult> {
   const observation = await captureObservation(page, attachCapture(page, attachAccessibilityAudit(page)));
   const { screenId } = deriveScreenId(observation);
   const now = new Date();
-  return runOracle(observation, screenId)
+  const findings: Finding[] = runOracle(observation, screenId)
     .filter((draft) => draft.type === "ACCESSIBILITY")
     .map((draft) => ({
       id: randomUUID(),
@@ -31,4 +36,5 @@ export async function executeAccessibilityCheck({ page, runId, featureId }: Acce
       createdAt: now,
       updatedAt: now,
     }));
+  return { findings, isIncomplete: observation.isAccessibilityScanIncomplete === true || !isFullyRendered(observation) };
 }
