@@ -1,7 +1,15 @@
 import type { ActionStep } from "@silly-rabbit/format";
-import { assertAllowedUrl, assertNotProductionUrl } from "@silly-rabbit/shared";
+import { assertAllowedUrl, assertNotDestructive, assertNotProductionUrl } from "@silly-rabbit/shared";
+import { toNavigationAction } from "../agent/guardDestinations.js";
 import { runAssertion, type AssertionContext, type StepEvidence } from "./assertions.js";
-import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, isActivationKey } from "./guards.js";
+import {
+  assertActivationIsSafe,
+  assertClickIsSafe,
+  assertKeyIsPermitted,
+  assertKeyPressIsSafe,
+  assertOptionIsSafe,
+  isActivationKey,
+} from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
 
 export interface StepContext extends AssertionContext {
@@ -21,6 +29,7 @@ async function navigate(context: StepContext, path: string, evidence: StepEviden
   evidence.url = destination;
   assertAllowedUrl(destination, context.allowedHosts);
   assertNotProductionUrl(destination, context.productionUrlPatterns);
+  assertNotDestructive(toNavigationAction(destination));
   await context.page.goto(destination, { waitUntil: "load", timeout: context.navigationTimeoutMs });
 }
 
@@ -54,6 +63,7 @@ export async function performStep(context: StepContext, step: ActionStep, eviden
     await locator.fill(step.type.value, options);
   } else if ("select" in step) {
     const { locator } = await locate(context, { kind: "select", name: step.select.target }, evidence);
+    assertOptionIsSafe(step.select.option);
     await locator.selectOption({ label: step.select.option }, options);
   } else if ("press" in step) {
     await press(context, step, evidence);

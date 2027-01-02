@@ -37,6 +37,7 @@ import {
 import { parseSafetyConfirmTimeoutMs } from "./safetyConfirmation.js";
 import { resolveSessionSecret } from "./sessionSecret.js";
 import { failStaleRuns } from "./staleRuns.js";
+import { listenOnConfiguredHost } from "./listen.js";
 
 const SHUTDOWN_RUN_DRAIN_TIMEOUT_MS = 10_000;
 const BYTES_PER_MB = 1024 * 1024;
@@ -226,7 +227,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
 
-  await app.listen({ port, host: "0.0.0.0" });
+  await listenOnConfiguredHost(app, port);
   console.log(`Silly Rabbit backend ready at http://localhost:${port}`);
 }
 

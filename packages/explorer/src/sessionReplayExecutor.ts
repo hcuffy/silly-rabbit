@@ -16,7 +16,7 @@ import { attachCapture, captureConfirmed, captureObservation, type ActionDescrip
 import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
-import { pressRecordedKey } from "./replayKeyPress.js";
+import { guardReplayElement, pressRecordedKey } from "./replayKeyPress.js";
 import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
 import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
@@ -77,6 +77,7 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
       return { status: "drift", findings: [buildStepFailureFinding(input, "recorded navigate step has no URL")] };
     }
     await input.onBeforeNavigate?.(step.value);
+    await input.onBeforeAction?.({ role: "navigation", accessibleName: "", targetUrl: step.value });
     await page.goto(step.value);
     return undefined;
   }
@@ -115,7 +116,7 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
   if (step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
     return { status: "drift", findings: [buildStepFailureFinding(input, describeUnguardable(step))] };
   }
-  await input.onBeforeAction?.({ role: step.role, accessibleName: step.accessibleName });
+  await guardReplayElement(locator, { role: step.role, accessibleName: step.accessibleName }, input.onBeforeAction);
   await applyElementAction(locator, input);
 
   return undefined;

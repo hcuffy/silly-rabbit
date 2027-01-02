@@ -143,6 +143,7 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
   if (href) {
     const sectionUrl = new URL(href, page.url()).toString();
     await options.onBeforeNavigate?.(sectionUrl);
+    await options.onBeforeAction?.({ role, accessibleName: matchedLabel, targetUrl: sectionUrl });
     await locator.click();
     await settlePage(page);
     return { sectionUrl, matchedLabel, matchSource, llmConfidence };

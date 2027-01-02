@@ -9,6 +9,7 @@ import {
 } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
 import { readFocusedGuardTarget, readLocatorGuardTarget, readPointGuardTarget, type GuardTarget } from "./guardLabels.js";
+import { readLocatorDestinations, toNavigationAction } from "./guardDestinations.js";
 import { EXCLUDED_ROUTE_DETAIL, leaveExcludedRoute } from "./excludedRoute.js";
 import { assertScenarioTargets, isTargetAllowlistActive } from "./scenarioGuard.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
@@ -40,7 +41,25 @@ async function guardLocator(context: ActionContext, descriptor: ActionDescriptor
       await context.onBeforeAction?.({ role: descriptor.role, accessibleName: label });
     }
   }
+  await guardDestinations(context, await readLocatorDestinations(locator));
   assertScenarioTargets(context.allowedActions, [target]);
+}
+
+async function guardDestinations(context: ActionContext, destinations: readonly string[]): Promise<void> {
+  for (const destination of destinations) {
+    await context.onBeforeAction?.(toNavigationAction(destination));
+  }
+}
+
+async function guardSelection(context: ActionContext, option: string, locator: Locator): Promise<void> {
+  await guardScenarioOnly(context, locator);
+  await context.onBeforeAction?.({ role: "option", accessibleName: option });
+  const value = await locator.evaluate(
+    (element, label) => Array.from((element as HTMLSelectElement).options ?? []).find((candidate) => candidate.label === label)?.value,
+    option,
+  );
+  const valueDestinations = value && /^(?:\/|https?:)/i.test(value) ? [new URL(value, context.page.url()).href] : [];
+  await guardDestinations(context, [...valueDestinations, ...(await readLocatorDestinations(locator))]);
 }
 
 async function guardScenarioOnly(context: ActionContext, locator: Locator): Promise<void> {
@@ -51,11 +70,9 @@ async function guardScenarioOnly(context: ActionContext, locator: Locator): Prom
 
 async function guardKeyPress(context: ActionContext, key: string): Promise<void> {
   const activatesControl = key === "Enter" || key === "Space";
-  if (!activatesControl && !isTargetAllowlistActive(context.allowedActions)) {
-    return;
-  }
   const target = await readFocusedGuardTarget(context.page, activatesControl ? (key === "Enter" ? "focusedEnter" : "focusedSpace") : "focusedKey");
   await guardLabels(context, target?.labels ?? []);
+  await guardDestinations(context, target?.destinations ?? []);
   assertScenarioTargets(context.allowedActions, target ? [target, ...target.effectTargets] : undefined);
 }
 
@@ -75,6 +92,7 @@ async function clickAtCoordinates(context: ActionContext, x: number, y: number):
   }
   const target: GuardTarget | undefined = await readPointGuardTarget(context.page, x, y);
   await guardLabels(context, target?.labels ?? [""]);
+  await guardDestinations(context, target?.destinations ?? []);
   assertScenarioTargets(context.allowedActions, target ? [target] : undefined);
   await context.page.mouse.click(x, y);
 }
@@ -86,6 +104,7 @@ async function navigateWithinOrigin(context: ActionContext, path: string): Promi
     throw new AgentActionError(`navigation to ${destination.origin} is outside the target origin`);
   }
   await context.onBeforeNavigate?.(destination.toString());
+  await guardDestinations(context, [destination.toString()]);
   await context.page.goto(destination.toString(), { waitUntil: "load", timeout: context.actionTimeoutMs * 4 });
 }
 
@@ -106,7 +125,7 @@ async function performAction(context: ActionContext, action: AgentAction): Promi
     }
     case "select": {
       const locator = await resolveTarget(page, action.target, actionTimeoutMs);
-      await guardScenarioOnly(context, locator);
+      await guardSelection(context, action.option, locator);
       await locator.selectOption({ label: action.option }, { timeout: actionTimeoutMs });
       return;
     }

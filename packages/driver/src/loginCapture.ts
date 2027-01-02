@@ -24,7 +24,8 @@ export interface LoginCaptureSession {
 export class LoginCaptureLaunchError extends Error {
   constructor(cause: unknown) {
     super(
-      "Could not open a browser window on the server. Check that Chromium is installed (npx playwright install chromium) and that the server " +
+      "Could not open a browser window on the server. Check that Chromium is installed " +
+        "(pnpm --filter driver exec playwright install chromium) and that the server " +
         "has a display, or add a storageState file to STORAGE_STATE_DIR instead. The server log has the underlying error.",
       { cause },
     );

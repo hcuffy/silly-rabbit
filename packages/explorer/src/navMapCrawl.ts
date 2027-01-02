@@ -61,11 +61,11 @@ export async function visitEntry(page: Page, entry: { role: string; label: strin
   }
 
   const href = await locator.getAttribute("href");
-  if (href) {
-    const targetUrl = new URL(href, page.url()).toString();
+  const targetUrl = href ? new URL(href, page.url()).toString() : undefined;
+  if (targetUrl) {
     await options.onBeforeNavigate?.(targetUrl);
   }
-  await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label });
+  await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label, targetUrl });
   await locator.click();
   await settlePage(page);
   return true;

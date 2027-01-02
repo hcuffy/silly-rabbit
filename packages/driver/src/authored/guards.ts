@@ -1,5 +1,6 @@
 import { assertNotDestructive, SafetyViolation } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
+import { readLocatorDestinations, toNavigationAction } from "../agent/guardDestinations.js";
 import { readFocusedGuardTarget, readLocatorGuardTarget } from "../agent/guardLabels.js";
 import { PERMITTED_KEY_PATTERN } from "../agent/actionExecutor.js";
 import { AuthoredTestError } from "./errors.js";
@@ -15,9 +16,20 @@ function assertLabelsAreSafe(labels: readonly string[]): void {
   }
 }
 
+function assertDestinationsAreSafe(destinations: readonly string[]): void {
+  for (const destination of destinations) {
+    assertNotDestructive(toNavigationAction(destination));
+  }
+}
+
+export function assertOptionIsSafe(option: string): void {
+  assertNotDestructive({ role: "option", accessibleName: option });
+}
+
 export async function assertClickIsSafe(locator: Locator, targetText: string): Promise<void> {
   const target = await readLocatorGuardTarget(locator, "element");
   assertLabelsAreSafe([targetText, target.name, ...target.labels]);
+  assertDestinationsAreSafe(await readLocatorDestinations(locator));
 }
 
 export function assertKeyIsPermitted(key: string): void {
@@ -34,6 +46,7 @@ export async function assertActivationIsSafe(locator: Locator, targetText?: stri
   const target = await readLocatorGuardTarget(locator, "element");
   if (!FIELD_ROLES.has(target.role)) {
     assertLabelsAreSafe([targetText ?? "", target.name, ...target.labels]);
+    assertDestinationsAreSafe(await readLocatorDestinations(locator));
   }
 }
 
@@ -61,5 +74,6 @@ export async function assertKeyPressIsSafe(page: Page, key: string): Promise<voi
   for (const label of target?.labels ?? []) {
     assertNotDestructive({ role: GUARDED_ROLE, accessibleName: label });
   }
+  assertDestinationsAreSafe(target?.destinations ?? []);
   await assertFocusedElementIsSafe(page);
 }

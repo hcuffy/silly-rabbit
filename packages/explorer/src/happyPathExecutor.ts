@@ -1,5 +1,5 @@
 import { computeDedupKey, deriveFingerprint, deriveScreenId, DEFAULT_CONFIDENCE_THRESHOLD, type FindingDraft } from "@silly-rabbit/engine";
-import { attachCapture, captureObservation, type ActionDescriptor } from "@silly-rabbit/driver";
+import { attachCapture, captureObservation, readLocatorDestinations, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { Check, CheckOutcome, Finding, ResearchInventory, SectionElement } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
@@ -92,13 +92,6 @@ export function resolveActionButton(research: ResearchInventory, check: Check): 
   return described ? resolveFoundButton(described) : { status: "unresolved" };
 }
 
-async function resolveFormActionUrl(page: Page, buttonLocator: ReturnType<Page["getByRole"]>): Promise<string | undefined> {
-  const formAction = await buttonLocator
-    .evaluate((element) => (element as HTMLElement).closest("form")?.getAttribute("action") ?? undefined)
-    .catch(() => undefined);
-  return formAction ? new URL(formAction, page.url()).toString() : undefined;
-}
-
 export async function performResolvedActionClick(
   page: Page,
   buttonResolution: ActionButtonResolution,
@@ -110,13 +103,15 @@ export async function performResolvedActionClick(
   const actionButton = buttonResolution.element;
   const buttonLocator = locateByName(page, actionButton.role as PlaywrightRole, actionButton.accessibleName);
 
-  const formActionUrl = await resolveFormActionUrl(page, buttonLocator);
-  if (formActionUrl) {
-    await callbacks.onBeforeNavigate?.(formActionUrl);
+  const destinations = await readLocatorDestinations(buttonLocator).catch(() => []);
+  for (const destination of destinations) {
+    await callbacks.onBeforeNavigate?.(destination);
   }
 
   const action: ActionDescriptor = { role: actionButton.role, accessibleName: actionButton.accessibleName };
-  await callbacks.onBeforeAction?.(action);
+  for (const targetUrl of destinations.length > 0 ? destinations : [undefined]) {
+    await callbacks.onBeforeAction?.({ ...action, targetUrl });
+  }
   await buttonLocator.click();
 }
 
