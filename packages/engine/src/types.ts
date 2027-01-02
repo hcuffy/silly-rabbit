@@ -20,6 +20,7 @@ export interface CapturedObservation {
   renderPending?: boolean;
   screenshotBuffer?: Buffer;
   auditSignals?: AuditSignal[];
+  isAccessibilityScanIncomplete?: boolean;
   headerCheckedRoutes?: string[];
   performanceSample?: PagePerformanceSample;
 }
