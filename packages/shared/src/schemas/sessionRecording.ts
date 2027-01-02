@@ -3,13 +3,14 @@ import { z } from "zod";
 export const REDACTED_PASSWORD_VALUE = "[REDACTED]";
 
 export const SessionRecordingStepSchema = z.object({
-  action: z.enum(["click", "fill", "check", "select", "navigate"]),
+  action: z.enum(["click", "fill", "check", "select", "navigate", "press"]),
   selectorStrategy: z.enum(["role", "css"]),
   role: z.string().optional(),
   accessibleName: z.string().optional(),
   cssSelector: z.string().optional(),
   value: z.string().optional(),
   values: z.array(z.string()).optional(),
+  pageIndex: z.number().int().positive().optional(),
   timestampOffsetMs: z.number(),
 });
 
