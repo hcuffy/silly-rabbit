@@ -4,6 +4,7 @@ import { MOCK_BASE_URL } from "../mock/constants.js";
 import { installMockTarget } from "../mock/routes.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { createAiVerifier } from "./aiVerifier.js";
 import { ARTIFACT_MODES, type ArtifactOptions } from "./artifacts.js";
 import { resolveStorageStateDirectory } from "../storageStateStore.js";
 import { loadSuite } from "./loadSuite.js";
@@ -87,6 +88,7 @@ export async function runAuthoredTests(request: AuthoredTestRequest): Promise<Ex
   const allowedHosts = parseAllowedDomains(environment.ALLOWED_DOMAINS);
   return runSuite(suite, {
     ...run,
+    aiVerifier: createAiVerifier(environment),
     baseUrl: targetBaseUrl || MOCK_BASE_URL,
     allowedHosts: targetBaseUrl ? allowedHosts : [...allowedHosts, new URL(MOCK_BASE_URL).host],
     productionUrlPatterns: parseProductionUrlPatterns(environment.PROD_URL_PATTERNS),

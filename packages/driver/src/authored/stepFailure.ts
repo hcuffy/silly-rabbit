@@ -21,6 +21,18 @@ function describeAssertion(assertion: Extract<ActionStep, { assert: unknown }>["
   if ("count" in assertion) {
     return { target: describeNamed(assertion.count), expected: `${assertion.count.n} matching elements` };
   }
+  if ("containsText" in assertion) {
+    return { target: describeNamed(assertion.containsText), expected: "visible as part of the page text" };
+  }
+  if ("value" in assertion) {
+    return { target: describeNamed(assertion.value.target), expected: `value "${assertion.value.equals}"` };
+  }
+  if ("state" in assertion) {
+    return { target: describeNamed(assertion.state.target), expected: assertion.state.is };
+  }
+  if ("axe" in assertion) {
+    return { target: "page", expected: "no accessibility violations" };
+  }
   return { target: "page", expected: assertion.ai };
 }
 
@@ -64,7 +76,8 @@ function describeModifiers(step: ActionStep): string {
 }
 
 function describeActual(message: string): string {
-  const received = /^\s*Received[^:\n]*:\s*(.+)$/m.exec(message)?.[1];
+  const found = /^Actual: (.+)$/m.exec(message)?.[1];
+  const received = found ?? /^\s*Received[^:\n]*:\s*(.+)$/m.exec(message)?.[1];
   return received ?? message.split("\n")[0] ?? message;
 }
 

@@ -67,6 +67,8 @@ export interface ExecutedTest {
   warnings?: string[];
   isSafetyViolation?: boolean;
   authProfile?: string;
+  allowHttpStatuses?: number[];
+  allowPageErrors?: string[];
   durationMs?: number;
   startUrl: string;
   baseUrl?: string;

@@ -48,6 +48,7 @@ export interface EngineLoopInput {
   maxLlmCalls?: number;
   maxUsdPerRun?: number;
   audit?: AuditCategoryToggles;
+  ignoredTextPatterns?: readonly RegExp[];
 }
 
 export interface EngineLoopOutput {

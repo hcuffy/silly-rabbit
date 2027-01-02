@@ -16,7 +16,7 @@ function pickKind(keys: string[], shapes: Record<string, z.ZodType>): string[] {
 function validateAssert(value: unknown, path: PathSegment[]): PathIssue[] {
   const assertPath = [...path, "assert"];
   if (!isPlainObject(value)) {
-    return [{ path: assertPath, message: `expected an assertion such as visible, notVisible, url, count or ai` }];
+    return [{ path: assertPath, message: `expected an assertion such as ${Object.keys(ASSERT_KINDS).join(", ")}` }];
   }
   const keys = Object.keys(value);
   const kinds = keys.filter((key) => Object.hasOwn(ASSERT_KINDS, key));

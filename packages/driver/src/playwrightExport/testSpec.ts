@@ -4,6 +4,7 @@ import { AuthoredTestError } from "../authored/errors.js";
 import { modifiersOf } from "../authored/modifiers.js";
 import type { ExecutedTest, ExecutedTestStep, TargetModifiers } from "../authored/types.js";
 import { environmentValue, literal, renderSpec } from "./code.js";
+import { noFailuresLines, watchFailureLines } from "./failureGuards.js";
 import { locatorCode, scopeCode } from "./locatorCode.js";
 import { createUrlWriter, type UrlWriter } from "./urls.js";
 
@@ -12,6 +13,11 @@ interface AssertionLineRequest {
   modifiers: TargetModifiers;
   writeUrl: UrlWriter;
 }
+
+const STATE_MATCHERS = { checked: "toBeChecked()", unchecked: "not.toBeChecked()", disabled: "toBeDisabled()", enabled: "toBeEnabled()" };
+const CONTROL_VALUE_READER =
+  '(element) => (element instanceof HTMLSelectElement ? Array.from(element.selectedOptions, (option) => option.label).join(", ") : ' +
+  '"value" in element ? String(element.value) : (element.textContent ?? "").trim())';
 
 function requireScopeLine(modifiers: TargetModifiers, line: string): string {
   const scope = scopeCode(modifiers);
@@ -33,6 +39,20 @@ function assertionLine(step: ExecutedTestStep, request: AssertionLineRequest): s
   if ("count" in assertion) {
     const line = `await expect(${locatorCode(step, { target: assertion.count, modifiers })}).toHaveCount(${assertion.count.n});`;
     return assertion.count.n === 0 ? requireScopeLine(modifiers, line) : line;
+  }
+  if ("containsText" in assertion) {
+    return `await expect(${locatorCode(step, { target: assertion.containsText, modifiers })}.first()).toBeVisible();`;
+  }
+  if ("value" in assertion) {
+    const target = locatorCode(step, { target: assertion.value.target, modifiers });
+    return `await expect.poll(() => ${target}.evaluate(${CONTROL_VALUE_READER})).toBe(${literal(assertion.value.equals)});`;
+  }
+  if ("state" in assertion) {
+    const target = locatorCode(step, { target: assertion.state.target, modifiers });
+    return `await expect(${target}).${STATE_MATCHERS[assertion.state.is]};`;
+  }
+  if ("axe" in assertion) {
+    throw new AuthoredTestError(`assert.axe cannot be exported to Playwright (step ${step.index + 1})`);
   }
   throw new AuthoredTestError(`assert.ai cannot be exported to Playwright (step ${step.index + 1}: "${assertion.ai}")`);
 }
@@ -84,5 +104,7 @@ export function exportTestToPlaywrightSpec(executed: ExecutedTest): string {
     return stepLine(step, template, writeUrl);
   });
   const use = executed.authProfile === undefined ? undefined : `test.use({ storageState: ${environmentValue("STORAGE_STATE")} });`;
-  return renderSpec({ title: nameTemplate, baseOrigin, fixtures: ["page"], body, use });
+  const { allowHttpStatuses: allowedStatuses, allowPageErrors: allowedPageErrors } = executed;
+  const guarded = [...watchFailureLines({ minimumStatus: 400, allowedStatuses, allowedPageErrors }), ...body, ...noFailuresLines()];
+  return renderSpec({ title: nameTemplate, baseOrigin, fixtures: ["page"], body: guarded, use });
 }

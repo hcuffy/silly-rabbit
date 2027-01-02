@@ -7,6 +7,7 @@ export * from "./budgetedClient.js";
 export * from "./dedup.js";
 export * from "./diffCeiling.js";
 export * from "./fingerprint.js";
+export * from "./ignoredText.js";
 export * from "./judge.js";
 export * from "./judgePrompt.js";
 export * from "./mask.js";

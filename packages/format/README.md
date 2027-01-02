@@ -41,4 +41,31 @@ The patterns are in `src/secretScan.ts`, with tests in `src/__tests__/parseHarde
 
 ## Step kinds
 
-`navigate`, `click`, `type`, `select`, `hover`, `press`, `wait` (at most 10,000 ms), `assert` (`visible`, `notVisible`, `url`, `count`, `ai`) and `module`. The keys `act`, `if` and `while` are reserved and rejected with a Phase 2 message.
+`navigate`, `click`, `type`, `select`, `hover`, `press`, `wait` (at most 10,000 ms), `assert` (see [Assertions](#assertions)) and `module`. The keys `act`, `if` and `while` are reserved and rejected with a Phase 2 message.
+
+## Assertions
+
+| Assertion                              | Passes when                                                          |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `visible: text` or `{ role, name }`    | an element with exactly that text, or that role and name, is visible |
+| `notVisible: text` or `{ role, name }` | nothing visible matches. Text matches partially and ignores case     |
+| `containsText: text`                   | visible text contains it, ignoring case                              |
+| `url: /path`                           | the page URL equals it                                               |
+| `count: { role, name, n }`             | exactly `n` visible elements match                                   |
+| `value: { target, equals }`            | the control holds that value; for a select, the option label         |
+| `state: { target, is }`                | the control is `checked`, `unchecked`, `disabled` or `enabled`       |
+| `axe: { minImpact, disableRules }`     | the main frame has no WCAG violation at or above `minImpact`         |
+| `ai: statement`                        | the configured AI provider judges the statement true                 |
+
+`within` and `frame` apply to `visible`, `notVisible`, `count`, `containsText`, `value` and `state`.
+
+## Failure signals
+
+A test fails on any HTTP response with status 400 or higher and on any uncaught page error. To expect one, opt in at the top of the test file:
+
+```yaml
+allowHttpStatuses: [401, 404]
+allowPageErrors: ["ResizeObserver loop"]
+```
+
+`allowHttpStatuses` takes codes from 400 to 599. `allowPageErrors` takes substrings of the error message.

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { evaluateBaseline } from "./baselineComparison.js";
 import { findPageBaseline } from "./baselineStates.js";
+import { readIgnoredTextPatterns } from "./ignoredText.js";
 import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered, isLearnableAsBaseline } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
@@ -10,7 +11,8 @@ import { readHeaderCoverage, withAffectedRoutes } from "./audit/headerRoutes.js"
 import { recurFinding } from "./recurrence.js";
 import { resolveStaleScreenFindings } from "./screenResolution.js";
 import { originOf } from "./audit/urlRedaction.js";
-import { computeDedupKey, isAuditFindingType } from "./dedup.js";
+import { isAuditFindingType } from "./dedup.js";
+import { matchExistingFinding } from "./findingMatch.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { runJudge, type JudgeOutcome, type JudgeRunOptions } from "./judge.js";
 import { memoizeJudgeVideoSource, mergeJudgeEvidence } from "./judgeMedia.js";
@@ -108,6 +110,7 @@ async function buildFinding({ draft, dedupKey, runId, now, context }: BuildFindi
 
 export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopOutput> {
   const now = new Date();
+  const ignoredTextPatterns = input.ignoredTextPatterns ?? readIgnoredTextPatterns(process.env);
   const baselineByScreen = new Map(input.existingBaselines.map((b) => [b.screenId, b]));
   const findingByDedupKey = new Map(input.existingFindings.map((f) => [f.dedupKey, f]));
   const budget = BudgetTracker.fromCaps({ maxLlmCalls: input.maxLlmCalls, maxUsdPerRun: input.maxUsdPerRun });
@@ -155,6 +158,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         runId: input.runId,
         now,
         isLearnable: isLearnableAsBaseline(observation),
+        ignoredTextPatterns,
       });
       if (draft) {
         drafts.push(draft);
@@ -180,7 +184,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const thisScreenDedupKeys = dedupKeysByScreen.get(screenId) ?? new Set<string>();
     dedupKeysByScreen.set(screenId, thisScreenDedupKeys);
     for (const draft of drafts) {
-      const dedupKey = computeDedupKey(draft);
+      const { dedupKey, existing } = matchExistingFinding({ draft, findingByDedupKey, ignoredTextPatterns });
       if (isAuditFindingType(draft.type)) {
         if (seenAuditDedupKeys.has(dedupKey)) {
           continue;
@@ -190,7 +194,6 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         thisScreenDedupKeys.add(dedupKey);
       }
 
-      const existing = findingByDedupKey.get(dedupKey);
       const sighted = existing
         ? recurFinding(existing, {
             runId: input.runId,

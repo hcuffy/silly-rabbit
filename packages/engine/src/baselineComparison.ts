@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
 import type { Baseline } from "@silly-rabbit/shared";
 import { addMissingText, isApprovedState, learnBaselineState, selectComparisonState, type LearnBaselineStateInput } from "./baselineStates.js";
+import { describeChangedRegions } from "./changedRegions.js";
 import type { FingerprintResult } from "./fingerprint.js";
+import { ignoreText, ignoreTextInBaseline } from "./ignoredText.js";
 import type { FindingDraft } from "./types.js";
 
 export interface BaselineComparisonInput {
@@ -9,6 +10,7 @@ export interface BaselineComparisonInput {
   current: FingerprintResult;
   baseline: Baseline;
   pageId?: string;
+  ignoredTextPatterns?: readonly RegExp[];
 }
 
 export interface BaselineComparison {
@@ -19,6 +21,7 @@ export interface BaselineComparison {
 export interface EvaluateBaselineInput extends LearnBaselineStateInput {
   isLearnable: boolean;
   pageBaseline?: Baseline;
+  ignoredTextPatterns?: readonly RegExp[];
 }
 
 export interface BaselineEvaluation {
@@ -26,11 +29,14 @@ export interface BaselineEvaluation {
   updatedBaseline?: Baseline;
 }
 
-function buildDivergenceDraft({ screenId, current, baseline, pageId = baseline.pageId }: BaselineComparisonInput): FindingDraft {
+function buildDivergenceDraft(input: BaselineComparisonInput): FindingDraft {
+  const { screenId, current, baseline, pageId = baseline.pageId, ignoredTextPatterns = [] } = input;
   const { ariaSnapshotMasked, fingerprint, textSnapshot, entityKey } = current;
   const entity = entityKey === undefined ? {} : { entityKey };
   const approved = selectComparisonState(baseline, current);
-  const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
+  const comparedBefore = ignoreText(approved.textSnapshot, ignoredTextPatterns);
+  const comparedAfter = ignoreText(textSnapshot, ignoredTextPatterns);
+  const isTextChanged = comparedBefore !== undefined && comparedBefore !== comparedAfter;
   const comparison = isTextChanged
     ? {
         ariaSnapshot: textSnapshot,
@@ -42,7 +48,7 @@ function buildDivergenceDraft({ screenId, current, baseline, pageId = baseline.p
       }
     : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint, ...entity };
   const evidence = { ...comparison, ...(pageId === undefined ? {} : { pageId }) };
-  const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
+  const textSignature = isTextChanged ? `:${describeChangedRegions(comparedBefore, comparedAfter)}` : "";
 
   return {
     screenId,
@@ -54,8 +60,9 @@ function buildDivergenceDraft({ screenId, current, baseline, pageId = baseline.p
 }
 
 export function compareWithBaseline(input: BaselineComparisonInput): BaselineComparison {
-  const { current, baseline } = input;
-  if (isApprovedState(baseline, current)) {
+  const { current, baseline, ignoredTextPatterns = [] } = input;
+  const comparedCurrent = { ...current, textSnapshot: ignoreText(current.textSnapshot, ignoredTextPatterns) };
+  if (isApprovedState(ignoreTextInBaseline(baseline, ignoredTextPatterns), comparedCurrent)) {
     return {};
   }
   const upgradedBaseline = addMissingText(baseline, current);
@@ -63,13 +70,13 @@ export function compareWithBaseline(input: BaselineComparisonInput): BaselineCom
 }
 
 export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
-  const { existing, pageBaseline, screenId, pageId, current, runId, isLearnable } = input;
+  const { existing, pageBaseline, screenId, pageId, current, runId, isLearnable, ignoredTextPatterns } = input;
   if (existing && existing.runId !== runId) {
-    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, pageId, current, baseline: existing });
+    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, pageId, current, baseline: existing, ignoredTextPatterns });
     return { draft, updatedBaseline: isLearnable ? upgradedBaseline : undefined };
   }
   if (!existing && pageBaseline && screenId !== pageId) {
-    return { draft: buildDivergenceDraft({ screenId, pageId, current, baseline: pageBaseline }) };
+    return { draft: buildDivergenceDraft({ screenId, pageId, current, baseline: pageBaseline, ignoredTextPatterns }) };
   }
   return { updatedBaseline: isLearnable ? learnBaselineState(input) : undefined };
 }
