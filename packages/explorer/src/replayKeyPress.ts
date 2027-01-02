@@ -1,8 +1,8 @@
-import type { ActionDescriptor } from "@silly-rabbit/driver";
+import { readLocatorDestinations, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { Locator } from "playwright";
 
 async function readImplicitSubmitAction(locator: Locator): Promise<ActionDescriptor | undefined> {
-  const submitName = await locator.evaluate((element) => {
+  const submit = await locator.evaluate((element) => {
     const form = element instanceof HTMLInputElement || element instanceof HTMLSelectElement ? element.form : null;
     if (!form) {
       return undefined;
@@ -16,7 +16,8 @@ async function readImplicitSubmitAction(locator: Locator): Promise<ActionDescrip
     }
     const namedElements = [submitter, ...submitter.querySelectorAll("*")];
     const labelledByIds = namedElements.flatMap((node) => node.getAttribute("aria-labelledby")?.split(/\s+/) ?? []);
-    return [
+    const action = submitter.getAttribute("formaction") ?? form.getAttribute("action");
+    const name = [
       ...labelledByIds.map((id) => root.getElementById(id)?.textContent),
       ...Array.from(submitter.labels ?? [], (label) => label.textContent),
       ...namedElements.flatMap((node) => [node.getAttribute("aria-label"), node.getAttribute("alt"), node.getAttribute("title")]),
@@ -26,11 +27,12 @@ async function readImplicitSubmitAction(locator: Locator): Promise<ActionDescrip
       .map((part) => part?.replace(/\s+/g, " ").trim())
       .filter(Boolean)
       .join(" ");
+    return { name, targetUrl: action ? new URL(action, element.ownerDocument.baseURI).href : undefined };
   });
-  if (submitName === "") {
+  if (submit?.name === "") {
     throw new Error("Enter would submit through a button with no accessible name to check against the destructive-action guard");
   }
-  return submitName === undefined ? undefined : { role: "button", accessibleName: submitName };
+  return submit === undefined ? undefined : { role: "button", accessibleName: submit.name, targetUrl: submit.targetUrl };
 }
 
 export async function pressRecordedKey(
@@ -44,4 +46,15 @@ export async function pressRecordedKey(
     await onBeforeAction?.(submitAction);
   }
   await locator.press(key);
+}
+
+export async function guardReplayElement(
+  locator: Locator,
+  action: ActionDescriptor,
+  onBeforeAction: ((action: ActionDescriptor) => Promise<void> | void) | undefined,
+): Promise<void> {
+  await onBeforeAction?.(action);
+  for (const targetUrl of await readLocatorDestinations(locator)) {
+    await onBeforeAction?.({ ...action, targetUrl });
+  }
 }

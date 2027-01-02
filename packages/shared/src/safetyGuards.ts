@@ -13,6 +13,7 @@ export class SafetyViolation extends Error {
 export interface ActionDescriptor {
   role: string;
   accessibleName: string;
+  targetUrl?: string;
 }
 
 export function parseAllowedDomains(environmentValue: string | undefined): string[] {
@@ -31,8 +32,17 @@ export function parseProductionUrlPatterns(environmentValue: string | undefined)
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter((entry) => entry.length > 0)
-    .map((hostname) => new RegExp(`^${escapeRegExpChars(hostname)}$`, "i"));
+    .map(toHostPattern);
 }
+
+function toHostPattern(entry: string): RegExp {
+  if (entry.startsWith("*.")) {
+    return new RegExp(`^(?:[^.]+\\.)+${escapeRegExpChars(entry.slice(2))}$`, "i");
+  }
+  return new RegExp(`^(?:www\\.)?${escapeRegExpChars(entry)}$`, "i");
+}
+
+const BUILT_IN_PRODUCTION_HOST_PATTERN = /(?:^|\.)(?:prod|production)(?=\.|:|$)/i;
 
 export const DEFAULT_DESTRUCTIVE_PATTERNS: readonly string[] = [
   "delete",
@@ -50,6 +60,10 @@ export const DEFAULT_DESTRUCTIVE_PATTERNS: readonly string[] = [
   "archive",
   "deactivate",
   "revoke",
+  "destroy",
+  "refund",
+  "checkout",
+  "purge",
   "terminate",
   "close account",
   "unsubscribe",
@@ -129,7 +143,9 @@ export function assertAllowedUrl(url: string, allowedHosts: readonly string[]): 
 export function assertNotProductionUrl(url: string, productionUrlPatterns: readonly RegExp[]): void {
   const { host, hostname } = new URL(url);
   const candidates = [hostname.replace(/\.$/, ""), host].map((candidate) => candidate.toLowerCase());
-  const matched = productionUrlPatterns.find((pattern) => candidates.some((candidate) => pattern.test(candidate)));
+  const matched = [BUILT_IN_PRODUCTION_HOST_PATTERN, ...productionUrlPatterns].find((pattern) =>
+    candidates.some((candidate) => pattern.test(candidate)),
+  );
   if (matched) {
     throw new SafetyViolation("PROD_URL", `host "${host}" matches a production-url pattern (${matched.source})`);
   }
@@ -150,6 +166,26 @@ export function buildNavigationAllowedCheck(
   };
 }
 
+function decodeUrlText(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function toUrlWords(targetUrl: string): string {
+  const parsed = URL.canParse(targetUrl) ? new URL(targetUrl) : undefined;
+  const location = parsed ? `${parsed.pathname} ${parsed.search} ${parsed.hash}` : targetUrl;
+  return normalizeText(decodeUrlText(location))
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+    .replace(/[^\p{L}\p{N}]+/gu, " ");
+}
+
+function findDestructivePhrase(text: string, destructivePatterns: readonly string[]): string | undefined {
+  return destructivePatterns.find((phrase) => toWordBoundaryPattern(phrase).test(text));
+}
+
 export function assertNotDestructive(action: ActionDescriptor, destructivePatterns: readonly string[] = DEFAULT_DESTRUCTIVE_PATTERNS): void {
   const accessibleName = normalizeText(action.accessibleName);
   if (ACTIONABLE_ROLES.has(action.role.toLowerCase()) && !hasReadableLabel(accessibleName)) {
@@ -160,11 +196,16 @@ export function assertNotDestructive(action: ActionDescriptor, destructivePatter
     );
   }
 
-  const matched = destructivePatterns.find((phrase) => toWordBoundaryPattern(phrase).test(accessibleName));
+  const matched = findDestructivePhrase(accessibleName, destructivePatterns);
   if (matched) {
     throw new SafetyViolation(
       "DESTRUCTIVE_ACTION",
       `action "${action.accessibleName}" (role: ${action.role}) matches destructive pattern "${matched}"`,
     );
+  }
+
+  const matchedInUrl = action.targetUrl ? findDestructivePhrase(toUrlWords(action.targetUrl), destructivePatterns) : undefined;
+  if (matchedInUrl) {
+    throw new SafetyViolation("DESTRUCTIVE_ACTION", `target url "${action.targetUrl}" matches destructive pattern "${matchedInUrl}"`);
   }
 }

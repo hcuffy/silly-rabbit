@@ -35,8 +35,8 @@ describe("assertNotProductionUrl — ports cannot bypass the production guard", 
   });
 
   it("still honours a pattern that names a port", () => {
-    const portPatterns = parseProductionUrlPatterns("prod.example.com:8443");
-    expect(() => assertNotProductionUrl("https://prod.example.com:8443/", portPatterns)).toThrow(SafetyViolation);
-    expect(() => assertNotProductionUrl("https://prod.example.com:9000/", portPatterns)).not.toThrow();
+    const portPatterns = parseProductionUrlPatterns("app.example.com:8443");
+    expect(() => assertNotProductionUrl("https://app.example.com:8443/", portPatterns)).toThrow(SafetyViolation);
+    expect(() => assertNotProductionUrl("https://app.example.com:9000/", portPatterns)).not.toThrow();
   });
 });

@@ -1,4 +1,5 @@
 import type { JSHandle, Locator, Page } from "playwright";
+import { readHandleDestinations } from "./guardDestinations.js";
 
 const MAX_GUARDED_LABEL_CHARACTERS = 200;
 const UNREADABLE_LABEL = "";
@@ -15,6 +16,7 @@ export interface GuardTarget {
   name: string;
   labels: string[];
   effectTargets: GuardEffectTarget[];
+  destinations?: string[];
 }
 
 function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): GuardTarget {
@@ -136,15 +138,36 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
   }
 
   const own = describe(element);
+  const choicesOf = (target: Element): string[] => {
+    if (target instanceof HTMLSelectElement) {
+      return Array.from(target.options, (option) => option.label);
+    }
+    if (target instanceof HTMLInputElement && target.type === "radio") {
+      return Array.from((target.form ?? document).querySelectorAll<HTMLInputElement>("input[type='radio']"))
+        .filter((radio) => radio.name === target.name)
+        .map(nameOf);
+    }
+    return [];
+  };
   if (mode === "focusedKey") {
-    return { ...own, labels: [], effectTargets: [] };
+    return { ...own, labels: distinctLabels(choicesOf(element)), effectTargets: [] };
   }
   if (element.matches(buttonLike)) {
     return { ...own, labels: [labelOf(element)], effectTargets: [] };
   }
+  const isTextEntry =
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable) ||
+    (element instanceof HTMLInputElement && implicitSubmissionTypes.includes(element.type.toLowerCase()));
+  const focusableControls = '[tabindex]:not(body, main, [role="main"], [role="region"], [role="dialog"])';
+  const activatable = `${interactive}, input[type="checkbox"], input[type="radio"], ${focusableControls}`;
+  const choices = choicesOf(element);
+  const controlLabels = !isTextEntry && element.matches(activatable) ? distinctLabels([labelOf(element), nameOf(element), ...choices]) : [];
+  const isUnnamedControl = !isTextEntry && element.matches(activatable) && controlLabels.length === 0;
+  const ownLabels = isUnnamedControl ? [""] : controlLabels;
   const form = element instanceof HTMLTextAreaElement ? null : (element as Partial<HTMLInputElement>).form;
   if (mode !== "focusedEnter" || !form) {
-    return { ...own, labels: [], effectTargets: [] };
+    return { ...own, labels: ownLabels.length > 0 ? ownLabels : choices, effectTargets: [] };
   }
 
   const submitters = [
@@ -154,7 +177,7 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
   if (submitters.length > 0) {
     return {
       ...own,
-      labels: submitters.map((control) => labelOf(control)),
+      labels: [...ownLabels, ...submitters.map((control) => labelOf(control))],
       effectTargets: submitters.map((control) => ({ role: "button", name: nameOf(control) })),
     };
   }
@@ -163,7 +186,7 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
     (control) => control instanceof HTMLInputElement && implicitSubmissionTypes.includes((control.type || "text").toLowerCase()),
   );
   if (blockingFields.length > 1) {
-    return { ...own, labels: [], effectTargets: [] };
+    return { ...own, labels: ownLabels, effectTargets: [] };
   }
   const legend = form.querySelector("legend")?.textContent;
   const formLabels = distinctLabels([
@@ -175,7 +198,11 @@ function collectGuardTargetInPage(element: Element, mode: GuardLabelMode): Guard
     legend ?? "",
     nameOf(element),
   ]);
-  return { ...own, labels: formLabels.length > 0 ? formLabels : [""], effectTargets: [{ role: "form", name: formLabels[0] ?? "" }] };
+  return {
+    ...own,
+    labels: formLabels.length > 0 ? [...ownLabels, ...formLabels] : [""],
+    effectTargets: [{ role: "form", name: formLabels[0] ?? "" }],
+  };
 }
 
 function truncateTarget(target: GuardTarget): GuardTarget {
@@ -185,6 +212,7 @@ function truncateTarget(target: GuardTarget): GuardTarget {
     name: cut(target.name),
     labels: target.labels.map(cut),
     effectTargets: target.effectTargets.map((effect) => ({ role: effect.role, name: cut(effect.name) })),
+    destinations: target.destinations,
   };
 }
 
@@ -194,7 +222,11 @@ export async function readLocatorGuardTarget(locator: Locator, mode: GuardLabelM
 
 async function readHandleGuardTarget(handle: JSHandle, mode: GuardLabelMode): Promise<GuardTarget | undefined> {
   const element = handle.asElement();
-  return element ? truncateTarget(await element.evaluate(collectGuardTargetInPage, mode)) : undefined;
+  if (!element) {
+    return undefined;
+  }
+  const target = truncateTarget(await element.evaluate(collectGuardTargetInPage, mode));
+  return mode === "focusedKey" ? target : { ...target, destinations: await readHandleDestinations(handle, mode === "focusedEnter") };
 }
 
 export async function readFocusedGuardTarget(page: Page, mode: Exclude<GuardLabelMode, "element">): Promise<GuardTarget | undefined> {

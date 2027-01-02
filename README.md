@@ -17,7 +17,7 @@ All three modes route every verdict through the same LLM judge (`claude-sonnet-4
 ## Safety floor
 
 - **Domain allowlist** — refuses to navigate anywhere not explicitly allowed.
-- **Production-URL refusal** — a second, heuristic layer of defense in depth on top of the allowlist.
+- **Production-URL refusal** — a second, heuristic layer of defense in depth on top of the allowlist. Hosts with a `prod` or `production` label are always refused. `PROD_URL_PATTERNS` adds your own: `example.com` covers itself and `www.example.com`; `*.example.com` covers every subdomain.
 - **Destructive-action guard** — refuses to click anything that looks like Delete/Pay/Confirm/Purchase (English and German verbs, across buttons, links, menu items, options, tabs, switches, checkboxes and list items), and refuses unnamed or icon-only controls it cannot read. One narrowly scoped, explicitly signed-off exception: the explorer's own rollback step may delete only the row it just created, and only after verifying the match by a unique test marker. With no marker field available it deletes nothing and reports cleanup-not-possible as a finding.
 - **Chromium sandbox** — on by default for every browser Silly Rabbit launches. Set `CHROMIUM_SANDBOX_DISABLED=true` only in a container or CI runner that cannot provide one.
 - **Budget enforcement** — a step cap, an LLM-call cap, and a hard USD-per-run cost cap.
@@ -57,6 +57,8 @@ Set `DASHBOARD_PASSWORD` in `.env` (required, see [Dashboard access](#dashboard-
 pnpm dev            # backend and frontend together
 ```
 
+The backend listens on `127.0.0.1` only. Set `HOST` (for example `HOST=0.0.0.0`) to expose it on your network deliberately.
+
 Open <http://localhost:5173> and log in with that password. The backend prints `Silly Rabbit backend ready at http://localhost:8000` once it is listening.
 
 ## Try it now (zero-config)
@@ -64,7 +66,7 @@ Open <http://localhost:5173> and log in with that password. The backend prints `
 No target app, no API key — this drives a bundled fake target via Playwright route interception (no real network call). Chromium is required once:
 
 ```bash
-npx -y playwright install chromium
+pnpm --filter driver exec playwright install chromium
 ```
 
 ### MCP client (Claude Code, Cursor, and similar)

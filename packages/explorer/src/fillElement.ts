@@ -15,6 +15,7 @@ export function locateByName(page: Page, role: PlaywrightRole, name: string): Lo
 export async function fillElement(page: Page, element: SectionElement, request: FillRequest): Promise<void> {
   const { value, onBeforeAction } = request;
   if (element.kind === "dropdown") {
+    await onBeforeAction?.({ role: element.role, accessibleName: element.accessibleName });
     await locateByName(page, element.role as PlaywrightRole, element.accessibleName).click();
     await onBeforeAction?.({ role: "option", accessibleName: value });
     await locateByName(page, "option", value).click();
