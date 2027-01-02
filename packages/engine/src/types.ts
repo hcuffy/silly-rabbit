@@ -13,6 +13,7 @@ export interface CapturedObservation {
   url: string;
   ariaSnapshot: string;
   documentTitle?: string;
+  identity?: string;
   consoleErrors?: string[];
   httpErrors?: HttpErrorSignal[];
   isBlank?: boolean;

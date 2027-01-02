@@ -196,7 +196,7 @@ describe("executeSessionReplayStep — action routing & dedup (session-replay-sp
     expect(second.findings[0]).toMatchObject({
       dedupKey: existingFinding?.dedupKey,
       status: "RECURRING",
-      verdict: "KNOWN",
+      verdict: "REGRESSION",
       origin: "session-replay",
     });
   });

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { evaluateBaseline } from "./baselineComparison.js";
-import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered } from "./baselineReadiness.js";
+import { findPageBaseline } from "./baselineStates.js";
+import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered, isLearnableAsBaseline } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
@@ -27,12 +28,13 @@ interface BuildFindingContext {
 }
 
 export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Baseline | undefined {
-  const { ariaSnapshot, structureSnapshot, fingerprint, entityKey } = finding.evidence;
+  const { ariaSnapshot, structureSnapshot, fingerprint, entityKey, pageId } = finding.evidence;
   if (finding.type !== "STATE_DIVERGENCE" || ariaSnapshot === undefined) {
     return undefined;
   }
   return {
     screenId: finding.screenId,
+    ...(pageId === undefined ? {} : { pageId }),
     fingerprint: fingerprint ?? deriveFingerprint(structureSnapshot ?? ariaSnapshot).fingerprint,
     ariaSnapshotMasked: structureSnapshot ?? ariaSnapshot,
     ...(structureSnapshot === undefined ? {} : { textSnapshot: ariaSnapshot }),
@@ -128,13 +130,14 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const screens = input.observations.map((observation) => ({ observation, ...deriveScreenId(observation) }));
   const stalledScreenIds = findStalledScreenIds(screens);
 
-  for (const { observation, screenId, entityKey } of screens) {
+  for (const { observation, screenId, pageId, entityKey } of screens) {
     const current = { ...deriveFingerprint(observation.ariaSnapshot), entityKey };
 
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
     const isComparable = !isSmokeRun && !observation.loadFailed;
+    const pageBaseline = findPageBaseline(baselineByScreen.values(), pageId, input.runId);
     const isRendered = isFullyRendered(observation);
     if (isRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
@@ -145,11 +148,13 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     if (isComparable && isRendered) {
       const { draft, updatedBaseline } = evaluateBaseline({
         existing: existingBaseline,
+        pageBaseline,
         screenId,
+        pageId,
         current,
         runId: input.runId,
         now,
-        isFullyRendered: isRendered,
+        isLearnable: isLearnableAsBaseline(observation),
       });
       if (draft) {
         drafts.push(draft);
@@ -160,7 +165,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       }
     }
 
-    if (isComparable && existingBaseline && stalledScreenIds.has(screenId)) {
+    if (isComparable && (existingBaseline ?? pageBaseline) && stalledScreenIds.has(screenId)) {
       drafts.push(buildRenderStallDraft(observation, screenId));
     }
 

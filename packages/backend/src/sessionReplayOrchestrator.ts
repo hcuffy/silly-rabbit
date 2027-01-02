@@ -29,6 +29,7 @@ export interface SessionReplayOrchestratorDeps {
   productionUrlPatterns: RegExp[];
   replayMode?: SessionReplayMode;
   audit?: AuditConfig;
+  loginIdentity?: string;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
@@ -95,6 +96,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       accessibilityEnabled: (deps.audit ?? resolveAuditConfig(process.env)).accessibilityEnabled,
       judge: { ...deps.judgeOptions, clientFactory: deps.judgeClientFactory },
       getBaseline,
+      getPageBaselines: (pageId: string) => deps.baselineRepo.getByPageIds([pageId]),
+      loginIdentity: deps.loginIdentity,
       getExistingFinding,
       onBeforeNavigate: deps.onBeforeNavigate,
       onBeforeAction: deps.onBeforeAction,

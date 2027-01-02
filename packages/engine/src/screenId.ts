@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { findFirstNode, parseAriaSnapshot, type AriaNode } from "./ariaTree.js";
-import { deriveScreenStateKey } from "./screenStateKey.js";
+import { deriveScreenStateKey, describeQueryState } from "./screenStateKey.js";
 
 export const DEFAULT_ID_PATTERN = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
 const NEVER_AN_ID = /(?!)/;
@@ -67,10 +67,12 @@ export interface ScreenIdInput {
   url: string;
   ariaSnapshot: string;
   documentTitle?: string;
+  identity?: string;
 }
 
 export interface ScreenIdResult {
   screenId: string;
+  pageId: string;
   normalizedUrl: string;
   headingAnchor: string;
   entityKey?: string;
@@ -80,15 +82,20 @@ function hashOf(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+function hashScreenKey(identity: string | undefined, parts: string[]): string {
+  const key = [identity, ...parts].filter(Boolean).join("\n");
+  return createHash("sha256").update(key).digest("hex");
+}
+
 export function deriveScreenId(input: ScreenIdInput): ScreenIdResult {
   const normalizedUrl = normalizeUrl(input.url);
   const tree = parseAriaSnapshot(input.ariaSnapshot);
   const headingAnchor = deriveHeadingAnchor(tree, input.documentTitle);
   const stateKey = deriveScreenStateKey(input.url, tree);
-  const identity = stateKey ? `${normalizedUrl}\n${stateKey}` : normalizedUrl;
-  const screenId = hashOf(identity);
+  const screenId = hashScreenKey(input.identity, [normalizedUrl, stateKey]);
+  const pageId = hashScreenKey(input.identity, [normalizedUrl, ...describeQueryState(input.url)]);
   const concreteUrl = normalizeUrl(input.url, NEVER_AN_ID);
   const entity = concreteUrl === normalizedUrl ? {} : { entityKey: hashOf(concreteUrl) };
 
-  return { screenId, normalizedUrl, headingAnchor, ...entity };
+  return { screenId, pageId, normalizedUrl, headingAnchor, ...entity };
 }

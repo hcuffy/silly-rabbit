@@ -1,6 +1,6 @@
-import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
+import { deriveLoginIdentity, explore, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
-import { deriveScreenId, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
+import { deriveScreenId, findPageBaseline, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
 import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
 import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
@@ -37,6 +37,12 @@ export function resolveRunAudit(deps: Pick<OrchestratorDeps, "audit">): AuditCon
 export function exploreForRun(input: RunExplorationInput): Promise<CapturedObservation[]> {
   const { run, deps, scope, browser, loginState, agent } = input;
   const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
+  const loginIdentity = deriveLoginIdentity({
+    loginCreds: deps.loginCreds,
+    hasStoredLogin: loginState !== undefined,
+    profileId: deps.profileId,
+    authProfile: deps.authProfile,
+  });
   return explore({
     charter: run.charter,
     mode: run.mode,
@@ -44,14 +50,17 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     baseUrl: run.targetBaseUrl,
     browser,
     isSuspectObservation: async (observation) => {
-      const { screenId } = deriveScreenId(observation);
-      const baselines = run.mode === "smoke" ? [] : await deps.baselineRepo.getByScreenIds([screenId]);
-      const baseline = baselines.find((candidate) => candidate.screenId === screenId);
-      return needsConfirmation(observation, baseline);
+      if (run.mode === "smoke") {
+        return needsConfirmation(observation, undefined);
+      }
+      const { screenId, pageId } = deriveScreenId(observation);
+      const [[baseline], pageBaselines] = await Promise.all([deps.baselineRepo.getByScreenIds([screenId]), deps.baselineRepo.getByPageIds([pageId])]);
+      return needsConfirmation(observation, baseline, findPageBaseline(pageBaselines, pageId, run.id));
     },
     loginCreds: deps.loginCreds,
     storageState: loginState?.storageState,
     storageStateCapturedAt: loginState?.capturedAt,
+    loginIdentity,
     loginUrl: deps.loginUrl,
     onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
     installRoutes: deps.installRoutes,

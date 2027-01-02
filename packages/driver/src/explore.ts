@@ -15,6 +15,7 @@ import { attachAudit } from "./audit/auditHandle.js";
 import { flushLateAudit } from "./audit/lateSignals.js";
 import { toGuardedUrl } from "./agent/guardDestinations.js";
 import { attachCapture, captureObservation } from "./capture.js";
+import { deriveLoginIdentity } from "./loginIdentity.js";
 import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
@@ -44,6 +45,7 @@ export interface ExploreOptions {
   loginCreds?: LoginCreds;
   storageState?: string | BrowserStorageState;
   storageStateCapturedAt?: Date;
+  loginIdentity?: string;
   loginUrl?: string;
   onAuthOutcome?: (outcome: AuthOutcome) => Promise<void> | void;
   installRoutes?: (context: BrowserContext) => Promise<void>;
@@ -71,6 +73,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
   const steps = options.maxSteps !== undefined ? plan.steps.slice(0, options.maxSteps) : plan.steps;
   const useStorageState = options.loginCreds === undefined && options.storageState !== undefined;
   const storedLogin: StoredLoginApplied | undefined = useStorageState ? { capturedAt: options.storageStateCapturedAt } : undefined;
+  const identity = options.loginIdentity ?? deriveLoginIdentity({ loginCreds: options.loginCreds, hasStoredLogin: useStorageState });
   const recording = options.recordVideo ? await startVideoRecording(options.recordVideo) : undefined;
   const context = await options.browser
     .newContext({
@@ -96,7 +99,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     if (isNavigationAllowed) {
       await installNavigationGuard(page, { isNavigationAllowed });
     }
-    const handle = attachCapture(page, await attachAudit(page, options.audit ?? resolveAuditConfig(process.env)));
+    const handle = attachCapture(page, await attachAudit(page, options.audit ?? resolveAuditConfig(process.env)), identity);
 
     const takeExcludedVisit = (): boolean => {
       const excluded = excludedRouteBlocked || isRouteExcluded(page.url(), options.routes?.exclude);
@@ -243,6 +246,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         isBlank: false,
         loadFailed: true,
         consoleErrors: [`route failed to load: ${failure.error.message}`],
+        ...(identity ? { identity } : {}),
       };
       observations.push(observation);
       await options.onObservation?.(observation, observations.length - 1, { blockedActions: [], videoOffsetMs: failure.videoOffsetMs });

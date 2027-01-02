@@ -90,7 +90,7 @@ describe("runEngineLoop — accessibility recurrence", () => {
     expect(grown).toMatchObject({ id: baselined.id, status: "NEW", verdict: "REGRESSION" });
     expect(grown.audit?.summary).toMatch(new RegExp(`^${elements.length} button`));
     expect(grown.audit?.summary).toContain(elements[0]);
-    expect(afterwards).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+    expect(afterwards).toMatchObject({ status: "RECURRING", verdict: "REGRESSION" });
   });
 
   it("compares counts for a finding stored before elements were recorded", async () => {
@@ -121,7 +121,7 @@ describe("runEngineLoop — accessibility recurrence", () => {
     const complete = await sight(["button", "a", "input"], { existingFindings: [partial], runId: "run-3" });
 
     expect(partial).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
-    expect(complete).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+    expect(complete).toMatchObject({ status: "RECURRING", verdict: "REGRESSION" });
   });
 
   it("leaves an unchanged dismissed violation dismissed", async () => {

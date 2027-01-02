@@ -23,4 +23,5 @@ export * from "./llm/index.js";
 export * from "./agent/index.js";
 export * from "./audit/index.js";
 export * from "./recurrence.js";
-export { isFullyRendered, needsConfirmation, buildRenderStallDraft } from "./baselineReadiness.js";
+export { isFullyRendered, isLearnableAsBaseline, needsConfirmation, buildRenderStallDraft } from "./baselineReadiness.js";
+export { findPageBaseline } from "./baselineStates.js";

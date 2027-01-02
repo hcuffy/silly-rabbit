@@ -21,11 +21,15 @@ interface ElementKey {
   position: string | undefined;
 }
 
+export function toStableElement(element: string): string {
+  return element.replace(UUID, "#").replace(LONG_HEX, "#").replace(/\d+/g, "#");
+}
+
 type ElementMatcher = (known: ElementKey, current: ElementKey) => boolean;
 
 function toElementKey(element: string): ElementKey {
   const [, described = element, content, position] = /^(.*) @([0-9a-f]{8}|-)\.([0-9a-f]{8})$/.exec(element) ?? [];
-  const shape = described.replace(UUID, "#").replace(LONG_HEX, "#").replace(/\d+/g, "#");
+  const shape = toStableElement(described);
   return { shape, content: content === "-" ? undefined : content, position };
 }
 
@@ -123,5 +127,5 @@ export function recurFinding(existing: Finding, sighting: Sighting): Finding {
   if (isGrown) {
     return reopenWithNewViolations({ ...refreshed, status: existing.status }, seenAt);
   }
-  return { ...refreshed, status: "RECURRING", verdict: "KNOWN", updatedAt: seenAt };
+  return { ...refreshed, status: "RECURRING", verdict: existing.verdict ?? "KNOWN", updatedAt: seenAt };
 }

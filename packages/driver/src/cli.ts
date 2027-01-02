@@ -65,11 +65,10 @@ Options:
   --cycle <name-or-id>    Attach this run to a cycle (sprint/release) for cycle-scoped
                           numbering — omitted means uncycled, exactly as before this flag existed
   --fail-on <level>  any | new | never (default: any). Exits 1 when a run reports active findings:
-                     any counts new and recurring ones, new counts only first sightings and
-                     reappearances, never ignores findings. Dismissed and resolved findings never
-                     fail a run. A change judged intended does not fail the run that judges it, but
-                     counts as a known finding under any if it recurs (use --fail-on new to
-                     tolerate it)
+                     any counts new and recurring ones, new counts first sightings, reappearances
+                     and recurring regressions or needs-human findings nobody has triaged, never
+                     ignores findings. Dismissed and resolved findings never fail a run, and
+                     neither does a change judged intended, even when it recurs
   --no-video         Do not record a Playwright video of the run (recording is on by default;
                      videos are written to <out>/videos/<run-id>.webm). --record-video forces it on,
                      overriding recordVideo: false in a --config run file.

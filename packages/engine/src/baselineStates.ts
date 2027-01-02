@@ -4,6 +4,7 @@ import type { FingerprintResult } from "./fingerprint.js";
 export interface LearnBaselineStateInput {
   existing: Baseline | undefined;
   screenId: string;
+  pageId?: string;
   current: FingerprintResult;
   runId: string;
   now: Date;
@@ -87,14 +88,24 @@ export function addMissingText(baseline: Baseline, current: FingerprintResult): 
   return replaceState(baseline, index, { ...states[index]!, textSnapshot: current.textSnapshot });
 }
 
-export function learnBaselineState({ existing, screenId, current, runId, now }: LearnBaselineStateInput): Baseline | undefined {
+export function learnBaselineState({ existing, screenId, pageId, current, runId, now }: LearnBaselineStateInput): Baseline | undefined {
   if (!existing) {
-    return { screenId, ...toState(current), capturedAt: now, runId };
+    return { screenId, ...(pageId === undefined ? {} : { pageId }), ...toState(current), capturedAt: now, runId };
   }
   if (existing.runId !== runId || isLearnedForEntity(existing, current)) {
     return undefined;
   }
   return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(current)] };
+}
+
+export function findPageBaseline(baselines: Iterable<Baseline>, pageId: string, runId: string): Baseline | undefined {
+  const earlier = [...baselines].filter((baseline) => (baseline.pageId ?? baseline.screenId) === pageId && baseline.runId !== runId);
+  const primary = earlier.find((baseline) => baseline.screenId === pageId) ?? earlier[0];
+  if (!primary) {
+    return undefined;
+  }
+  const otherStates = earlier.filter((baseline) => baseline !== primary).flatMap((baseline) => listStates(baseline));
+  return { ...primary, alternateStates: [...(primary.alternateStates ?? []), ...otherStates] };
 }
 
 export function selectComparisonState(baseline: Baseline, current: FingerprintResult): ComparisonState {
@@ -133,7 +144,8 @@ export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: Acc
     return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(accepted)] };
   }
   if (index === 0) {
-    return { ...accepted, ...(existing.alternateStates ? { alternateStates: existing.alternateStates } : {}) };
+    const { pageId, alternateStates } = existing;
+    return { ...accepted, ...(pageId === undefined ? {} : { pageId }), ...(alternateStates ? { alternateStates } : {}) };
   }
   return replaceState(existing, index, toState(accepted));
 }

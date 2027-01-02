@@ -88,6 +88,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
   let locationsPath = process.env.TARGET_LOCATIONS_PATH || undefined;
   let loginUrl: string | undefined;
   let storedLogin: ProfileLogin | undefined;
+  let profileLogin: { profileId?: string; authProfile?: string } = {};
   const productionUrlPatterns = parseProductionUrlPatterns(process.env.PROD_URL_PATTERNS);
 
   if (request.profile) {
@@ -104,6 +105,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     allowedDomains = overrides.allowedDomains;
     locationsPath = overrides.charterNav.locationsPath;
     loginUrl = overrides.loginUrl;
+    profileLogin = { profileId: overrides.profileId, authProfile: overrides.authProfile };
     storedLogin = loginCreds ? undefined : await loadProfileLogin(resolveStorageStateDirectory(process.env), overrides);
   }
   if (request.target) {
@@ -152,6 +154,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
       storageState: storedLogin?.storageState,
       storageStateCapturedAt: storedLogin?.capturedAt,
       loginUrl,
+      ...profileLogin,
       allowedDomains,
       productionUrlPatterns,
       locationsPath,
