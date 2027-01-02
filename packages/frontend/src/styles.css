@@ -23,13 +23,13 @@
   /* Semantic tints */
   --tint-critical-bg: #fef2f2;
   --tint-critical-bg-hover: #fee2e2;
-  --tint-critical-text: #dc2626;
+  --tint-critical-text: #b91c1c;
   --tint-pass-bg: #f0fdf4;
   --tint-pass-text: #15803d;
   --tint-warning-bg: #fffbeb;
   --tint-warning-text: #b45309;
   --tint-neutral-bg: #f1f5f9;
-  --tint-neutral-text: #64748b;
+  --tint-neutral-text: #526077;
 
   /* Radius scale */
   --radius-sm: 8px;

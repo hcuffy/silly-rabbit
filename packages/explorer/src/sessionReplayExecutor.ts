@@ -12,16 +12,16 @@ import {
   type FindingDraft,
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
-import { attachCapture, captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle, settlePage } from "@silly-rabbit/driver";
+import { captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle, settlePage } from "@silly-rabbit/driver";
 import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import { pressRecordedKey } from "./replayKeyPress.js";
-import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
+import { buildStepFailureFinding, describeStepSelector, recurAuditSighting, reconcileReplayFinding, type RunSighting } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
-import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
+import { captureFor, observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 
-export { buildStepFailureFinding, reconcileReplayFinding };
+export { buildStepFailureFinding, reconcileReplayFinding, type RunSighting };
 
 export interface SessionReplayStepInput {
   page: Page;
@@ -30,6 +30,8 @@ export interface SessionReplayStepInput {
   charter: string;
   judge: JudgeRunOptions;
   targetTimeoutMs?: number;
+  accessibilityEnabled?: boolean;
+  runSightings?: Map<string, RunSighting>;
   getBaseline: (screenId: string) => Promise<Baseline | undefined>;
   getExistingFinding: (dedupKey: string) => Promise<Finding | undefined>;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -173,10 +175,20 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
 
   const now = new Date();
   const findings: Finding[] = [];
+  const runSightings = input.runSightings ?? new Map<string, RunSighting>();
   for (const draft of drafts) {
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
-    if (existing) {
+    if (draft.type === "ACCESSIBILITY") {
+      const isPartialRender = observation.isAccessibilityScanIncomplete || !isFullyRendered(observation);
+      const { evidence, audit, severity } = draft;
+      const sighting = { runId, seenAt: now, evidence, audit, severity, isPartialRender };
+      const recurred = recurAuditSighting({ runSightings, dedupKey, existing, sighting });
+      if (recurred) {
+        findings.push(recurred);
+        continue;
+      }
+    } else if (existing) {
       findings.push(recurFinding(existing, { runId, seenAt: now, evidence: draft.evidence }));
       continue;
     }
@@ -225,22 +237,11 @@ async function reconcileStepFailure(input: SessionReplayStepInput, result: Sessi
   return { ...result, findings };
 }
 
-const captureByPage = new WeakMap<Page, CaptureHandle>();
-
-function captureFor(page: Page): CaptureHandle {
-  const existing = captureByPage.get(page);
-  if (existing) {
-    return existing;
-  }
-  const handle = attachCapture(page);
-  captureByPage.set(page, handle);
-  return handle;
-}
-
 const targetedPages = new WeakSet<Page>();
 
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
-  const pages = trackReplayPages(input.page, captureFor);
+  const capture = (target: Page): CaptureHandle => captureFor(target, input.accessibilityEnabled);
+  const pages = trackReplayPages(input.page, capture);
   const pageIndex = input.step.pageIndex ?? 0;
   const page = pageIndex === 0 ? input.page : await resolveReplayPage(pages, pageIndex);
   if (!page) {
@@ -249,7 +250,7 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
   }
 
   const pageInput = { ...input, page };
-  const handle = captureFor(page);
+  const handle = capture(page);
   if (targetedPages.has(page)) {
     handle.reset();
   }
@@ -275,6 +276,6 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
     page,
     mainPage: input.page,
     observe: () => captureAndCompare(pageInput, handle),
-    observeMain: () => captureAndCompare(input, captureFor(input.page)),
+    observeMain: () => captureAndCompare(input, capture(input.page)),
   });
 }

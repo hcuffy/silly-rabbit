@@ -1,4 +1,4 @@
-import { computeDedupKey, deriveScreenId, recurFinding } from "@silly-rabbit/engine";
+import { computeDedupKey, deriveScreenId, mergeAuditSightings, recurFinding, type Sighting } from "@silly-rabbit/engine";
 import type { Finding, SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { SessionReplayStepInput } from "./sessionReplayExecutor.js";
@@ -39,4 +39,29 @@ export function reconcileReplayFinding(observed: Finding, existing: Finding | un
     return observed;
   }
   return recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
+}
+
+export interface RunSighting {
+  prior: Finding | undefined;
+  audit: Finding["audit"];
+  isPartialRender: boolean;
+}
+
+interface AuditSightingInput {
+  runSightings: Map<string, RunSighting>;
+  dedupKey: string;
+  existing: Finding | undefined;
+  sighting: Sighting;
+}
+
+export function recurAuditSighting({ runSightings, dedupKey, existing, sighting }: AuditSightingInput): Finding | undefined {
+  const earlier = runSightings.get(dedupKey);
+  const audit = mergeAuditSightings(earlier?.audit, sighting.audit);
+  const isPartialRender = earlier?.isPartialRender === true || sighting.isPartialRender === true;
+  const prior = earlier ? earlier.prior : existing;
+  runSightings.set(dedupKey, { prior, audit, isPartialRender });
+  if (prior) {
+    return recurFinding(prior, { ...sighting, audit, isPartialRender });
+  }
+  return existing ? { ...existing, audit, updatedAt: sighting.seenAt } : undefined;
 }

@@ -124,11 +124,51 @@ describe("runEngineLoop — accessibility recurrence", () => {
     expect(complete).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
   });
 
-  it("leaves a dismissed violation dismissed", async () => {
+  it("leaves an unchanged dismissed violation dismissed", async () => {
     const baselined = await sight(["button"]);
 
-    const grown = await sight(["button", "button"], { existingFindings: [{ ...baselined, status: "DISMISSED" }], runId: "run-2" });
+    const repeated = await sight(["button"], { existingFindings: [{ ...baselined, status: "DISMISSED" }], runId: "run-2" });
 
-    expect(grown.status).toBe("DISMISSED");
+    expect(repeated.status).toBe("DISMISSED");
+  });
+
+  it.each([
+    ["the count rises", ["button", "button"]],
+    ["a different element starts violating", ["a[href=/help]"]],
+  ])("does not let a dismissal hide a distinct violation when %s", async (_label, elements) => {
+    const baselined = await sight(["button"]);
+    const dismissed: Finding = { ...baselined, status: "DISMISSED", humanVerdict: "intended_behavior" };
+
+    const grown = await sight(elements, { existingFindings: [dismissed], runId: "run-2" });
+
+    expect(grown).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
+    expect(grown.humanVerdict).toBeUndefined();
+  });
+
+  it("catches a swap between two elements that share a tag", async () => {
+    const baselined = await sight(["span @aaaaaaaa.11111111", "span @bbbbbbbb.22222222"]);
+
+    const swapped = await sight(["span @aaaaaaaa.11111111", "span @cccccccc.33333333"], { existingFindings: [baselined], runId: "run-2" });
+
+    expect(swapped).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
+  });
+
+  it("keeps a human confirmation on a finding that was not dismissed", async () => {
+    const baselined = await sight(["button"]);
+
+    const grown = await sight(["button", "button"], {
+      existingFindings: [{ ...baselined, humanVerdict: "confirmed_issue" }],
+      runId: "run-2",
+    });
+
+    expect(grown).toMatchObject({ status: "NEW", humanVerdict: "confirmed_issue" });
+  });
+
+  it("matches elements stored before identities were recorded", async () => {
+    const baselined = await sight(["span", "span"]);
+
+    const repeated = await sight(["span @aaaaaaaa.11111111", "span @bbbbbbbb.22222222"], { existingFindings: [baselined], runId: "run-2" });
+
+    expect(repeated.status).toBe("RECURRING");
   });
 });

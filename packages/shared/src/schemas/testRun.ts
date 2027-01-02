@@ -22,6 +22,7 @@ export const TestRunSchema = z.object({
   finishedAt: z.date().optional(),
   status: z.enum(["PENDING", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"]),
   error: z.string().optional(),
+  isAccessibilityScanIncomplete: z.boolean().optional(),
 });
 
 export type CheckOutcome = z.infer<typeof CheckOutcomeSchema>;
