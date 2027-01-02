@@ -4,7 +4,7 @@ import { z } from "zod";
 export const ExportableSessionSchema = z.object({
   targetBaseUrl: z.string(),
   steps: z.array(
-    SessionRecordingStepSchema.extend({
+    SessionRecordingStepSchema.safeExtend({
       action: z.enum(["click", "fill", "check", "select", "navigate", "press", "upload"]),
       pageIndex: z.number().int().positive().optional(),
     }),

@@ -27,12 +27,14 @@ export function registerSessionReplayAndFindingTools(server: McpServer, deps: Mc
         "Replay a previously-recorded session (see list_session_recordings) against its target. " +
         "Returns immediately; poll get_session_replay_run with the returned runId. Pass profileId " +
         "to use a saved target profile's allowedDomains for this replay (baseUrl/login aren't " +
-        "relevant here — the recording already carries its own target). cycleId optionally attaches this run to a cycle.",
+        "relevant here — the recording already carries its own target). cycleId optionally attaches this run to a cycle. " +
+        "allowDestructive (default false) lets recorded destructive steps run.",
       inputSchema: {
         sessionId: z.string().uuid(),
         replayMode: z.enum(["live", "mocked"]).optional(),
         profileId: z.string().uuid().optional(),
         cycleId: z.string().uuid().optional(),
+        allowDestructive: z.boolean().optional(),
       },
     },
     async (arguments_) => {
@@ -53,7 +55,12 @@ export function registerSessionReplayAndFindingTools(server: McpServer, deps: Mc
 
       try {
         const run = await startSessionReplayRun(
-          { sessionId: arguments_.sessionId, replayMode: arguments_.replayMode, cycleId: arguments_.cycleId },
+          {
+            sessionId: arguments_.sessionId,
+            replayMode: arguments_.replayMode,
+            cycleId: arguments_.cycleId,
+            allowDestructive: arguments_.allowDestructive ?? false,
+          },
           effectiveDeps,
         );
         if (!run) {

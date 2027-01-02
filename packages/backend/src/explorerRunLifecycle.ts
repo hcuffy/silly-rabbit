@@ -9,7 +9,7 @@ import {
   toRecordedLogin,
   type LoginCreds,
 } from "@silly-rabbit/driver";
-import { locateSection, trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
+import { createSectionRelocator, locateSection, trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
 import { EXPLORER_CHARTER_PREFIX, type Run } from "@silly-rabbit/shared";
 import type { LlmRuntime } from "@silly-rabbit/engine";
 import { randomUUID } from "node:crypto";
@@ -203,6 +203,8 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
       const navMap = (await deps.navMapRepo?.getByBaseUrl(run.targetBaseUrl)) ?? undefined;
       const navMapRepo = deps.navMapRepo;
 
+      const landingUrl = page.url();
+      const locateOptions = { onBeforeNavigate: onBeforeRecordedNavigate, onBeforeAction: deps.onBeforeAction };
       const located = await locateSection(page, input.sectionDescription, {
         onBeforeNavigate: onBeforeRecordedNavigate,
         onBeforeAction: deps.onBeforeAction,
@@ -224,6 +226,7 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
           outcomeJudgeModel: judge.sonnetModel ?? deps.outcomeJudgeModel,
           isCancelled: () => registryEntry.cancelRequested,
           readVideoOffsetMs: evidence.elapsedMs,
+          relocateSection: createSectionRelocator({ page, landingUrl, located, options: locateOptions }),
           onBeforeNavigate: async (url) => {
             await deps.onBeforeNavigate?.(url);
             recorder.noteDirectNavigation(url);

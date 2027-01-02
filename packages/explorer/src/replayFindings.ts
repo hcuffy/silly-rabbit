@@ -19,9 +19,8 @@ export function describeUnguardable(step: GuardedStep): string {
   );
 }
 
-export function buildStepFailureFinding(input: SessionReplayStepInput, reason: string): Finding {
+function buildReplayFinding(input: SessionReplayStepInput, maskedSignature: string, reasoning: string): Finding {
   const { screenId } = deriveScreenId({ url: input.page.url(), ariaSnapshot: "" });
-  const maskedSignature = `session-replay-step-failed:${describeStepSelector(input.step)}`;
   const dedupKey = computeDedupKey({ screenId, type: "BEHAVIOR_CHECK_FAILED", evidence: {}, maskedSignature });
   const now = new Date();
 
@@ -33,7 +32,7 @@ export function buildStepFailureFinding(input: SessionReplayStepInput, reason: s
     origin: "session-replay",
     verdict: "NEEDS_HUMAN",
     severity: "LOW",
-    reasoning: `Recorded step (${input.step.action}) could not be replayed: ${reason}`,
+    reasoning,
     confidence: 0,
     evidence: {},
     dedupKey,
@@ -41,6 +40,17 @@ export function buildStepFailureFinding(input: SessionReplayStepInput, reason: s
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function buildStepFailureFinding(input: SessionReplayStepInput, reason: string): Finding {
+  const signature = `session-replay-step-failed:${describeStepSelector(input.step)}`;
+  return buildReplayFinding(input, signature, `Recorded step (${input.step.action}) could not be replayed: ${reason}`);
+}
+
+export function buildOutcomeMismatchFinding(input: SessionReplayStepInput, mismatches: string[]): Finding {
+  const signature = `session-replay-outcome-mismatch:${describeStepSelector(input.step)}:${mismatches.join("; ")}`;
+  const reasoning = `Recorded outcome of step (${input.step.action}) was not observed: ${mismatches.join("; ")}`;
+  return { ...buildReplayFinding(input, signature, reasoning), severity: "MEDIUM", confidence: 1 };
 }
 
 export function reconcileReplayFinding(observed: Finding, existing: Finding | undefined): Finding {

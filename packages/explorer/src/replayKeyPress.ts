@@ -1,5 +1,6 @@
 import { readLocatorDestinations, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { Locator } from "playwright";
+import { guardLiveElement } from "./liveTargetGuard.js";
 
 async function readImplicitSubmitAction(locator: Locator): Promise<ActionDescriptor | undefined> {
   const submit = await locator.evaluate((element) => {
@@ -54,6 +55,7 @@ export async function guardReplayElement(
   onBeforeAction: ((action: ActionDescriptor) => Promise<void> | void) | undefined,
 ): Promise<void> {
   await onBeforeAction?.(action);
+  await guardLiveElement(locator, action, onBeforeAction);
   for (const targetUrl of await readLocatorDestinations(locator)) {
     await onBeforeAction?.({ ...action, targetUrl });
   }

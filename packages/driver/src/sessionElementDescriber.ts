@@ -162,7 +162,30 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
     return parts.join(" > ");
   };
 
-  const describeSelector = (
+  const containerLabelFor = (element: Element): string | undefined => {
+    const container = element.closest("li, tr, article, fieldset, section, [role='listitem'], [role='row'], [data-testid]");
+    const leaves = Array.from(container?.querySelectorAll("*") ?? []).filter(
+      (node) => node.children.length === 0 && !node.closest(INTERACTIVE_SELECTOR) && collapseWhitespace(node.textContent ?? "") !== "",
+    );
+    const label = leaves.find((node) => node.matches("h1, h2, h3, h4, h5, h6, legend, [role='heading']")) ?? leaves[0];
+    return label ? collapseWhitespace(label.textContent ?? "") : undefined;
+  };
+
+  const repetitionContextFor = (element: Element, role: string, accessibleName: string) => {
+    const root = element.getRootNode() as Document | ShadowRoot;
+    const peers = Array.from(root.querySelectorAll(INTERACTIVE_SELECTOR)).filter(
+      (peer) => peer.checkVisibility({ checkVisibilityCSS: true }) && inferRole(peer) === role && accessibleNameFor(peer) === accessibleName,
+    );
+    const matchIndex = peers.indexOf(element);
+    if (peers.length < 2 || matchIndex < 0) {
+      return {};
+    }
+    const testId = element.closest("[data-testid]")?.getAttribute("data-testid") ?? undefined;
+    const containerLabel = containerLabelFor(element);
+    return { matchIndex, matchCount: peers.length, ...(testId ? { testId } : {}), ...(containerLabel ? { containerLabel } : {}) };
+  };
+
+  const describeTarget = (
     element: Element,
   ): { selectorStrategy: "role"; role: string; accessibleName: string } | { selectorStrategy: "css"; cssSelector: string } => {
     const role = inferRole(element);
@@ -171,6 +194,11 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
       return { selectorStrategy: "role", role, accessibleName };
     }
     return { selectorStrategy: "css", cssSelector: cssSelectorFor(element) };
+  };
+
+  const describeSelector = (element: Element) => {
+    const target = describeTarget(element);
+    return target.selectorStrategy === "role" ? { ...target, ...repetitionContextFor(element, target.role, target.accessibleName) } : target;
   };
 
   const sensitivePattern = new RegExp(sensitiveFieldPattern, "i");
@@ -186,7 +214,7 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
 
   const rememberPasswordField = (element: Element): void => {
     seenPasswordElements.add(element);
-    seenPasswordSelectors.add(JSON.stringify(describeSelector(element)));
+    seenPasswordSelectors.add(JSON.stringify(describeTarget(element)));
   };
 
   const rememberPasswordFields = (root: Document | ShadowRoot): void => {
@@ -201,7 +229,7 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
     const hints = [element.name, element.id, element.getAttribute("autocomplete"), element.getAttribute("aria-label"), element.placeholder];
     return (
       seenPasswordElements.has(element) ||
-      seenPasswordSelectors.has(JSON.stringify(describeSelector(element))) ||
+      seenPasswordSelectors.has(JSON.stringify(describeTarget(element))) ||
       [...hints, labelTextFor(element)].some((hint) => sensitivePattern.test(hint ?? ""))
     );
   };

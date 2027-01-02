@@ -86,7 +86,7 @@ export {
 export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";
 export * from "./ownerProcess.js";
 export { describeCapturedLoginProblem } from "./loginCaptureVerification.js";
-export { exactName, looseName } from "./exactLocator.js";
+export { exactName, hasRecordedPlaceholder, looseName, recordedName } from "./exactLocator.js";
 export { captureConfirmed } from "./confirmCapture.js";
 export type { SuspectCheck } from "./confirmCapture.js";
 export { redactNavigationSteps, toRecordedLogin } from "./recordedRun.js";

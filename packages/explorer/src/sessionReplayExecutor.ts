@@ -20,7 +20,14 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
 import { captureFor } from "./replayCapture.js";
 import { performStepAction } from "./replayActions.js";
-import { buildStepFailureFinding, recurAuditSighting, reconcileReplayFinding, type RunSighting } from "./replayFindings.js";
+import {
+  buildOutcomeMismatchFinding,
+  buildStepFailureFinding,
+  recurAuditSighting,
+  reconcileReplayFinding,
+  type RunSighting,
+} from "./replayFindings.js";
+import { findOutcomeMismatches, REPLAY_OUTCOME_TIMEOUT_MS } from "./replayOutcome.js";
 import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 
 export { buildStepFailureFinding, reconcileReplayFinding, type RunSighting };
@@ -47,6 +54,8 @@ export interface SessionReplayStepResult {
   newBaseline?: Baseline;
   findings: Finding[];
 }
+
+const runsWithFailures = new WeakSet<Map<string, RunSighting>>();
 
 function memoizeByScreenId(read: SessionReplayStepInput["getBaseline"]): SessionReplayStepInput["getBaseline"] {
   const reads = new Map<string, ReturnType<SessionReplayStepInput["getBaseline"]>>();
@@ -104,12 +113,19 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     }
   }
 
+  const mismatches = input.step.outcome
+    ? await findOutcomeMismatches(page, input.step.outcome, input.targetTimeoutMs ?? REPLAY_OUTCOME_TIMEOUT_MS)
+    : [];
+  let hasFailed = mismatches.length > 0 || (input.runSightings !== undefined && runsWithFailures.has(input.runSightings));
+
   const now = new Date();
   const findings: Finding[] = [];
   const runSightings = input.runSightings ?? new Map<string, RunSighting>();
   for (const draft of drafts) {
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
+    const isErrorDraft = draft.type !== "ACCESSIBILITY" && draft.type !== "STATE_DIVERGENCE";
+    hasFailed ||= isErrorDraft && existing?.status !== "DISMISSED";
     if (draft.type === "ACCESSIBILITY") {
       const isPartialRender = observation.isAccessibilityScanIncomplete || !isFullyRendered(observation);
       const { evidence, audit, severity } = draft;
@@ -158,7 +174,12 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     });
   }
 
-  return { status: "executed", newBaseline, findings };
+  if (mismatches.length > 0) {
+    const mismatch = buildOutcomeMismatchFinding(input, mismatches);
+    findings.push(reconcileReplayFinding(mismatch, await input.getExistingFinding(mismatch.dedupKey)));
+  }
+
+  return { status: mismatches.length > 0 ? "drift" : "executed", newBaseline: hasFailed ? undefined : newBaseline, findings };
 }
 
 async function reconcileStepFailure(input: SessionReplayStepInput, result: SessionReplayStepResult): Promise<SessionReplayStepResult> {
@@ -171,6 +192,14 @@ async function reconcileStepFailure(input: SessionReplayStepInput, result: Sessi
 const targetedPages = new WeakSet<Page>();
 
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
+  const result = await replayStep(input);
+  if (input.runSightings && (result.status === "drift" || result.status === "error")) {
+    runsWithFailures.add(input.runSightings);
+  }
+  return result;
+}
+
+async function replayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
   const captureOptions = { accessibilityEnabled: input.accessibilityEnabled, identity: input.loginIdentity };
   const capture = (target: Page): CaptureHandle => captureFor(target, captureOptions);
   const pages = trackReplayPages(input.page, capture);
@@ -208,6 +237,7 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
     page,
     mainPage: input.page,
     observe: () => captureAndCompare(pageInput, handle),
-    observeMain: () => captureAndCompare(input, capture(input.page)),
+    observeMain: () =>
+      captureAndCompare(page === input.page ? input : { ...input, step: { ...input.step, outcome: undefined } }, capture(input.page)),
   });
 }
