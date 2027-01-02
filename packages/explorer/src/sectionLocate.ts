@@ -2,8 +2,9 @@ import { deriveFingerprint, findFirstNode, normalizeUrl, parseAriaSnapshot, type
 import type { ActionDescriptor } from "@silly-rabbit/driver";
 import type { NavMap, NavMapEntry } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
-import type { PlaywrightRole } from "./happyPathExecutor.js";
-import { escapeRegExp, matchSectionWithLlm, normalizeLabelForLlmMatchComparison, type SectionCandidate } from "./sectionLocateLlmFallback.js";
+import { resolveLabelLocator } from "./labelLocator.js";
+import { guardLiveElement } from "./liveTargetGuard.js";
+import { matchSectionWithLlm, normalizeLabelForLlmMatchComparison, type SectionCandidate } from "./sectionLocateLlmFallback.js";
 import { settlePage, toGuardedUrl } from "@silly-rabbit/driver";
 
 export interface SectionLocateOptions {
@@ -90,9 +91,7 @@ function findNavMapCandidate(navMap: NavMap, words: string[], isFallback: boolea
 }
 
 async function verifyNavMapCandidate(page: Page, candidate: NavMapEntry): Promise<boolean> {
-  const locatorText = normalizeLabelForLlmMatchComparison(candidate.label);
-  const locator = page.getByRole(candidate.role).filter({ hasText: new RegExp(escapeRegExp(locatorText), "i") });
-  return (await locator.count()) > 0;
+  return (await resolveLabelLocator(page, candidate.role, candidate.label)) !== undefined;
 }
 
 export async function corroboratesSameDestination(page: Page, candidate: NavMapEntry, resolved: SectionLocateResult): Promise<boolean> {
@@ -131,19 +130,19 @@ interface ResolvedMatch {
   llmConfidence?: number;
 }
 
-async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLocateOptions): Promise<SectionLocateResult> {
+async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLocateOptions): Promise<SectionLocateResult | undefined> {
   const { role, matchedLabel, matchSource, llmConfidence } = match;
-  const locatorText = normalizeLabelForLlmMatchComparison(matchedLabel);
-  const locator = page
-    .getByRole(role as PlaywrightRole)
-    .filter({ hasText: new RegExp(escapeRegExp(locatorText), "i") })
-    .first();
+  const locator = await resolveLabelLocator(page, role, matchedLabel);
+  if (!locator) {
+    return undefined;
+  }
 
   const href = await locator.getAttribute("href");
   if (href) {
     const sectionUrl = new URL(href, page.url()).toString();
     await options.onBeforeNavigate?.(sectionUrl);
     await options.onBeforeAction?.({ role, accessibleName: matchedLabel, targetUrl: toGuardedUrl(href, page.url()) });
+    await guardLiveElement(locator, { role, accessibleName: matchedLabel }, options.onBeforeAction);
     await locator.click();
     await settlePage(page);
     return { sectionUrl, matchedLabel, matchSource, llmConfidence };
@@ -151,6 +150,7 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
 
   const action: ActionDescriptor = { role, accessibleName: matchedLabel };
   await options.onBeforeAction?.(action);
+  await guardLiveElement(locator, action, options.onBeforeAction);
   await locator.click();
   await settlePage(page);
 
@@ -163,12 +163,9 @@ async function resolveViaLiveTiers(page: Page, sectionDescription: string, optio
   const snapshot = await page.ariaSnapshot({ boxes: true });
   const tree = parseAriaSnapshot(snapshot);
 
-  const wordMatch = findFirstNode(tree, (node) => {
-    if (!SECTION_MATCH_ROLES.has(node.role)) {
-      return false;
-    }
-    return matchesSignificantWords(node.name ?? "", words, isFallback);
-  });
+  const isMatch = (node: AriaNode): boolean => SECTION_MATCH_ROLES.has(node.role) && matchesSignificantWords(node.name ?? "", words, isFallback);
+  const isWholeLabelMatch = (node: AriaNode): boolean => isMatch(node) && tokenize(node.name ?? "").every((token) => words.includes(token));
+  const wordMatch = findFirstNode(tree, isWholeLabelMatch) ?? findFirstNode(tree, isMatch);
   if (wordMatch) {
     return resolveMatch(page, { role: wordMatch.role, matchedLabel: wordMatch.name ?? "", matchSource: "word" }, options);
   }

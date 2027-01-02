@@ -6,6 +6,16 @@ export const installOutcomeListeners = (bindingName: string): void => {
   const MAXIMUM_ENTRIES = 5;
   const IGNORED_CONTAINERS = "nav, header, footer, aside, select, option, script, style, noscript, textarea, [aria-hidden='true'], [contenteditable]";
 
+  const VOLATILE_TEXT = new RegExp(
+    [
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+      "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}",
+      "\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b",
+      "\\b\\d+ (seconds?|minutes?|hours?) ago\\b",
+    ].join("|"),
+    "i",
+  );
+
   const isVisible = (element: Element): boolean =>
     element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && element.getClientRects().length > 0;
 
@@ -13,7 +23,7 @@ export const installOutcomeListeners = (bindingName: string): void => {
     const texts = Array.from(document.querySelectorAll(selector))
       .filter((element) => accept(element) && isVisible(element))
       .map((element) => read(element).replace(/\s+/g, " ").trim())
-      .filter((text) => text.length >= 3 && text.length <= 80 && !/\d/.test(text));
+      .filter((text) => (text.length >= 3 || /\d/.test(text)) && text.length <= 80 && !VOLATILE_TEXT.test(text));
     return [...new Set(texts)];
   };
 

@@ -76,6 +76,7 @@ export interface StartSessionReplayRunInput {
   sessionId: string;
   replayMode?: SessionReplayMode;
   cycleId?: string;
+  allowDestructive?: boolean;
 }
 
 export async function startSessionReplayRun(
@@ -103,7 +104,7 @@ export async function startSessionReplayRun(
     };
     await deps.sessionReplayRunRepo.create(run);
 
-    const job = executeSessionReplayRun(run, sessionRecording, deps);
+    const job = executeSessionReplayRun(run, sessionRecording, { ...deps, allowDestructive: input.allowDestructive === true });
     trackInFlightRun(job);
     // executeSessionReplayRun's own first line already registered its CancellationEntry
     // synchronously — safe to attach the job promise to it right here, no race.
@@ -129,7 +130,7 @@ async function persistUsage(runId: string, totals: UsageTotals, deps: SessionRep
 async function executeSessionReplayRun(
   run: SessionReplayRun,
   sessionRecording: SessionRecording,
-  deps: SessionReplayRunLifecycleDeps,
+  deps: SessionReplayRunLifecycleDeps & { allowDestructive: boolean },
 ): Promise<void> {
   const registryEntry: CancellationEntry = { cancelRequested: false };
   sessionReplayCancellationRegistry.set(run.id, registryEntry);
@@ -167,7 +168,11 @@ async function executeSessionReplayRun(
       assertAllowedUrl(url, deps.allowedDomains);
       assertNotProductionUrl(url, deps.productionUrlPatterns);
     };
-    const onBeforeAction = (action: ActionDescriptor): void => assertNotDestructive(action);
+    const onBeforeAction = (action: ActionDescriptor): void => {
+      if (!deps.allowDestructive) {
+        assertNotDestructive(action);
+      }
+    };
 
     if (deps.loginCreds) {
       onBeforeNavigate(deps.loginCreds.loginUrl);

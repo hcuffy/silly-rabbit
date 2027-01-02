@@ -2,10 +2,10 @@ import { deriveFingerprint, normalizeUrl, parseAriaSnapshot, type AriaNode } fro
 import { toGuardedUrl, type ActionDescriptor } from "@silly-rabbit/driver";
 import { NavMapEntrySchema, type NavMapEntry, type NavMapPageStructure } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
-import type { PlaywrightRole } from "./happyPathExecutor.js";
+import { resolveLabelLocator } from "./labelLocator.js";
+import { guardLiveElement } from "./liveTargetGuard.js";
 import { researchSection } from "./research.js";
 import { collectCandidateNodes } from "./sectionLocate.js";
-import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
 import { settlePage } from "@silly-rabbit/driver";
 
 export interface NavMapCrawlOptions {
@@ -50,13 +50,9 @@ export async function capturePageStructure(page: Page, featureIdSeed: string): P
 }
 
 export async function visitEntry(page: Page, entry: { role: string; label: string }, options: NavMapCrawlOptions): Promise<boolean> {
-  const locatorText = normalizeLabelForLlmMatchComparison(entry.label);
-  const locator = page
-    .getByRole(entry.role as PlaywrightRole)
-    .filter({ hasText: new RegExp(escapeRegExp(locatorText), "i") })
-    .first();
+  const locator = await resolveLabelLocator(page, entry.role, entry.label);
 
-  if ((await locator.count()) === 0) {
+  if (!locator) {
     return false;
   }
 
@@ -66,6 +62,7 @@ export async function visitEntry(page: Page, entry: { role: string; label: strin
     await options.onBeforeNavigate?.(targetUrl);
   }
   await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label, targetUrl: href ? toGuardedUrl(href, page.url()) : undefined });
+  await guardLiveElement(locator, { role: entry.role, accessibleName: entry.label }, options.onBeforeAction);
   await locator.click();
   await settlePage(page);
   return true;

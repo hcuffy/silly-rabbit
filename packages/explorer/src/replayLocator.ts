@@ -5,6 +5,8 @@ import type { PlaywrightRole } from "./happyPathExecutor.js";
 
 export const REPLAY_TARGET_TIMEOUT_MS = 10_000;
 
+const TEXT_ENTRY_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "spinbutton", "combobox"]);
+
 async function waitForFirstVisible(locator: Locator, timeoutMs: number): Promise<void> {
   await locator
     .first()
@@ -36,7 +38,51 @@ async function resolveByName(page: LocatorScope, target: NamedTarget): Promise<L
   const exact = locateNamed(page, role, exactName(accessibleName));
   await waitForFirstVisible(exact.byName.or(exact.byText), targetTimeoutMs);
   const exactMatch = await preferName(exact);
-  return (await exactMatch.count()) > 0 ? exactMatch : preferName(locateNamed(page, role, looseName(accessibleName)));
+  if ((await exactMatch.count()) > 0 || !TEXT_ENTRY_ROLES.has(role)) {
+    return exactMatch;
+  }
+  const loose = await preferName(locateNamed(page, role, looseName(accessibleName)));
+  return (await loose.count()) === 1 ? loose : exactMatch;
+}
+
+interface ElementContext {
+  hasTestId: boolean;
+  hasContainerLabel: boolean;
+}
+
+function readElementContexts(elements: Element[], recorded: { testId?: string; containerLabel?: string }): ElementContext[] {
+  const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
+  return elements.map((element) => {
+    const container = element.closest("li, tr, article, fieldset, section, [role='listitem'], [role='row'], [data-testid]");
+    return {
+      hasTestId: element.closest("[data-testid]")?.getAttribute("data-testid") === recorded.testId,
+      hasContainerLabel: Array.from(container?.querySelectorAll("*") ?? []).some(
+        (node) => collapse(node.textContent ?? "") === recorded.containerLabel,
+      ),
+    };
+  });
+}
+
+async function narrowRepeatedTarget(locator: Locator, step: SessionRecordingStep): Promise<Locator> {
+  const { testId, containerLabel, matchIndex, matchCount } = step;
+  const count = await locator.count();
+  if (count < 2 || matchIndex === undefined) {
+    return locator;
+  }
+  const contexts = await locator.evaluateAll(readElementContexts, { testId, containerLabel });
+  let candidates = contexts.map((context, index) => ({ ...context, index }));
+  if (testId !== undefined) {
+    candidates = candidates.filter((candidate) => candidate.hasTestId);
+  }
+  if (containerLabel !== undefined) {
+    candidates = candidates.filter((candidate) => candidate.hasContainerLabel);
+  }
+  const [only] = candidates;
+  if (candidates.length === 1 && only) {
+    return locator.nth(only.index);
+  }
+  const isIndexTrustworthy = count === matchCount && candidates.some((candidate) => candidate.index === matchIndex);
+  return isIndexTrustworthy ? locator.nth(matchIndex) : locator;
 }
 
 export async function resolveReplayLocator(
@@ -54,7 +100,8 @@ export async function resolveReplayLocator(
     return locator;
   }
   if (step.selectorStrategy === "role" && step.role && step.accessibleName) {
-    return resolveByName(scope, { role: step.role as PlaywrightRole, accessibleName: step.accessibleName, targetTimeoutMs });
+    const named = await resolveByName(scope, { role: step.role as PlaywrightRole, accessibleName: step.accessibleName, targetTimeoutMs });
+    return narrowRepeatedTarget(named, step);
   }
   if (step.selectorStrategy === "css" && step.cssSelector) {
     const locator = scope.locator(step.cssSelector).filter({ visible: true });

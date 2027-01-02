@@ -35,7 +35,9 @@ describe("session replay without a configured login", () => {
       productionUrlPatterns: [],
       videoDirectory,
       installRoutes: async (context) => {
-        await context.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Start</h1><button>Save</button>" }));
+        await context.route("**/*", (route) =>
+          route.fulfill({ contentType: "text/html", body: "<h1>Start</h1><button>Save</button><button>Place order</button>" }),
+        );
       },
     };
   }, 30_000);
@@ -45,7 +47,7 @@ describe("session replay without a configured login", () => {
     await mongod.stop();
   });
 
-  async function replay(accessibleName: string) {
+  async function replay(accessibleName: string, allowDestructive?: boolean) {
     const recording: SessionRecording = {
       sessionId: randomUUID(),
       targetBaseUrl: START_URL,
@@ -53,7 +55,7 @@ describe("session replay without a configured login", () => {
       steps: [{ action: "click", selectorStrategy: "role", role: "button", accessibleName, timestampOffsetMs: 0 }],
     };
     await deps.sessionRecordingRepo.create(recording);
-    const run = await startSessionReplayRun({ sessionId: recording.sessionId }, deps);
+    const run = await startSessionReplayRun({ sessionId: recording.sessionId, allowDestructive }, deps);
     const id = run?.id ?? "";
     return vi.waitFor(
       async () => {
@@ -81,4 +83,17 @@ describe("session replay without a configured login", () => {
     expect(finding).toMatchObject({ videoRunId: run.id });
     expect(finding?.videoOffsetMs).toBeGreaterThanOrEqual(0);
   }, 60_000);
+
+  it.each([
+    { allowDestructive: undefined, status: "FAILED" },
+    { allowDestructive: true, status: "COMPLETED" },
+  ])(
+    "replays a destructive step only when opted in: $allowDestructive",
+    async ({ allowDestructive, status }) => {
+      const run = await replay("Place order", allowDestructive);
+
+      expect(run.status).toBe(status);
+    },
+    60_000,
+  );
 });

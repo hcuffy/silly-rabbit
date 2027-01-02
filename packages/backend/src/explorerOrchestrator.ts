@@ -4,6 +4,7 @@ import {
   buildCheckExecutionErrorResult,
   buildRunContext,
   buildTestPlan,
+  createPageReset,
   executeAccessibilityCheck,
   executeBoundaryCheck,
   executeHappyPathCheck,
@@ -55,6 +56,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
   });
 
+  const resetPage = createPageReset(page, deps.onBeforeNavigate);
   const research = await researchSection(page, featureId);
   const { activeLearnings } = await buildRunContext(featureId, deps.learningRepo);
   const testPlan = await buildTestPlan(research, activeLearnings, {
@@ -159,6 +161,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     }
     videoOffsetMs = deps.readVideoOffsetMs?.();
     try {
+      await resetPage();
       const happyResult = await executeHappyPathCheck({
         page,
         research,
@@ -202,6 +205,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
 
     videoOffsetMs = deps.readVideoOffsetMs?.();
     try {
+      await resetPage();
       const boundaryResult = await executeBoundaryCheck({
         page,
         research,
