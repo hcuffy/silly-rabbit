@@ -83,3 +83,6 @@ export {
 export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";
 export * from "./ownerProcess.js";
 export { describeCapturedLoginProblem } from "./loginCaptureVerification.js";
+export { exportSessionToPlaywrightSpec } from "./playwrightExport/sessionSpec.js";
+export { exportTestToPlaywrightSpec } from "./playwrightExport/testSpec.js";
+export type { ExportableSession, ExportableSessionStep } from "./playwrightExport/types.js";

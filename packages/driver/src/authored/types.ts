@@ -23,6 +23,7 @@ export interface StepOrigin {
 
 export interface PlannedStep {
   action: ActionStep;
+  template?: ActionStep;
   origin: StepOrigin;
 }
 
@@ -41,6 +42,9 @@ export interface ExecutedTest {
   file: string;
   status: "passed" | "failed";
   startUrl: string;
+  baseUrl?: string;
+  nameTemplate?: string;
+  urlTemplate?: string;
   steps: ExecutedTestStep[];
   error?: string;
 }
@@ -61,11 +65,13 @@ export type AiAssertionVerifier = (request: AiAssertionRequest) => Promise<AiAss
 export interface LoadedTest {
   file: string;
   test: RabbitTest;
+  template?: RabbitTest;
 }
 
 export interface LoadedModule {
   file: string;
   module: RabbitModule;
+  template?: RabbitModule;
 }
 
 export interface TestSuite {
