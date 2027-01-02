@@ -1,4 +1,4 @@
-import { deriveScreenId, type CapturedObservation } from "@silly-rabbit/engine";
+import { deriveScreenId, isFullyRendered, type CapturedObservation } from "@silly-rabbit/engine";
 import type { Page } from "playwright";
 import { mergeEventSignals } from "./mergeSignals.js";
 import { settlePage } from "./settlePage.js";
@@ -21,13 +21,18 @@ async function reloaded(page: Page): Promise<boolean> {
   );
 }
 
+function movedAway(earlier: CapturedObservation, later: CapturedObservation): boolean {
+  const before = deriveScreenId(earlier);
+  const after = deriveScreenId(later);
+  return before.screenId !== after.screenId && (isFullyRendered(earlier) || before.normalizedUrl !== after.normalizedUrl);
+}
+
 export async function captureConfirmed(input: ConfirmCaptureInput): Promise<CapturedObservation> {
   const { page, capture, isSuspect = () => false, canReload = false } = input;
   let observation = await capture();
   if (!(await isSuspect(observation))) {
     return observation;
   }
-  const { screenId } = deriveScreenId(observation);
 
   for (const shouldReload of [false, canReload]) {
     await page.waitForTimeout(CONFIRMATION_DELAY_MS);
@@ -36,7 +41,7 @@ export async function captureConfirmed(input: ConfirmCaptureInput): Promise<Capt
     }
     await settlePage(page);
     const recapture = await capture();
-    if (deriveScreenId(recapture).screenId !== screenId) {
+    if (movedAway(observation, recapture)) {
       return { ...observation, ...mergeEventSignals(observation, recapture, observation) };
     }
     observation = { ...recapture, ...mergeEventSignals(observation, recapture) };

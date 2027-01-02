@@ -136,7 +136,11 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const observation = await captureConfirmed({
     page,
     capture: () => captureObservation(page, handle),
-    isSuspect: async (candidate) => needsConfirmation(candidate, await readBaseline(deriveScreenId(candidate).screenId)),
+    isSuspect: async (candidate) => {
+      const baseline = await readBaseline(deriveScreenId(candidate).screenId);
+      const isLearning = baseline?.runId === runId && !candidate.renderPending;
+      return !isLearning && needsConfirmation(candidate, baseline);
+    },
   });
   const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
   const current = deriveFingerprint(observation.ariaSnapshot);
