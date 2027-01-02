@@ -33,5 +33,9 @@ export function resolveExplorationPlan(input: ExplorationPlanInput): CharterPlan
   }
 
   const charterPlan = resolveCharter(input.charter, input.nav);
-  return { ...charterPlan, steps: [...charterPlan.steps, ...buildIncludedSteps(input.routes, charterPlan.steps)] };
+  const steps = [...charterPlan.steps, ...buildIncludedSteps(input.routes, charterPlan.steps)];
+  if (steps.length === 0) {
+    throw new Error("the charter names only destructive or unsupported routes; list them in routes.include to visit them deliberately");
+  }
+  return { ...charterPlan, steps };
 }

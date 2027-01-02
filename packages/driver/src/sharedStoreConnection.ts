@@ -1,10 +1,10 @@
+import { DEFAULT_MONGO_URI, readConfiguredMongoUri } from "@silly-rabbit/shared";
 import { connectMongo, type RunStoreConnection } from "./runStore.js";
 
-const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 const DEFAULT_PROBE_TIMEOUT_MS = 2000;
 
 export async function connectSharedStore(environment: NodeJS.ProcessEnv): Promise<RunStoreConnection | undefined> {
-  const configuredUri = environment.MONGO_URI || environment.MONGODB_URI;
+  const configuredUri = readConfiguredMongoUri(environment);
   if (configuredUri) {
     return connectMongo(configuredUri);
   }

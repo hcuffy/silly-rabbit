@@ -11,6 +11,7 @@ import {
   type ActionDescriptor,
   type NetworkCapture,
   type SessionRecordingStep,
+  resolveMongoUri,
 } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -22,7 +23,6 @@ import { attachSessionCapture, type RawNetworkCapture } from "./sessionCapture.j
 import { enforceSessionCaptureStorageCap } from "./sessionCaptureRetention.js";
 import { SessionRecordingStore } from "./sessionRecordingStore.js";
 
-const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 const DEFAULT_SESSION_CAPTURE_DIR = "./session-captures";
 const DEFAULT_SESSION_CAPTURE_STORAGE_CAP_MB = 500;
 const BYTES_PER_MB = 1024 * 1024;
@@ -113,7 +113,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
     const networkCaptures = await persistNetworkCaptures(sessionId, rawNetworkCaptures, captureStorage);
 
-    const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
+    const mongoConnection = await connectMongo(resolveMongoUri(process.env));
     try {
       const store = new SessionRecordingStore(mongoConnection.db);
       await store.create({ sessionId, targetBaseUrl: target, recordedAt, steps, networkCaptures });

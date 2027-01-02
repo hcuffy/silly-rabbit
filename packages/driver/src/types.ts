@@ -4,3 +4,10 @@ export interface CharterPlan {
   name: string;
   steps: CharterStep[];
 }
+
+export interface CharterIntent {
+  wantedText: string;
+  routes: string[];
+  negatedRoutes: string[];
+  rejectedRoutes: string[];
+}

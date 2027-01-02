@@ -24,6 +24,27 @@ describe("resolveCharter (driver-spec §4 — charter-scripted, not LLM-chosen)"
     ]);
   });
 
+  it.each([
+    ["test billing / checkout", ["", undefined]],
+    ["Check the locations list / detail view", ["/fleet/auth/platform/locations"]],
+  ])("ignores a lone slash in %j", (charter, paths) => {
+    const planned = resolveCharter(charter).steps.map((step) => (step.kind === "navigate" ? step.path : undefined));
+    expect(planned).toEqual(paths);
+  });
+
+  it.each(["check /#/settings", "check /orders/:id", "check /orders/{id}", "check /search?q=a"])("never truncates the route in %j", (charter) => {
+    expect(resolveCharter(charter).steps).toEqual([]);
+  });
+
+  it.each([
+    "check /billing but never open /account/delete",
+    "check /billing, do not open /reports",
+    "check /billing and /users/42/delete-account",
+    'check "/billing" (and /%64elete)',
+  ])("plans only the safe, wanted route for %j", (charter) => {
+    expect(resolveCharter(charter).steps).toEqual([{ kind: "navigate", path: "/billing" }]);
+  });
+
   it("uses a nav override's locationsPath instead of the mock's fixed shape when set", () => {
     const plan = resolveCharter("test the locations flow", { locationsPath: "/custom/route" });
     expect(plan.steps).toEqual([{ kind: "navigate", path: "/custom/route" }]);

@@ -1,3 +1,4 @@
+import { resolveMongoUri } from "@silly-rabbit/shared";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { runAuthoredTests } from "../authored/testCommand.js";
@@ -9,7 +10,6 @@ import { ExportableSessionSchema } from "./types.js";
 
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SPEC_FILE_PATTERN = /\.ts$/i;
-const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 
 export interface ExportCommandOptions {
   source: string;
@@ -41,7 +41,7 @@ async function generateSpecs(options: ExportCommandOptions): Promise<GeneratedSp
   const isSessionId = SESSION_ID_PATTERN.test(source);
   if (isSessionId || extname(source) === ".json") {
     const session = isSessionId
-      ? await loadStoredSession(source, environment.MONGO_URI ?? DEFAULT_MONGO_URI)
+      ? await loadStoredSession(source, resolveMongoUri(environment))
       : (JSON.parse(await readFile(resolve(workingDirectory, source), "utf8")) as unknown);
     const name = isSessionId ? `session-${source}` : basename(source, ".json");
     return [{ name, content: exportSessionToPlaywrightSpec(ExportableSessionSchema.parse(session)) }];

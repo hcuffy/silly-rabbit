@@ -12,6 +12,7 @@ export interface RunRecordingDeps {
   videoDirectory?: string;
   videoStorageCapBytes?: number;
   traceDirectory?: string;
+  recordTrace?: boolean;
   stepScreenshotMaxPerRun?: number;
   stepScreenshotStorageCapBytes?: number;
 }
@@ -60,8 +61,8 @@ export function buildRunVideoRequest(run: Run, deps: RunRecordingDeps, recordVid
 }
 
 export function buildRunTraceRequest(run: Run, deps: RunRecordingDeps): TraceRecordingRequest | undefined {
-  const { traceDirectory, videoStorageCapBytes = DEFAULT_VIDEO_STORAGE_CAP_BYTES } = deps;
-  if (!traceDirectory) {
+  const { traceDirectory, recordTrace, videoStorageCapBytes = DEFAULT_VIDEO_STORAGE_CAP_BYTES } = deps;
+  if (!traceDirectory || !recordTrace) {
     return undefined;
   }
   const destinationPath = runTracePath(traceDirectory, run.id);

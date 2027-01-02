@@ -43,7 +43,7 @@ Options:
   --export-playwright <path>
                      Write standalone Playwright .spec.ts files that import only @playwright/test. <path> is
                      a YAML test file or directory, a session recording .json file, or a recorded session id
-                     (read from MONGO_URI). YAML tests are run first against TARGET_BASE_URL to resolve their
+                     (read from MONGO_URI or MONGODB_URI). YAML tests are run first against TARGET_BASE_URL to resolve their
                      locators, so they perform real actions and must pass. --out takes a directory, or a
                      .ts file when exporting a single spec (default: ./repro-specs)
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)

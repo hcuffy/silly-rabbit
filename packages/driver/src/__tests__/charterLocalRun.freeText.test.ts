@@ -8,7 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCharterAgainstLocalStore } from "../charterLocalRun.js";
 
 const HOME = `<!doctype html><title>Shop</title><main><h1>Shop</h1>
-<a href="/billing">Billing</a> <a href="/reports">Reports</a> <a href="/account/delete">Delete account</a></main>`;
+<a href="/billing">Billing</a> <a href="/reports">Reports</a> <a href="/account/delete">Delete account</a>
+<a href="/logout">Account</a> <a href="/invoices">Past
+    invoices</a></main>`;
 
 describe("charter mode runs free text", () => {
   const requestedPaths: string[] = [];
@@ -54,6 +56,25 @@ describe("charter mode runs free text", () => {
     expect(requestedPaths).not.toContain("/account/delete");
   });
 
+  it("does not follow a harmless-looking link whose href is destructive", async () => {
+    await runCharter("check the account page");
+
+    expect(requestedPaths).not.toContain("/logout");
+  });
+
+  it("does not visit a route the charter forbids", async () => {
+    await runCharter("check /billing but never open /account/delete");
+
+    expect(requestedPaths).toContain("/billing");
+    expect(requestedPaths).not.toContain("/account/delete");
+  });
+
+  it("matches a link name that wraps over several lines", async () => {
+    await runCharter("review past invoices");
+
+    expect(requestedPaths).toContain("/invoices");
+  });
+
   it("visits the routes the charter names", async () => {
     const result = await runCharter("check /reports please");
 
@@ -67,6 +88,8 @@ describe("charter mode runs free text", () => {
 
     const traced = await runCharter("check /reports", true);
 
-    expect((await stat(traced.tracePath ?? "")).size).toBeGreaterThan(0);
+    const trace = await stat(traced.tracePath ?? "");
+    expect(trace.size).toBeGreaterThan(0);
+    expect(trace.mode & 0o777).toBe(0o600);
   });
 });

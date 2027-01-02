@@ -1,4 +1,4 @@
-import { parseProductionUrlPatterns } from "@silly-rabbit/shared";
+import { parseProductionUrlPatterns, resolveMongoUri } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -8,7 +8,6 @@ import { closeMongo, connectMongo } from "./runStore.js";
 import { resolveStorageStateDirectory } from "./storageStateStore.js";
 import { linkTargetProfileLogin, resolveTargetProfileByNameOrId } from "./targetProfileStore.js";
 
-const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
 
 const USAGE = 'usage: capture-login --profile "<name-or-id>"';
@@ -31,7 +30,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     throw new Error(USAGE);
   }
 
-  const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
+  const mongoConnection = await connectMongo(resolveMongoUri(process.env));
   try {
     const credentialEncryptionKey = await resolveCredentialEncryptionKey(
       process.env,

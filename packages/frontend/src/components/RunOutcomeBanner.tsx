@@ -14,7 +14,7 @@ export function RunOutcomeBanner({ steps, findings }: RunOutcomeBannerProps) {
     <section className={`run-outcome run-outcome--${outcome.verdict}`} aria-label="Run result">
       <strong>{VERDICT_LABELS[outcome.verdict]}</strong>
       <span>
-        {outcome.openFindings} open {outcome.openFindings === 1 ? "finding" : "findings"}
+        {outcome.failingFindings} failing {outcome.failingFindings === 1 ? "finding" : "findings"}
       </span>
       {steps.length > 0 && (
         <span>

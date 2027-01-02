@@ -13,6 +13,7 @@ export function registerRunTraceRoutes(app: FastifyInstance, deps: AppDeps & { t
     }
     return reply
       .header("Content-Type", "application/zip")
+      .header("Cache-Control", "private, no-store")
       .header("Content-Disposition", `attachment; filename="trace-${run.id}.zip"`)
       .header("Content-Length", trace.sizeBytes)
       .send(createReadStream(trace.path));

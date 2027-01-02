@@ -22,6 +22,7 @@ describe("GET /runs/:id/trace", () => {
 
     expect(found.statusCode).toBe(200);
     expect(found.headers["content-disposition"]).toBe(`attachment; filename="trace-${runId}.zip"`);
+    expect(found.headers["cache-control"]).toBe("private, no-store");
     expect(found.body).toBe("zip-bytes");
     expect(missing.statusCode).toBe(404);
   });
