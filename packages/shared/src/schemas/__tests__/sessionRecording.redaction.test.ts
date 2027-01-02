@@ -16,6 +16,9 @@ describe("recorded secrets are redacted", () => {
     ["a GitHub token", `ghp_${body}`],
     ["an xAI key", `xai-${body}`],
     ["a bearer token", `Bearer ${body}`],
+    ["a Stripe live key", `sk_live_${body}`],
+    ["a Stripe test key", `sk_test_${body}`],
+    ["an AWS access key id", `AKIA${"ABCD2345".repeat(2)}`],
   ])("redacts %s", (_label, secret) => {
     expect(recordedValue(`value ${secret}`)).toBe("value [REDACTED]");
   });
@@ -33,5 +36,12 @@ describe("recorded secrets are redacted", () => {
     });
 
     expect(step.outcome?.texts).toEqual(["Key [REDACTED]"]);
+  });
+
+  it("does not read card numbers into navigate URLs", () => {
+    const value = "https://shop.invalid/orders/4242424242424242";
+    const step = SessionRecordingStepSchema.parse({ action: "navigate", selectorStrategy: "css", value, timestampOffsetMs: 0 });
+
+    expect(step.value).toBe(value);
   });
 });

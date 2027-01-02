@@ -10,6 +10,7 @@ const CreateSessionReplayRunBodySchema = z.object({
   sessionId: z.string().uuid(),
   replayMode: z.enum(["live", "mocked"]).optional(),
   cycleId: z.string().uuid().optional(),
+  allowDestructive: z.boolean().default(false),
 });
 
 const DEFAULT_RUNS_LIMIT = 25;

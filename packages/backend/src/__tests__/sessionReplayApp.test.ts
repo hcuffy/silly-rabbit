@@ -103,7 +103,7 @@ describe("Fastify app — session-replay routes (dashboard-integration slice 1, 
         await context.route(`${MOCK_BASE_URL}**`, (route) =>
           route.fulfill({
             contentType: "text/html",
-            body: `<html><body><h1>Locations</h1><button aria-label="Save">Save</button></body></html>`,
+            body: `<html><body><h1>Locations</h1><button aria-label="Save">Save</button><button>Place order</button></body></html>`,
           }),
         );
       },
@@ -172,6 +172,25 @@ describe("Fastify app — session-replay routes (dashboard-integration slice 1, 
       expect(body.steps).toEqual(sessionRecording.steps);
     },
     15_000,
+  );
+
+  it.each([
+    { payload: {}, status: "FAILED" },
+    { payload: { allowDestructive: true }, status: "COMPLETED" },
+  ])(
+    "runs a recorded destructive step only when the request opts in: $payload",
+    async ({ payload, status }) => {
+      const recording = makeSessionRecording({
+        steps: [{ action: "click", selectorStrategy: "role", role: "button", accessibleName: "Place order", timestampOffsetMs: 0 }],
+      });
+      await sessionRecordingRepo.create(recording);
+
+      const response = await injectAuthed({ method: "POST", url: "/session-replay/runs", payload: { sessionId: recording.sessionId, ...payload } });
+      const run = await waitUntilTerminal(app, response.json<TriggerResponseBody>().runId, sessionCookie);
+
+      expect(run.status).toBe(status);
+    },
+    30_000,
   );
 
   it("GET /session-recordings lists recordings, newest first", async () => {

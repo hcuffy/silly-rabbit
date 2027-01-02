@@ -7,14 +7,28 @@ export const installOutcomeListeners = (bindingName: string): void => {
   const IGNORED_CONTAINERS = "nav, header, footer, aside, select, option, script, style, noscript, textarea, [aria-hidden='true'], [contenteditable]";
 
   const VOLATILE_TEXT = new RegExp(
-    [
-      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-      "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}",
-      "\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b",
-      "\\b\\d+ (seconds?|minutes?|hours?) ago\\b",
-    ].join("|"),
+    ["\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}", "\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b", "\\b\\d+ (seconds?|minutes?|hours?) ago\\b"].join("|"),
     "i",
   );
+  const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?";
+  const DATE_TEXT = new RegExp(
+    [
+      "\\b\\d{4}-\\d{2}-\\d{2}\\b",
+      "\\b\\d{1,2}[./]\\d{1,2}[./]\\d{2,4}\\b",
+      `\\b${MONTH} \\d{1,2}(?:st|nd|rd|th)?,? \\d{4}\\b`,
+      `\\b\\d{1,2}\\.? ${MONTH},? \\d{4}\\b`,
+    ].join("|"),
+    "g",
+  );
+  const GENERATED_ID = new RegExp(
+    [
+      "\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b",
+      "(?<=#)\\d{3,}\\b",
+      "(?<![$€£¥.,\\d])\\b\\d{6,}\\b(?![.,]\\d| ?[$€£¥])",
+    ].join("|"),
+    "gi",
+  );
+  const maskGenerated = (text: string): string => text.replace(GENERATED_ID, "<ID>").replace(DATE_TEXT, "<DATE>");
 
   const isVisible = (element: Element): boolean =>
     element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && element.getClientRects().length > 0;
@@ -22,7 +36,7 @@ export const installOutcomeListeners = (bindingName: string): void => {
   const stableTexts = (selector: string, accept: (element: Element) => boolean, read: (element: Element) => string): string[] => {
     const texts = Array.from(document.querySelectorAll(selector))
       .filter((element) => accept(element) && isVisible(element))
-      .map((element) => read(element).replace(/\s+/g, " ").trim())
+      .map((element) => maskGenerated(read(element).replace(/\s+/g, " ").trim()))
       .filter((text) => (text.length >= 3 || /\d/.test(text)) && text.length <= 80 && !VOLATILE_TEXT.test(text));
     return [...new Set(texts)];
   };

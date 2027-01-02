@@ -116,10 +116,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const mismatches = input.step.outcome
     ? await findOutcomeMismatches(page, input.step.outcome, input.targetTimeoutMs ?? REPLAY_OUTCOME_TIMEOUT_MS)
     : [];
-  const hasFailed =
-    mismatches.length > 0 ||
-    drafts.some((draft) => draft.type !== "ACCESSIBILITY" && draft.type !== "STATE_DIVERGENCE") ||
-    (input.runSightings !== undefined && runsWithFailures.has(input.runSightings));
+  let hasFailed = mismatches.length > 0 || (input.runSightings !== undefined && runsWithFailures.has(input.runSightings));
 
   const now = new Date();
   const findings: Finding[] = [];
@@ -127,6 +124,8 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   for (const draft of drafts) {
     const dedupKey = computeDedupKey(draft);
     const existing = await input.getExistingFinding(dedupKey);
+    const isErrorDraft = draft.type !== "ACCESSIBILITY" && draft.type !== "STATE_DIVERGENCE";
+    hasFailed ||= isErrorDraft && existing?.status !== "DISMISSED";
     if (draft.type === "ACCESSIBILITY") {
       const isPartialRender = observation.isAccessibilityScanIncomplete || !isFullyRendered(observation);
       const { evidence, audit, severity } = draft;

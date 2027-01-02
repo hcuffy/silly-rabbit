@@ -48,7 +48,7 @@ export function buildStepFailureFinding(input: SessionReplayStepInput, reason: s
 }
 
 export function buildOutcomeMismatchFinding(input: SessionReplayStepInput, mismatches: string[]): Finding {
-  const signature = `session-replay-outcome-mismatch:${describeStepSelector(input.step)}`;
+  const signature = `session-replay-outcome-mismatch:${describeStepSelector(input.step)}:${mismatches.join("; ")}`;
   const reasoning = `Recorded outcome of step (${input.step.action}) was not observed: ${mismatches.join("; ")}`;
   return { ...buildReplayFinding(input, signature, reasoning), severity: "MEDIUM", confidence: 1 };
 }

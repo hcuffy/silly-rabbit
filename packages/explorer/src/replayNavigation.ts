@@ -1,4 +1,5 @@
-import { redactUrlCredentials, type SessionRecordingStep } from "@silly-rabbit/shared";
+import { normalizeUrl } from "@silly-rabbit/engine";
+import type { SessionRecordingStep } from "@silly-rabbit/shared";
 import type { Frame, Page } from "playwright";
 
 const NAVIGATION_CAUSE_WINDOW_MS = 5000;
@@ -37,12 +38,16 @@ export function isCausedByRecordedAction(page: Page, navigation: SessionRecordin
   );
 }
 
+const REDACTED_PART = /\[REDACTED\]|%5BREDACTED%5D/i;
+
+function matchesRecordedUrl(actualUrl: string, expectedUrl: string): boolean {
+  const actual = normalizeUrl(actualUrl).split("/");
+  const expected = normalizeUrl(expectedUrl).split("/");
+  return actual.length === expected.length && expected.every((part, index) => REDACTED_PART.test(part) || part === actual[index]);
+}
+
 export async function hasReachedUrl(page: Page, expectedUrl: string, timeoutMs: number): Promise<boolean> {
-  if (/(?:\[|%5B)REDACTED/i.test(expectedUrl)) {
-    return true;
-  }
-  const expected = new URL(expectedUrl).href;
-  const isExpected = (url: string): boolean => url === expected || redactUrlCredentials(url) === expected;
+  const isExpected = (url: string): boolean => matchesRecordedUrl(url, expectedUrl);
   if (causeByPage.get(page)?.visitedUrls.some(isExpected)) {
     return true;
   }

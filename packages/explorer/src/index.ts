@@ -35,4 +35,4 @@ export type { FeatureDocumentGeneratorOptions, FeatureDocumentGenerationResult }
 export { buildStepFailureFinding, executeSessionReplayStep, reconcileReplayFinding } from "./sessionReplayExecutor.js";
 export type { RunSighting, SessionReplayStepInput, SessionReplayStepResult } from "./sessionReplayExecutor.js";
 export * from "./agent/index.js";
-export { createPageReset } from "./pageReset.js";
+export { createPageReset, createSectionRelocator } from "./pageReset.js";

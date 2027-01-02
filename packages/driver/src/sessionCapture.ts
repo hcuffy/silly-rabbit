@@ -36,7 +36,7 @@ type PageEvent = Omit<SessionRecordingStep, "timestampOffsetMs">;
 type OutcomeEvent = PageOutcome & { action: "outcome" };
 
 function isSameTarget(a: Omit<SessionRecordingStep, "timestampOffsetMs">, b: SessionRecordingStep): boolean {
-  if (a.selectorStrategy !== b.selectorStrategy || a.pageIndex !== b.pageIndex) {
+  if (a.selectorStrategy !== b.selectorStrategy || a.pageIndex !== b.pageIndex || a.matchIndex !== b.matchIndex) {
     return false;
   }
   if (a.frameSelectors?.join() !== b.frameSelectors?.join()) {

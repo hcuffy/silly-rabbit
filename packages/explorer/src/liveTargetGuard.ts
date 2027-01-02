@@ -17,6 +17,8 @@ function collectLiveNames(element: Element): string[] {
     attribute(element, "title"),
     attribute(element, "alt"),
     ...Array.from(element.querySelectorAll("img[alt], [aria-label]"), (node) => attribute(node, "aria-label") || attribute(node, "alt")),
+    ...Array.from(element.querySelectorAll("[title]"), (node) => attribute(node, "title")),
+    ...Array.from(element.querySelectorAll("title"), (node) => node.textContent ?? ""),
     ...Array.from((element as HTMLInputElement).labels ?? [], (label) => (label as HTMLElement).innerText),
     isInputButton ? (element as HTMLInputElement).value : "",
     visibleText,

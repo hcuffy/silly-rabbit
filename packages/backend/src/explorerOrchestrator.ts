@@ -39,6 +39,7 @@ export interface ExplorerOrchestratorDeps {
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onBeforeRollbackDelete?: (action: ActionDescriptor, verifiedMarkerMatch: boolean) => Promise<void> | void;
   readVideoOffsetMs?: () => number | undefined;
+  relocateSection?: () => Promise<void>;
 }
 
 export interface RunExplorerTestRunInput {
@@ -56,7 +57,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
   });
 
-  const resetPage = createPageReset(page, deps.onBeforeNavigate);
+  const resetPage = createPageReset(page, deps);
   const research = await researchSection(page, featureId);
   const { activeLearnings } = await buildRunContext(featureId, deps.learningRepo);
   const testPlan = await buildTestPlan(research, activeLearnings, {
