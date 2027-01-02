@@ -58,7 +58,6 @@ export const AgentTurnSchema = z.strictObject({
   actions: z.array(AgentActionSchema).min(1).max(MAX_ACTIONS_PER_TURN).optional(),
   needsVision: z.boolean().optional(),
   goalReached: z.boolean().optional(),
-  expectedEndState: AgentEndStateExpectationSchema.optional(),
 });
 
 export type AgentAction = z.infer<typeof AgentActionSchema>;

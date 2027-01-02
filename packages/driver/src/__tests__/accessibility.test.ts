@@ -9,17 +9,19 @@ import { launchChromium } from "../launchChromium.js";
 
 const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 
-const BROKEN = `<!doctype html><html><head><title>Broken</title></head><body>
-<h1>Broken</h1>
+const ROOMY_CONTROLS = "a,button,input,select{display:block;min-width:30px;min-height:30px;margin:8px}";
+
+const BROKEN = `<!doctype html><html><head><title>Broken</title><style>${ROOMY_CONTROLS}</style></head><body>
+<main><h1>Broken</h1>
 <img id="first" src="${PIXEL}"><img src="/two.png?token=a11y-secret"><img src="/three.png"><img src="/four.png">
 <input type="text" name="nickname"><select name="size"><option>S</option></select><input type="checkbox">
 <button></button><a href="/nowhere?session=a11y-secret"></a>
 <div id="host"></div>
 <script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = "<button id='shadowed'></button>";</script>
-</body></html>`;
+</main></body></html>`;
 
 const ACCESSIBLE = `<!doctype html><html lang="en"><head><title>Fine</title></head><body>
-<h1>Fine</h1>
+<main><h1>Fine</h1>
 <img src="${PIXEL}" alt="A chart"><img src="${PIXEL}" alt=""><img src="${PIXEL}" role="presentation">
 <svg width="16" height="16" aria-hidden="true"></svg><svg width="16" height="16"></svg>
 <label for="a">Name</label><input id="a"><label>Size <select><option>S</option></select></label>
@@ -27,8 +29,12 @@ const ACCESSIBLE = `<!doctype html><html lang="en"><head><title>Fine</title></he
 <input type="submit"><input type="button" value="Go"><button>Save</button><button aria-label="Close">×</button>
 <a href="/home"><img src="${PIXEL}" alt="Home"></a><a name="anchor"></a>
 <div style="display:none"><button></button><img src="${PIXEL}"></div>
-<div aria-hidden="true"><a href="/x"></a></div>
-</body></html>`;
+<div aria-hidden="true"><a href="/x" tabindex="-1"></a></div>
+</main></body></html>`;
+
+function linkDocument(target: string): string {
+  return `<!doctype html><html lang="en"><head><title>Links</title></head><body><main><h1>Links</h1><a href="${target}"></a></main></body></html>`;
+}
 
 const unusedJudge: AnthropicLike = {
   messages: {
@@ -48,7 +54,7 @@ describe("passive accessibility checks (real chromium)", () => {
   beforeAll(async () => {
     browser = await launchChromium();
     server = createServer((request, response) => {
-      const linkPage = linkTarget ? `<!doctype html><html lang="en"><body><a href="${linkTarget}"></a></body></html>` : undefined;
+      const linkPage = linkTarget ? linkDocument(linkTarget) : undefined;
       const body = linkPage ?? (request.url === "/fine" || fixed ? ACCESSIBLE : BROKEN);
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(body);
     });

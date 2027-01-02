@@ -148,6 +148,12 @@ importers:
       '@silly-rabbit/shared':
         specifier: workspace:*
         version: link:../shared
+      axe-core:
+        specifier: ^4.14.1
+        version: 4.14.1
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
@@ -333,6 +339,12 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(supports-color@11.0.0)(zod@4.6.7)
+      axe-core:
+        specifier: ^4.14.1
+        version: 4.14.1
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       mongodb:
         specifier: ^7.10.0
         version: 7.10.0
@@ -1489,6 +1501,10 @@ packages:
 
   avvio@9.3.1:
     resolution: {integrity: sha512-QyTKW61/qlba+cUQBm/sT9X8lri4UdomqSDwCnrnj1IvLVDRRiXRkz4CgBRWB+/cmfC7SK5WQc8T1vSdGvaUcQ==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   b4a@1.9.1:
     resolution: {integrity: sha512-wQ4kgHP47WD4hWCOU8O5F+uqRpalCJLHxWmuY8KSjg2TttSIe7UP/MRvXHQi7jiV5B6N0aVWnMEZed0rDYtGdg==}
@@ -4094,6 +4110,8 @@ snapshots:
     dependencies:
       '@fastify/error': 4.3.0
       fastq: 1.20.3
+
+  axe-core@4.14.1: {}
 
   b4a@1.9.1: {}
 

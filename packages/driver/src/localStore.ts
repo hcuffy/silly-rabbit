@@ -19,7 +19,7 @@ export function applyEngineOutput(store: LocalStore, output: EngineLoopOutput): 
   }
 
   return {
-    baselines: [...store.baselines, ...output.baselines],
+    baselines: [...new Map([...store.baselines, ...output.baselines].map((baseline) => [baseline.screenId, baseline])).values()],
     findings: [...findingsByDedupKey.values()],
   };
 }

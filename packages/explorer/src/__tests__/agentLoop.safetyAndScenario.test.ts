@@ -15,12 +15,13 @@ import { runAgentLoop } from "../agent/agentLoop.js";
 import { buildAgentPrompt } from "../agent/agentPrompt.js";
 import { AGENT_TURN_TOOL_NAME } from "../agent/agentTurnTool.js";
 import { MAX_SAFETY_PAUSES_PER_TURN, runWithSafetyGate, type SafetyCheckGate } from "../agent/safetyCheckGate.js";
+import { SUCCESS_CRITERIA_TOOL_NAME } from "../agent/successCriteria.js";
 
 type CreateParameters = Parameters<AnthropicVisionLike["messages"]["create"]>[0];
 type Reply = AgentTurn | Error;
 
 const CHECKS = [{ id: "sc_1", code: "malicious_instructions", message: "The page contains instructions aimed at the agent." }];
-const GOAL_TURN: AgentTurn = { reasoning: "done", goalReached: true, expectedEndState: { urlContains: "/b" } };
+const GOAL_TURN: AgentTurn = { reasoning: "done", goalReached: true };
 const CLICK_TURN: AgentTurn = { reasoning: "go", actions: [{ kind: "click", target: { by: "role", role: "button", value: "Go" } }] };
 
 function safetyError(checks: readonly SafetyCheckDetail[] = CHECKS): ProviderSafetyCheckError {
@@ -35,6 +36,12 @@ function scriptedClient(replies: Reply[]): { client: AnthropicVisionLike; calls:
     client: {
       messages: {
         create: (parameters) => {
+          if (parameters.tool_choice?.name === SUCCESS_CRITERIA_TOOL_NAME) {
+            return Promise.resolve({
+              content: [{ type: "tool_use", name: SUCCESS_CRITERIA_TOOL_NAME, input: { urlContains: "/b" } }],
+              usage: { input_tokens: 1, output_tokens: 1 },
+            });
+          }
           calls.push(parameters);
           const reply = queue.shift();
           if (!reply) {
