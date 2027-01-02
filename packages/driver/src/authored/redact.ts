@@ -1,3 +1,4 @@
+import { describeStepFailure } from "./stepFailure.js";
 import type { ExecutedTest, ExecutedTestStep } from "./types.js";
 
 const MINIMUM_REDACTED_LENGTH = 3;
@@ -43,14 +44,16 @@ function redactValues(value: unknown, redact: TextRedactor): unknown {
 }
 
 function redactStep(step: ExecutedTestStep, redact: TextRedactor): ExecutedTestStep {
-  const { action, locator, url, error, failure } = step;
+  const { action, locator, url, error } = step;
+  const redactedAction = redactValues(action, redact) as ExecutedTestStep["action"];
+  const redactedError = error === undefined ? undefined : redact(error);
   return {
     ...step,
-    action: redactValues(action, redact) as ExecutedTestStep["action"],
+    action: redactedAction,
     locator: locator && (redactValues(locator, redact) as ExecutedTestStep["locator"]),
-    failure: failure && (redactValues(failure, redact) as ExecutedTestStep["failure"]),
+    failure: redactedError === undefined ? undefined : describeStepFailure(redactedAction, redactedError),
     url: url === undefined ? undefined : redact(url),
-    error: error === undefined ? undefined : redact(error),
+    error: redactedError,
   };
 }
 

@@ -1,4 +1,4 @@
-import { buildNavigationAllowedCheck } from "@silly-rabbit/shared";
+import { buildNavigationAllowedCheck, SafetyViolation } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { stripVTControlCharacters } from "node:util";
 import { installNavigationGuard } from "../navigationGuard.js";
@@ -7,7 +7,6 @@ import { startAttemptRecorder, type ArtifactOptions, type AttemptRecorder } from
 import { loadAuthProfileState } from "./authProfile.js";
 import { expandTestSteps } from "./expandSteps.js";
 import { performStep, type StepContext } from "./performStep.js";
-import { describeStepFailure } from "./stepFailure.js";
 import type { ExecutedTest, ExecutedTestStep, LoadedModule, LoadedTest, PlannedStep, StepKind } from "./types.js";
 
 const FUNCTION_NAME_SHIM = "globalThis.__name ??= (target) => target;";
@@ -38,13 +37,12 @@ async function runStep(runner: StepRunner, planned: PlannedStep, index: number):
   } catch (error) {
     record.status = "failed";
     record.error = describeError(error);
+    record.isSafetyViolation = error instanceof SafetyViolation;
   }
   if (runner.blockedNavigations.length > 0) {
     record.status = "failed";
     record.error = `navigation blocked: ${runner.blockedNavigations.join("; ")}`;
-  }
-  if (record.status === "failed") {
-    record.failure = describeStepFailure(planned.action, record.error ?? "");
+    record.isSafetyViolation = true;
   }
   record.durationMs = Math.round(performance.now() - startedAt);
   return record;
@@ -87,7 +85,9 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
     startUrl,
     steps: [],
     error: describeError(error),
+    isSafetyViolation: error instanceof SafetyViolation,
   });
+  const blockedNavigations: string[] = [];
 
   let browserContext: BrowserContext | undefined;
   let recorder: AttemptRecorder | undefined;
@@ -110,7 +110,6 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
     await prepareContext?.(browserContext);
     page = await browserContext.newPage();
     recorder?.trackPage(page);
-    const blockedNavigations: string[] = [];
     const isNavigationAllowed = buildNavigationAllowedCheck(settings.allowedHosts, settings.productionUrlPatterns);
     await installNavigationGuard(page, {
       isNavigationAllowed: (url) => {
@@ -125,7 +124,9 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
     const steps = await runSteps({ context, blockedNavigations }, plan);
     const status = steps.every((step) => step.status === "passed") ? "passed" : "failed";
     const templates = { nameTemplate: loaded.template?.name, urlTemplate: loaded.template?.url };
-    result = { name: test.name, file, status, startUrl, baseUrl: settings.baseUrl, authProfile: test.authProfile, ...templates, steps };
+    const isSafetyViolation = blockedNavigations.length > 0 || steps.some((step) => step.isSafetyViolation);
+    const identity = { name: test.name, file, startUrl, baseUrl: settings.baseUrl, authProfile: test.authProfile };
+    result = { ...identity, ...templates, status, steps, isSafetyViolation };
   } catch (error) {
     result = failed(error);
   } finally {
@@ -133,7 +134,7 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
       const outcome = { context: browserContext, page, failed: result?.status !== "passed" };
       const saved = await recorder.finish(outcome);
       if (result) {
-        result.artifacts = saved;
+        Object.assign(result, saved);
       }
     } else {
       await browserContext?.close();

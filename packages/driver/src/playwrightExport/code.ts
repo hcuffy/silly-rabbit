@@ -34,6 +34,16 @@ const FIND_RECORDED_HELPER = `async function findRecorded<Candidate extends { co
   return found!;
 }`;
 
+const OWN_TEXT_SELECTOR_HELPER = `function ownTextSelector(value: string): string {
+  const quoted = value
+    .replace(/\\s+/g, " ")
+    .trim()
+    .split("'")
+    .map((part) => "'" + part + "'")
+    .join(", \\"'\\", ");
+  return "xpath=//*[text()[normalize-space()=concat('', " + quoted + ")]]";
+}`;
+
 export function environmentValue(name: string): string {
   return `requireEnvironment(${JSON.stringify(name)})`;
 }
@@ -66,7 +76,10 @@ export function urlExpression(url: string, baseOrigin: string): string {
 export function renderSpec(source: SpecSource): string {
   const { title, baseOrigin, fixtures, body, use } = source;
   const steps = body.join("\n");
-  const helpers = steps.includes("findRecorded(") ? [FIND_RECORDED_HELPER] : [];
+  const helpers = [
+    ...(steps.includes("findRecorded(") ? [FIND_RECORDED_HELPER] : []),
+    ...(steps.includes("ownTextSelector(") ? [OWN_TEXT_SELECTOR_HELPER] : []),
+  ];
   const code = [...helpers, steps].join("\n");
   const imports = code.includes("expect") ? "expect, test" : "test";
   const blocks = [`import { ${imports} } from "@playwright/test";`];

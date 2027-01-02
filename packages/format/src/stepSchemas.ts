@@ -42,7 +42,8 @@ const PressStep = z
   })
   .refine(
     (step) =>
-      (typeof step.press !== "string" && step.press.target !== undefined) || [step.nth, step.within, step.frame].every((v) => v === undefined),
+      (typeof step.press !== "string" && step.press.target !== undefined) ||
+      [step.nth, step.within, step.frame].every((modifier) => modifier === undefined),
     { error: "nth, within and frame need a press target" },
   );
 const WaitStep = z.strictObject({ wait: z.number().int().min(1).max(MAX_WAIT_MILLISECONDS) });

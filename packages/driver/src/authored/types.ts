@@ -53,6 +53,7 @@ export interface ExecutedTestStep extends PlannedStep {
   url?: string;
   error?: string;
   failure?: StepFailure;
+  isSafetyViolation?: boolean;
   durationMs: number;
 }
 
@@ -63,6 +64,8 @@ export interface ExecutedTest {
   attempts?: number;
   failedAttempts?: FailedAttempt[];
   artifacts?: string[];
+  warnings?: string[];
+  isSafetyViolation?: boolean;
   authProfile?: string;
   durationMs?: number;
   startUrl: string;

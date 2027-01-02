@@ -23,6 +23,25 @@ const ORDERS_HTML = page(`<h1>Orders</h1>
 <iframe title="Payment" src="/frame"></iframe>
 ${RECORD}`);
 
+const row = (id: number, status: string): string =>
+  `<tr><td>Order ${id}</td><td>${status}</td><td><button data-id="row-${id}">Edit</button></td></tr>`;
+
+const TABLE = `<table><tbody>${row(42, "Paid")}${row(4, "Open")}</tbody></table>`;
+
+const SIMILAR_HTML = page(`${TABLE}
+<ul aria-label="Plain"><li>Order 42</li><li>Order 4</li></ul>
+<ul aria-label="Actions"><li>Order 42<button data-id="item-42">View</button></li><li>Order 4<button data-id="item-4">View</button></li></ul>
+<ul><li>Bob's "gift"<button data-id="quoted">Open</button></li></ul>
+<iframe title="Framed orders" src="/framed-similar"></iframe>
+${RECORD}`);
+
+const FRAMED_SIMILAR_HTML = page(`${TABLE}${RECORD}`);
+
+function foreignFrameHtml(host: string): string {
+  return page(`<a href="http://blocked.invalid/">Leave site</a>
+<iframe title="Foreign" src="http://${host.replace("127.0.0.1", "localhost")}/frame"></iframe>`);
+}
+
 const FRAME_HTML = page(`<button data-id="framed">Edit</button>${RECORD}`);
 
 function greetingHtml(cookie: string): string {
@@ -42,7 +61,13 @@ export async function startAuthoringServer(): Promise<AuthoredTargetServer> {
     } else if (url.startsWith("/greeting")) {
       response.end(greetingHtml(request.headers.cookie ?? ""));
     } else {
-      response.end(url === "/frame" ? FRAME_HTML : ORDERS_HTML);
+      const pages: Record<string, string> = {
+        "/frame": FRAME_HTML,
+        "/similar": SIMILAR_HTML,
+        "/framed-similar": FRAMED_SIMILAR_HTML,
+        "/foreign": foreignFrameHtml(request.headers.host ?? ""),
+      };
+      response.end(pages[url] ?? ORDERS_HTML);
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -1,5 +1,6 @@
 import type { FrameLocator, Locator, Page } from "playwright";
 import { AuthoredTestError } from "./errors.js";
+import { ownTextSelector } from "./ownTextSelector.js";
 import type { ResolvedLocator, TargetModifiers } from "./types.js";
 
 type AriaRole = Parameters<Page["getByRole"]>[0];
@@ -36,7 +37,12 @@ function resolveRoot(page: Page, modifiers: TargetModifiers): LocatorRoot {
   const { role, name, text, selector } = within;
   const container =
     selector === undefined ? base.getByRole(role as AriaRole, name === undefined ? {} : { name, exact: true }) : base.locator(selector);
-  return (text === undefined ? container : container.filter({ hasText: text })).filter({ visible: true });
+  return (text === undefined ? container : filterByExactText(page, container, text)).filter({ visible: true });
+}
+
+function filterByExactText(page: Page, container: Locator, text: string): Locator {
+  const exactText = page.getByText(text, { exact: true }).or(page.locator(ownTextSelector(text)));
+  return container.filter({ has: exactText }).or(container.and(exactText));
 }
 
 export function buildScopeLocator(page: Page, modifiers: TargetModifiers): Locator | undefined {

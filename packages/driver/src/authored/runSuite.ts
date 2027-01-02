@@ -24,15 +24,17 @@ async function runWithRetries(request: RetryRequest): Promise<ExecutedTest> {
   const startedAt = performance.now();
   const failedAttempts: FailedAttempt[] = [];
   const saved: string[] = [];
+  const warnings: string[] = [];
   for (let attempt = 1; ; attempt++) {
     const artifacts = options.artifacts &&
       artifactsDirectory !== undefined && { ...options.artifacts, directory: join(artifactsDirectory, `attempt-${attempt}`) };
     const result = await runTest(loaded, { ...options, artifacts: artifacts || undefined });
     saved.push(...(result.artifacts ?? []));
-    if (result.status === "passed" || attempt > retries) {
+    warnings.push(...(result.warnings ?? []));
+    if (result.status === "passed" || result.isSafetyViolation || attempt > retries) {
       const status = result.status === "passed" && failedAttempts.length > 0 ? "flaky" : result.status;
       const durationMs = Math.round(performance.now() - startedAt);
-      return { ...result, status, attempts: attempt, failedAttempts, artifacts: saved, durationMs };
+      return { ...result, status, attempts: attempt, failedAttempts, artifacts: saved, warnings, durationMs };
     }
     failedAttempts.push({ attempt, error: describeFailure(result) });
   }

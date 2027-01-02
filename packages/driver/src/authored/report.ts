@@ -17,6 +17,11 @@ export function describeTestFailure(result: ExecutedTest): string[] {
 }
 
 export function describeResult(result: ExecutedTest): string[] {
+  const warnings = (result.warnings ?? []).map((warning) => `WARNING ${result.name}: ${warning}`);
+  return [...describeOutcome(result), ...warnings];
+}
+
+function describeOutcome(result: ExecutedTest): string[] {
   if (result.status === "passed") {
     return [];
   }

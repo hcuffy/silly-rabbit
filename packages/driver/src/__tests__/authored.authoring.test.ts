@@ -166,6 +166,92 @@ describe("authored YAML authoring power", () => {
     expect(outcome.exitCode).toBe(0);
   });
 
+  it("matches within.text exactly for clicks and assertions, in frames and in the export", async () => {
+    const order4 = "    within: { role: row, text: Order 4 }";
+    const framed = "    frame: iframe[title='Framed orders']";
+    const yaml = steps(
+      [
+        "  - click: Edit",
+        order4,
+        clicked("row-4"),
+        "  - assert: { visible: Open }",
+        order4,
+        "  - assert: { notVisible: Paid }",
+        order4,
+        "  - assert: { visible: Order 4 }",
+        "    within: { role: listitem, text: Order 4 }",
+        "  - assert: { notVisible: Order 42 }",
+        "    within: { role: listitem, text: Order 4 }",
+        "  - click: View",
+        "    within: { role: listitem, text: Order 4 }",
+        clicked("item-4"),
+        "  - click: Open",
+        `    within: { role: listitem, text: 'Bob''s "gift"' }`,
+        clicked("quoted"),
+        "  - click: Edit",
+        order4,
+        framed,
+        "  - assert: { visible: clicked row-4 }",
+        framed,
+      ],
+      [],
+      "/similar",
+    );
+
+    const outcome = await run(yaml);
+    expect(failure(outcome)).toBe("");
+
+    const workspace = await createSpecWorkspace();
+    await writeFile(join(workspace, "similar.yaml"), yaml);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await main(["--export-playwright", join(workspace, "similar.yaml"), "--out", workspace]);
+    expect((await runPlaywright(workspace, {})).output).toContain("1 passed");
+  }, 60_000);
+
+  it.each([
+    ["a destructive click", "/", "  - click: Delete"],
+    ["a blocked navigation", "/foreign", "  - click: Leave site"],
+    ["an off-allowlist navigate", "/", "  - navigate: http://blocked.invalid/"],
+    ["an off-allowlist frame assertion", "/foreign", "  - assert: { visible: Edit }\n    frame: iframe[title=Foreign]"],
+    ["an off-allowlist frame negative assertion", "/foreign", "  - assert: { notVisible: Nothing }\n    frame: iframe[title=Foreign]"],
+  ])("never retries %s", async (_label, url, step) => {
+    const outcome = await run(steps([step], ["retries: 2"], url));
+
+    expect(outcome).toMatchObject({ exitCode: 1, flaky: 0, failed: 1 });
+    expect(outcome.tests[0]).toMatchObject({ attempts: 1 });
+  });
+
+  it("keeps every result and warns when artifacts cannot be written", async () => {
+    const blocker = join(artifacts, "not-a-directory");
+    await writeFile(blocker, "");
+    const directory = await writeSuite({
+      "a.yaml": testFile(["  - assert: { visible: Missing }"]),
+      "b.yaml": testFile(["  - assert: { visible: Orders }"]),
+    });
+
+    const outcome = await runCli("--test", directory, "--artifacts", blocker, "--trace", "always");
+
+    expect(outcome).toMatchObject({ exitCode: 1, passed: 1, failed: 1 });
+    expect(failure(outcome)).toContain("toBeVisible");
+    expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toContain("could not save trace");
+  });
+
+  it("creates no folders when nothing is kept", async () => {
+    await run(steps(["  - assert: { visible: Orders }"]));
+
+    expect(await readdir(artifacts, { recursive: true })).toEqual([]);
+  });
+
+  it("never leaks any line of a multi-line secret", async () => {
+    vi.stubEnv("MULTI_SECRET", "first-secret-line\nsecond-secret-line");
+
+    const outcome = await run(steps(['  - click: "{{ env.MULTI_SECRET }}"']));
+
+    const printed = [outcome.output, ...vi.mocked(console.error).mock.calls.flat().map(String)].join("\n");
+    expect(outcome.exitCode).toBe(1);
+    expect(printed).not.toContain("first-secret-line");
+  });
+
   it("rejects test-only flags without --test and bad values", async () => {
     await expect(main(["--charter", "x", "--run", "y", "--retries", "1"])).rejects.toThrow(/--retries can only be used with --test/);
     await expect(run(steps(["  - wait: 1"]), "--retries", "-1")).rejects.toThrow();

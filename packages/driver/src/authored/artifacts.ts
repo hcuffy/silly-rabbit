@@ -1,4 +1,4 @@
-import { access, mkdir, rm } from "node:fs/promises";
+import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrowserContext, BrowserContextOptions, Page } from "playwright";
 import { startVideoRecording } from "../videoRecording.js";
@@ -19,11 +19,16 @@ export interface AttemptOutcome {
   failed: boolean;
 }
 
+export interface AttemptArtifacts {
+  artifacts: string[];
+  warnings: string[];
+}
+
 export interface AttemptRecorder {
   contextOptions: Pick<BrowserContextOptions, "recordVideo">;
   start: (context: BrowserContext) => Promise<void>;
   trackPage: (page: Page) => void;
-  finish: (outcome: AttemptOutcome) => Promise<string[]>;
+  finish: (outcome: AttemptOutcome) => Promise<AttemptArtifacts>;
 }
 
 const SCREENSHOT_TIMEOUT_MS = 5000;
@@ -60,22 +65,31 @@ export async function startAttemptRecorder(options: ArtifactOptions): Promise<At
     },
     trackPage: (page) => recording?.trackPage(page),
     finish: async ({ context, page, failed }) => {
-      await mkdir(directory, { recursive: true, mode: 0o700 });
+      const warnings: string[] = [];
+      const save = async (label: string, write: () => Promise<unknown>): Promise<void> => {
+        try {
+          await mkdir(directory, { recursive: true, mode: 0o700 });
+          await write();
+        } catch (error) {
+          warnings.push(`could not save ${label} to ${directory}: ${String(error).split("\n")[0]}`);
+        }
+      };
+      const keepVideo = shouldKeep(video, failed);
       try {
-        if (failed) {
-          await page?.screenshot({ path: screenshotPath, timeout: SCREENSHOT_TIMEOUT_MS }).catch(() => undefined);
+        if (failed && page) {
+          await save("screenshot", () => page.screenshot({ path: screenshotPath, timeout: SCREENSHOT_TIMEOUT_MS }));
         }
-        if (trace !== "off") {
-          await context.tracing.stop(shouldKeep(trace, failed) ? { path: tracePath } : {}).catch(() => undefined);
+        if (shouldKeep(trace, failed)) {
+          await save("trace", () => context.tracing.stop({ path: tracePath }));
         }
-        await context.close();
       } finally {
-        await recording?.finalize();
-        if (!shouldKeep(video, failed)) {
-          await rm(videoPath, { force: true });
+        await context.close();
+        const isVideoSaved = await recording?.finalize({ shouldSave: keepVideo });
+        if (keepVideo && page && isVideoSaved === false) {
+          warnings.push(`could not save video to ${directory}`);
         }
       }
-      return existing([screenshotPath, tracePath, videoPath]);
+      return { artifacts: await existing([screenshotPath, tracePath, videoPath]), warnings };
     },
   };
 }

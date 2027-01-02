@@ -1,7 +1,7 @@
 import type { ActionStep } from "@silly-rabbit/format";
 import type { Locator } from "playwright";
 import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "@silly-rabbit/shared";
-import { runAssertion, type AssertionContext, type StepEvidence } from "./assertions.js";
+import { runAssertion, type AssertionContext, type AssertionRequest, type StepEvidence } from "./assertions.js";
 import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, isActivationKey } from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
 import { modifiersOf } from "./modifiers.js";
@@ -31,6 +31,26 @@ async function assertFrameIsAllowed(context: StepContext, locator: Locator): Pro
   await element?.dispose();
   if (/^https?:/.test(url)) {
     assertDestinationIsAllowed(context, url);
+  }
+}
+
+async function assertAssertionFrameIsAllowed(context: StepContext, frame: string | undefined): Promise<void> {
+  if (frame === undefined) {
+    return;
+  }
+  const body = context.page.frameLocator(frame).locator("body");
+  if ((await body.count()) > 0) {
+    await assertFrameIsAllowed(context, body);
+  }
+}
+
+async function assertInAllowedFrame(context: StepContext, request: AssertionRequest, evidence: StepEvidence): Promise<void> {
+  const { frame } = request.modifiers;
+  await assertAssertionFrameIsAllowed(context, frame);
+  try {
+    await runAssertion(context, request, evidence);
+  } finally {
+    await assertAssertionFrameIsAllowed(context, frame);
   }
 }
 
@@ -102,6 +122,6 @@ export async function performStep(context: StepContext, step: ActionStep, eviden
   } else if ("wait" in step) {
     await context.page.waitForTimeout(step.wait);
   } else {
-    await runAssertion(context, { assertion: step.assert, modifiers }, evidence);
+    await assertInAllowedFrame(context, { assertion: step.assert, modifiers }, evidence);
   }
 }

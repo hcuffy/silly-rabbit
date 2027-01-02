@@ -14,6 +14,12 @@ export interface LocatorCodeRequest {
   modifiers: TargetModifiers;
 }
 
+function exactTextCode(container: string, text: string): string {
+  const value = literal(text);
+  const exactText = `page.getByText(${value}, { exact: true }).or(page.locator(ownTextSelector(${value})))`;
+  return `${container}.filter({ has: ${exactText} }).or(${container}.and(${exactText}))`;
+}
+
 function rootCode(modifiers: TargetModifiers): string {
   const { frame, within } = modifiers;
   const base = frame === undefined ? "page" : `page.frameLocator(${literal(frame)})`;
@@ -23,7 +29,7 @@ function rootCode(modifiers: TargetModifiers): string {
   const { role, name, text, selector } = within;
   const named = name === undefined ? "" : `, { name: ${literal(name)}, exact: true }`;
   const container = selector === undefined ? `${base}.getByRole(${literal(role ?? "")}${named})` : `${base}.locator(${literal(selector)})`;
-  const filtered = text === undefined ? container : `${container}.filter({ hasText: ${literal(text)} })`;
+  const filtered = text === undefined ? container : exactTextCode(container, text);
   return `${filtered}.filter({ visible: true })`;
 }
 
