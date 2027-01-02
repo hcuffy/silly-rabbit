@@ -9,14 +9,17 @@ export interface CharterNavConfig {
 }
 
 export function resolveCharter(charter: string, nav: CharterNavConfig = {}): CharterPlan {
-  const { wantedText, routes, rejectedRoutes } = readCharterIntent(charter);
+  const { routes, negatedRoutes, rejectedRoutes } = readCharterIntent(charter);
+  if (negatedRoutes.length > 0) {
+    console.warn(`charter routes skipped because the charter negates them: ${negatedRoutes.join(", ")}`);
+  }
   if (rejectedRoutes.length > 0) {
     console.warn(`charter routes skipped as destructive or unsupported (use routes.include to opt in): ${rejectedRoutes.join(", ")}`);
   }
   if (routes.length > 0 || rejectedRoutes.length > 0) {
     return { name: "charter-routes", steps: routes.map((path) => ({ kind: "navigate", path })) };
   }
-  if (isLocationsCharter(wantedText)) {
+  if (isLocationsCharter(charter)) {
     return { name: "locations-flow", steps: [{ kind: "navigate", path: nav.locationsPath ?? MOCK_LOCATIONS_PATH }] };
   }
   return {

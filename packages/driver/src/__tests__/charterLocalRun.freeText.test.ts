@@ -69,6 +69,14 @@ describe("charter mode runs free text", () => {
     expect(requestedPaths).not.toContain("/account/delete");
   });
 
+  it("does not follow a link the charter says not to open", async () => {
+    await runCharter("check billing but do not open Reports or Past invoices");
+
+    expect(requestedPaths).toContain("/billing");
+    expect(requestedPaths).not.toContain("/reports");
+    expect(requestedPaths).not.toContain("/invoices");
+  });
+
   it("matches a link name that wraps over several lines", async () => {
     await runCharter("review past invoices");
 

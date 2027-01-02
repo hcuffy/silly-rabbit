@@ -6,8 +6,8 @@ export interface CharterPlan {
 }
 
 export interface CharterIntent {
-  wantedText: string;
   routes: string[];
   negatedRoutes: string[];
+  negatedPhrases: string[];
   rejectedRoutes: string[];
 }

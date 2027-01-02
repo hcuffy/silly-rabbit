@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveCharter } from "../charter.js";
 
 describe("resolveCharter (driver-spec §4 — charter-scripted, not LLM-chosen)", () => {
@@ -43,6 +43,45 @@ describe("resolveCharter (driver-spec §4 — charter-scripted, not LLM-chosen)"
     'check "/billing" (and /%64elete)',
   ])("plans only the safe, wanted route for %j", (charter) => {
     expect(resolveCharter(charter).steps).toEqual([{ kind: "navigate", path: "/billing" }]);
+  });
+
+  it.each([
+    "check /billing does not crash and /reports loads",
+    "make sure these do not crash: /billing, /reports",
+    "check /billing,/reports",
+    "check /billing|/reports",
+  ])("plans both routes for %j", (charter) => {
+    expect(resolveCharter(charter).steps).toEqual([
+      { kind: "navigate", path: "/billing" },
+      { kind: "navigate", path: "/reports" },
+    ]);
+  });
+
+  it.each(["Check that we do not lose rows in the locations list", "verify, without changing data, the locations flow"])(
+    "keeps the locations flow for %j",
+    (charter) => {
+      expect(resolveCharter(charter).name).toBe("locations-flow");
+    },
+  );
+
+  it.each([
+    "check /billing's totals",
+    "check **/billing**",
+    "check /billing, never open /reports or /users",
+    "check /billing, skip /reports",
+    "check everything on /billing except /reports",
+    "check /billing and avoid visiting /reports",
+  ])("plans only /billing for %j", (charter) => {
+    expect(resolveCharter(charter).steps).toEqual([{ kind: "navigate", path: "/billing" }]);
+  });
+
+  it("reports a route it drops because the charter negates it", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    resolveCharter("check /billing, do not open /reports");
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("/reports"));
+    warn.mockRestore();
   });
 
   it("uses a nav override's locationsPath instead of the mock's fixed shape when set", () => {
