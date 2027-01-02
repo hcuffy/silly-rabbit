@@ -114,9 +114,8 @@ export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: Acc
   if (index === -1) {
     return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(accepted)] };
   }
-  const replacement = toState({ ...accepted, textSnapshot: accepted.textSnapshot ?? states[index]!.textSnapshot });
   if (index === 0) {
-    return { ...accepted, ...replacement, ...(existing.alternateStates ? { alternateStates: existing.alternateStates } : {}) };
+    return { ...accepted, ...(existing.alternateStates ? { alternateStates: existing.alternateStates } : {}) };
   }
-  return replaceState(existing, index, replacement);
+  return replaceState(existing, index, toState(accepted));
 }

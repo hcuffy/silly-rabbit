@@ -117,6 +117,49 @@ describe("runEngineLoop screen identity", () => {
     expect(third.findings).toHaveLength(0);
   });
 
+  it("flags a changed title of a known named dialog in a later run", async () => {
+    const titled = (title: string) => `${LIST}\n- dialog "${title}":\n  - heading "${title}" [level=2]`;
+    const first = await run("run-1", [LIST, titled("Order confirmed")]);
+    const second = await run("run-2", [LIST, titled("Payment failed")], { previous: first });
+
+    expect(second.baselines).toHaveLength(0);
+    expect(second.findings).toHaveLength(1);
+    expect(second.findings[0]).toMatchObject({ type: "STATE_DIVERGENCE", status: "NEW" });
+    expect(second.findings[0]?.evidence.ariaSnapshotBefore).toContain("Order confirmed");
+  });
+
+  it("stores different dialogs of the learning run as approved states of one screen", async () => {
+    const remove = `${LIST}\n- dialog "Delete location":\n  - button "Delete"`;
+    const first = await run("run-1", [LIST, DIALOG, remove]);
+    const second = await run("run-2", [remove, DIALOG, LIST], { previous: first });
+
+    expect(first.baselines).toHaveLength(2);
+    expect(first.baselines[1]?.alternateStates).toHaveLength(1);
+    expect(second.findings).toHaveLength(0);
+  });
+
+  it("flags a renamed selected tab in a later run", async () => {
+    const tabs = (name: string) => `- tablist:\n  - tab "General"\n  - tab "${name}" [selected]`;
+    const first = await run("run-1", [tabs("Billing")]);
+    const second = await run("run-2", [tabs("Payment failed")], { previous: first });
+
+    expect(second.baselines).toHaveLength(0);
+    expect(second.findings).toHaveLength(1);
+  });
+
+  it("drops the old text when an accepted structure-only finding replaces the structure", async () => {
+    const first = await run("run-1", [LIST]);
+    const changed = await run("run-2", [WIZARD], { previous: first });
+    const { structureSnapshot, structureSnapshotBefore, fingerprint } = changed.findings[0]!.evidence;
+    const evidence = { ariaSnapshot: structureSnapshot, ariaSnapshotBefore: structureSnapshotBefore, fingerprint };
+    const accepted = accept(first.baselines[0]!, { ...changed.findings[0]!, evidence });
+
+    const third = await run("run-3", [WIZARD], { previous: { ...first, baselines: [accepted] } });
+
+    expect(accepted.textSnapshot).toBeUndefined();
+    expect(third.findings).toHaveLength(0);
+  });
+
   it.each([
     ["tab query parameter", `${URL}?tab=a`, `${URL}?tab=b`],
     ["hash route step", `${URL}#/order?step=1`, `${URL}#/order?step=2`],
