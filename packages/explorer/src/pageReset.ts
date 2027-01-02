@@ -14,9 +14,14 @@ export interface SectionRelocatorInput {
   options: SectionLocateOptions;
 }
 
+function hasOwnUrl(sectionUrl: string, landingUrl: string): boolean {
+  const withoutEmptyFragment = (url: string): string => new URL(url).href.replace(/#$/, "");
+  return /^https?:/i.test(sectionUrl) && withoutEmptyFragment(sectionUrl) !== withoutEmptyFragment(landingUrl);
+}
+
 export function createSectionRelocator(input: SectionRelocatorInput): (() => Promise<void>) | undefined {
   const { page, landingUrl, located, options } = input;
-  if (located.sectionUrl !== landingUrl) {
+  if (hasOwnUrl(located.sectionUrl, landingUrl)) {
     return undefined;
   }
   return async () => {

@@ -138,7 +138,8 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
   }
 
   const href = await locator.getAttribute("href");
-  if (href) {
+  const isScriptLink = href !== null && /^\s*javascript:/i.test(href);
+  if (href && !isScriptLink) {
     const sectionUrl = new URL(href, page.url()).toString();
     await options.onBeforeNavigate?.(sectionUrl);
     await options.onBeforeAction?.({ role, accessibleName: matchedLabel, targetUrl: toGuardedUrl(href, page.url()) });
@@ -148,7 +149,7 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
     return { sectionUrl, matchedLabel, matchSource, llmConfidence };
   }
 
-  const action: ActionDescriptor = { role, accessibleName: matchedLabel };
+  const action: ActionDescriptor = { role, accessibleName: matchedLabel, ...(isScriptLink ? { targetUrl: href } : {}) };
   await options.onBeforeAction?.(action);
   await guardLiveElement(locator, action, options.onBeforeAction);
   await locator.click();

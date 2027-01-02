@@ -103,6 +103,8 @@ describe("session replay tolerates what legitimately changes, real chromium", ()
   it.each([
     { reason: "a new record id", from: "/new", to: "/orders/800982", recorded: "/orders/766086", status: "executed" },
     { reason: "a redacted segment", from: "/new", to: "/users/ann/edit", recorded: "/users/[REDACTED]/edit", status: "executed" },
+    { reason: "a new long id in the query", from: "/new", to: "/view?order=800982", recorded: "/view?order=766086", status: "executed" },
+    { reason: "another query value", from: "/new", to: "/list?page=1", recorded: "/list?page=2", status: "drift" },
     { reason: "another path under redaction", from: "/new", to: "/error", recorded: "/users/[REDACTED]/edit", status: "drift" },
     { reason: "another path", from: "/new", to: "/error", recorded: "/orders/766086", status: "drift" },
   ])("compares navigation targets with $reason", async ({ from, to, recorded, status }) => {
@@ -118,6 +120,46 @@ describe("session replay tolerates what legitimately changes, real chromium", ()
     await open(`<button onclick="document.querySelector('main').innerHTML='<h1>Settings</h1>'">Settings</button><main><h1>Home</h1></main>`);
     const located = await locateSection(page, "settings");
     const relocateSection = createSectionRelocator({ page, landingUrl: `${ORIGIN}/`, located: located!, options: {} });
+    const reset = createPageReset(page, { relocateSection });
+
+    await reset();
+    await reset();
+
+    expect(await page.getByRole("heading").innerText()).toBe("Settings");
+  });
+
+  it("does not click the only remaining card when the recorded label was redacted", async () => {
+    await open(`<ul><li><span>Visa 1111</span><button onclick="document.title='removed'">Use card</button></li></ul>`);
+
+    const result = await replay(click("Use card", { matchIndex: 1, matchCount: 3, containerLabel: "Card [REDACTED]" }));
+
+    expect(result.status).toBe("drift");
+    expect(await page.title()).toBe("");
+  });
+
+  it.each([
+    { from: "/list?page=1", recorded: "/list?page=2" },
+    { from: "/orders/1", recorded: "/orders/2" },
+    { from: "/app#a", recorded: "/app#b" },
+  ])("reports a dead link from $from to $recorded", async ({ from, recorded }) => {
+    await open(`<button>Next</button>`, from);
+
+    await replay(click("Next"));
+    const result = await replay({ action: "navigate", selectorStrategy: "css", value: `${ORIGIN}${recorded}`, timestampOffsetMs: 100 });
+
+    expect(result.status).toBe("drift");
+  });
+
+  it.each(["#", "javascript:void(0)"])("re-opens a section behind a placeholder link %s after a reset", async (href) => {
+    const script = "document.querySelector('main').innerHTML='<h1>Settings</h1>'";
+    await open(`<a href="${href}" onclick="${script}">Settings</a><main><h1>Home</h1></main>`);
+    const options = {
+      onBeforeNavigate: (url: string) => {
+        expect(new URL(url).origin).toBe(ORIGIN);
+      },
+    };
+    const located = await locateSection(page, "settings", options);
+    const relocateSection = createSectionRelocator({ page, landingUrl: `${ORIGIN}/`, located: located!, options });
     const reset = createPageReset(page, { relocateSection });
 
     await reset();

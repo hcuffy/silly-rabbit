@@ -72,8 +72,11 @@ async function narrowRepeatedTarget(locator: Locator, step: SessionRecordingStep
   const containerLabel = step.containerLabel && !hasRecordedPlaceholder(step.containerLabel) ? step.containerLabel : undefined;
   const hasContext = testId !== undefined || containerLabel !== undefined;
   const count = await locator.count();
-  if (count === 0 || matchIndex === undefined || (count === 1 && !hasContext)) {
+  if (count === 0 || matchIndex === undefined) {
     return locator;
+  }
+  if (!hasContext && count !== matchCount) {
+    return locator.nth(count);
   }
   const containerPattern = containerLabel === undefined ? undefined : recordedName(containerLabel).source;
   const contexts = await locator.evaluateAll(readElementContexts, { testId, containerPattern });
