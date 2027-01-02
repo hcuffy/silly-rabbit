@@ -45,9 +45,9 @@ describe("shouldFailRun across runs", () => {
   it.each(["REGRESSION", "NEEDS_HUMAN"])("keeps failing --fail-on new while a %s stays untriaged", async (verdict) => {
     const { second, third } = await runTwiceAfterBaseline(verdict);
 
-    expect(shouldFailRun(second, "new")).toBe(true);
+    expect(shouldFailRun(second, { failOn: "new" })).toBe(true);
     expect(third).toMatchObject([{ status: "RECURRING", verdict }]);
-    expect(shouldFailRun(third, "new")).toBe(true);
+    expect(shouldFailRun(third, { failOn: "new" })).toBe(true);
   });
 
   it("passes a recurring regression under new once a human has triaged it", async () => {
@@ -56,7 +56,7 @@ describe("shouldFailRun across runs", () => {
     expect(
       shouldFailRun(
         third.map((finding) => ({ ...finding, humanVerdict: "confirmed_issue" as const })),
-        "new",
+        { failOn: "new" },
       ),
     ).toBe(false);
   });
@@ -64,6 +64,6 @@ describe("shouldFailRun across runs", () => {
   it("keeps an intended change passing when it recurs", async () => {
     const { third } = await runTwiceAfterBaseline("INTENDED_CHANGE");
 
-    expect(shouldFailRun(third, "any")).toBe(false);
+    expect(shouldFailRun(third, { failOn: "any" })).toBe(false);
   });
 });

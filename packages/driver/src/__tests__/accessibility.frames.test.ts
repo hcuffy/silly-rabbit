@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { attachAudit } from "../audit/auditHandle.js";
 import { explore } from "../explore.js";
 import { launchChromium } from "../launchChromium.js";
@@ -42,6 +42,8 @@ describe("accessibility scanning of iframes (real chromium)", () => {
         "/sandboxed": markup(`<main><h1>Title</h1>${control}${SANDBOXED_FRAMES}</main>`),
         "/hanging": markup(`<main><h1>Title</h1>${`<iframe title="Hanging" src="/hang"></iframe>`.repeat(3)}</main>`),
         "/hang": markup(HANG_SCANNER),
+        "/crowded": markup(`<main><h1>Title</h1>${`<iframe title="Frame" src="/child"></iframe>`.repeat(21)}</main>`),
+        "/undecided": markup(`<main><h1>Title</h1><p style="background: linear-gradient(black, white); color: gray">Faded text</p></main>`),
         "/nested": markup(`<iframe title="Inner" src="/child"></iframe>`),
         "/child": markup("<input>"),
       };
@@ -103,6 +105,27 @@ describe("accessibility scanning of iframes (real chromium)", () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    "reports the scan as incomplete and warns when a page has more iframes than it checks",
+    async () => {
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+      const { inspection } = await timedInspection("/crowded");
+
+      expect(inspection?.isIncomplete).toBe(true);
+      expect(warned.mock.calls.flat().join("\n")).toContain("first 20 of 21 iframes");
+      warned.mockRestore();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it("surfaces a contrast check axe cannot decide as a low finding", async () => {
+    const { inspection } = await timedInspection("/undecided");
+
+    const undecided = inspection?.signals.find((signal) => signal.category === "ACCESSIBILITY" && signal.rule === "color-contrast-undecided");
+    expect(undecided).toMatchObject({ severity: "LOW" });
+  });
 
   it(
     "shares one time budget across hanging frames and reports the scan as incomplete",

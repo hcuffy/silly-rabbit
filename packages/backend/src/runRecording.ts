@@ -3,7 +3,7 @@ import type { VideoRecordingRequest } from "@silly-rabbit/driver";
 import type { BlockedActionRecord, Run, RunStep } from "@silly-rabbit/shared";
 import { access } from "node:fs/promises";
 import type { RunRepo } from "./repos/runRepo.js";
-import { enforceVideoStorageCap } from "./screenshotRetention.js";
+import { enforceTraceStorageCap, enforceVideoStorageCap } from "./screenshotRetention.js";
 import { DEFAULT_VIDEO_STORAGE_CAP_BYTES, runVideoPath } from "./runVideoStore.js";
 
 export interface RunRecordingDeps {
@@ -46,6 +46,7 @@ export function buildRunVideoRequest(run: Run, deps: RunRecordingDeps, recordVid
     destinationPath,
     onSaved: async () => {
       await enforceVideoStorageCap(videoDirectory, videoStorageCapBytes);
+      await enforceTraceStorageCap(videoDirectory, videoStorageCapBytes);
       const retained = await access(destinationPath).then(
         () => true,
         () => false,

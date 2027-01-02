@@ -4,6 +4,7 @@ import type { RunDetail } from "../lib/apiClient.js";
 import { formatCostUsd } from "../lib/formatCost.js";
 import { hostnameOf } from "../lib/hostnameOf.js";
 import { isTerminalStatus } from "../lib/queries.js";
+import { RunArtifactLinks } from "./RunArtifactLinks.js";
 import { RunBadges } from "./RunBadges.js";
 import { RunId } from "./RunId.js";
 import { RunLifecycleControls } from "./RunLifecycleControls.js";
@@ -43,6 +44,7 @@ export function RunHeader({ run, runLabel, openFindingCount, onDeleted }: RunHea
         <MeterTile label="Cost" value={formatCostUsd(run.costUsd)} />
         <MeterTile label="Open findings" value={openFindingCount} />
       </dl>
+      <RunArtifactLinks runId={run.id} findings={run.findings} isFinished={isTerminalStatus(run.status)} />
       <div className="run-header__actions">
         <RunLifecycleControls run={run} onDeleted={onDeleted} />
         {isTerminalStatus(run.status) && <RunReportExport runId={run.id} />}

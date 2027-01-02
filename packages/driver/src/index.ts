@@ -41,6 +41,7 @@ export { login } from "./login.js";
 export type { LoginCreds } from "./login.js";
 export type { CharterPlan, CharterStep } from "./types.js";
 export { closeContextAndFinalizeVideo, startVideoRecording, VIDEO_SIZE } from "./videoRecording.js";
+export { startScrubbedTracing, stopPrivateTracing } from "./runTrace.js";
 export type { VideoRecording, VideoRecordingRequest } from "./videoRecording.js";
 export * from "./agent/index.js";
 export { loadJudgeVideoAttachment, resolveConfinedFile } from "./confinedVideo.js";

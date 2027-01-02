@@ -63,6 +63,12 @@ Open <http://localhost:5173> and log in with that password. The backend prints `
 
 ## Try it now (zero-config)
 
+One command needs no `.env` edits, database or API key (after `pnpm install`, `pnpm build` and the Chromium install below). It uses the bundled mock target while `TARGET_BASE_URL` is unset:
+
+```bash
+pnpm --filter driver explore --test tests/demo-locations.yaml
+```
+
 No target app, no API key — this drives a bundled fake target via Playwright route interception (no real network call). Chromium is required once:
 
 ```bash
@@ -97,7 +103,11 @@ Run 1 prints `"newBaselines": 1, "findings": []` — it just learned what the sc
 
 `pnpm --filter driver explore --help` shows the full option list and both commands above.
 
-**Exit code.** The CLI exits 1 when a run reports active findings, so run 2 above fails a CI step. `--fail-on any` (default) counts new and recurring findings, `--fail-on new` counts only first sightings and reappearances, `--fail-on never` ignores findings. Dismissed and resolved findings never fail a run. A change judged intended does not fail the run that judges it, but counts as a known finding under `any` if it recurs (use `--fail-on new` to tolerate it).
+**Exit codes.** `0` means passed. `1` covers everything else: findings that trip the gate, a failed or unloadable YAML test, an empty test set, an invalid run file, and usage or runtime errors (bad flag, MongoDB unreachable after about 3 seconds). Errors print without a stack trace; set `DEBUG=1` to see it.
+
+**Failure gate.** `--fail-on any` (default) counts new and recurring findings, so run 2 above fails a CI step. `--fail-on new` counts first sightings, reappearances, and recurring regressions or needs-human findings nobody has triaged. `--fail-on never` ignores findings. Dismissed and resolved findings never fail a run. A change judged intended does not fail the run that judges it, but counts as a known finding under `any` if it recurs.
+
+`--fail-on-severity low|medium|high|critical` fails only on findings at or above that severity. Findings without a severity still count, as do issues a human confirmed. Without the flag, every severity counts except `LOW` security findings (such as a missing `Referrer-Policy` header) and undecided colour-contrast checks. Medium findings, including a missing `Content-Security-Policy`, still fail.
 
 ### Run modes and `*.rabbit.yaml` run files
 
@@ -137,6 +147,7 @@ allowedActions: # optional, agent mode only: tighten what the agent may do in th
 - `pnpm --filter driver explore --validate nightly` checks a run file without starting a run: it prints the normalized settings (URL credentials redacted) or the errors with line and column, exits 0 or 1, and needs no browser, database or AI provider.
 - Backend: set `RUN_CONFIG_DIR` to a directory of run files, then `POST /runs/from-config` with `{ "config": "nightly" }`. The name is a bare file name inside that directory; a symlink that resolves outside that directory is refused, and the endpoint is disabled while the variable is unset.
 - Video: every smoke/charter run records a Playwright `.webm` by default. CLI videos land in `<out>/videos/<run-id>.webm` (`--no-video` / `--record-video` override the run file). The backend writes `<RUN_VIDEO_DIR>/<run-id>.webm` (default `./run-videos`), flags the run `hasVideo`, and serves it with `Range` support from `GET /runs/:id/video` for the dashboard player; deleting a run deletes its video. `POST /runs` also accepts `profileId` (a saved target profile) and `recordVideo`.
+- Traces: a recorded smoke, charter or agent run also saves a Playwright trace beside its video (`<run-id>.trace.zip`), starting after auto-login. `--no-video` / `recordVideo: false` turns off both. Open it with `npx playwright show-trace <file>`. The dashboard run and replay pages link the video, trace, screenshots and a Playwright export when they exist (`GET /runs/:id/trace`, `GET /runs/:id/playwright`). CLI traces are not size-capped. Traces hold page content, network traffic and session cookies, so treat them like credentials.
 - Video caveats: the backend and MCP server cap the total size of `RUN_VIDEO_DIR` (`VIDEO_STORAGE_CAP_MB`, default 2048) and delete the oldest videos first once it is exceeded; CLI videos under `<out>/videos/` are not capped, so prune those yourself or turn recording off with `recordVideo: false` / `--no-video`. A recording shows everything visible on screen, including typing into login forms (password fields are masked by the browser) and the URL of every step; treat the video directory as sensitive as the target app's data.
 - Scenario allowlist: `allowedActions` (run file, `POST /runs`, MCP `trigger_charter_run`) restricts an agent run to the listed action `kinds` and/or `targets`. It is checked against the element the agent actually resolved (its real role and accessible name), never the label the model claimed, and fails closed when an element cannot be identified. It sits on top of the destructive-action guard and can never weaken it. Blocked actions are logged on the run step, counted in the agent summary and shown in Run Detail. It only applies to `mode: agent`; any other mode is rejected rather than silently ignored.
 - Judge video: when a run has a saved recording and the routed judge model accepts video (currently `gpt-6.3-astra`), the judge receives the recording; otherwise it gets the accessibility-tree diff plus the end-state screenshot for vision models. Run Detail shows which one the judge saw and why it fell back (no video, over the cap, unreadable, model without video support, or the provider rejecting the video). `JUDGE_VIDEO_MAX_BYTES` caps the recording size (default 20 MiB). The `video_url` request shape is an assumption until it is verified against the provider; a 400/413/415/422 on a video request is retried once without the video.
@@ -155,6 +166,10 @@ pnpm --filter driver explore --test tests/demo-locations.yaml
 - Test files are `fileType: silly-rabbit/test/v1`; reusable modules are `silly-rabbit/module/v1`, take `with:` parameters as `"{{ params.name }}"`, and may include other modules.
 - Steps: `navigate`, `click`, `type`, `select`, `hover`, `press`, `wait`, `assert` (`visible`, `notVisible`, `url`, `count`, `ai`).
 - Targets and text match exactly, against visible elements only. A target matching more than one element fails.
+- Scope an ambiguous target with `within` (`{ role, name, text }` or `{ selector, text }`), pick one match with `nth` (0-based), or enter an iframe with `frame` (its CSS selector).
+- A destructive-named control needs `allowDestructive: true` on the step or the test.
+- `retries: <n>` on a test (or `--retries <n>`, 0-10; the test's own value wins) reruns a failure, and passing on a retry reports `flaky`. `authProfile` starts the test from a login saved by `capture-login`.
+- `--junit <path>` writes a JUnit report. `--trace on-failure|always|off` (default `on-failure`) and `--artifacts <dir>` (default `./.silly-rabbit/test-artifacts`) control traces, screenshots and videos.
 - The first failed step fails the test. The command exits 1 on any failure, load error or empty test set.
 - The domain allowlist, production-URL refusal and destructive-action guard apply. `assert: { ai: ... }` fails from the CLI, which configures no AI verifier.
 - A test without `url` opens the base URL first, unless its first step is `navigate`.
@@ -257,7 +272,7 @@ How the agent authenticates _into the app it's testing_. Applies to both explora
 
 #### Option A — Auto-login (preferred)
 
-Set all six vars in `.env`; the backend logs in fresh before every run:
+Set all six vars in `.env`; the backend logs in fresh before every run. A target that needs no login needs only `TARGET_BASE_URL` and `ALLOWED_DOMAINS`:
 
 ```
 TARGET_LOGIN_URL=https://your-dev-env.example.com/login

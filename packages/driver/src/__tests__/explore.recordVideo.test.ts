@@ -55,7 +55,7 @@ describe("explore — Playwright video recording", () => {
     expect(savedCallbacks).toBe(1);
     expect((await stat(destinationPath)).size).toBeGreaterThan(0);
     expect([...(await readFile(destinationPath)).subarray(0, 4)]).toEqual(EBML_MAGIC);
-    expect(await readdir(join(directory, "nested"))).toEqual(["run.webm"]);
+    expect(await readdir(join(directory, "nested"))).toEqual(["run.trace.zip", "run.webm"]);
   });
 
   it("reports a nondecreasing videoOffsetMs per observation when recording, and none when not", async () => {
