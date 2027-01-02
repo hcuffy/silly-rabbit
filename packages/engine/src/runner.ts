@@ -11,7 +11,8 @@ import { readHeaderCoverage, withAffectedRoutes } from "./audit/headerRoutes.js"
 import { recurFinding } from "./recurrence.js";
 import { resolveStaleScreenFindings } from "./screenResolution.js";
 import { originOf } from "./audit/urlRedaction.js";
-import { computeDedupKey, isAuditFindingType } from "./dedup.js";
+import { isAuditFindingType } from "./dedup.js";
+import { matchExistingFinding } from "./findingMatch.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { runJudge, type JudgeOutcome, type JudgeRunOptions } from "./judge.js";
 import { memoizeJudgeVideoSource, mergeJudgeEvidence } from "./judgeMedia.js";
@@ -183,7 +184,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const thisScreenDedupKeys = dedupKeysByScreen.get(screenId) ?? new Set<string>();
     dedupKeysByScreen.set(screenId, thisScreenDedupKeys);
     for (const draft of drafts) {
-      const dedupKey = computeDedupKey(draft);
+      const { dedupKey, existing } = matchExistingFinding({ draft, findingByDedupKey, ignoredTextPatterns });
       if (isAuditFindingType(draft.type)) {
         if (seenAuditDedupKeys.has(dedupKey)) {
           continue;
@@ -193,7 +194,6 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         thisScreenDedupKeys.add(dedupKey);
       }
 
-      const existing = findingByDedupKey.get(dedupKey);
       const sighted = existing
         ? recurFinding(existing, {
             runId: input.runId,

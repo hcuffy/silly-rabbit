@@ -73,11 +73,15 @@ export function urlExpression(url: string, baseOrigin: string): string {
   return `resolveUrl(${literal(path.startsWith("/") ? path : `/${path}`)})`;
 }
 
-const RECORD_ID_SEGMENT = /^(?:\d+|[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const RECORD_ID_KINDS = ["\\d+", "[0-9a-fA-F]{24}", "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"];
 const URL_DELIMITERS = /([/?#=&])/;
 
 function escapePattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function recordIdPattern(segment: string): string | undefined {
+  return RECORD_ID_KINDS.find((kind) => new RegExp(`^${kind}$`).test(segment));
 }
 
 export function urlMatcherExpression(url: string, baseOrigin: string): string {
@@ -87,10 +91,10 @@ export function urlMatcherExpression(url: string, baseOrigin: string): string {
   }
   const { origin, pathname, search, hash } = new URL(safeUrl);
   const parts = `${pathname}${search}${hash}`.split(URL_DELIMITERS);
-  if (!parts.some((part) => RECORD_ID_SEGMENT.test(part))) {
+  if (!parts.some((part) => recordIdPattern(part) !== undefined)) {
     return urlExpression(url, baseOrigin);
   }
-  const pattern = parts.map((part) => (RECORD_ID_SEGMENT.test(part) ? "[0-9a-fA-F-]+" : escapePattern(part))).join("");
+  const pattern = parts.map((part) => recordIdPattern(part) ?? escapePattern(part)).join("");
   const expectedOrigin = isOnOrigin(safeUrl, baseOrigin) ? 'new URL(resolveUrl("/")).origin' : literal(origin);
   const matches = `new RegExp(${JSON.stringify(`^${pattern}$`)}).test(url.pathname + url.search + url.hash)`;
   return `(url) => url.origin === ${expectedOrigin} && ${matches}`;

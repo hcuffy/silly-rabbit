@@ -25,7 +25,10 @@ export function watchFailureLines(options: FailureWatchOptions): string[] {
 }
 
 export function noFailuresLines(): string[] {
-  return ['await page.waitForLoadState("networkidle");', 'expect(failures, "unexpected HTTP or page errors").toEqual([]);'];
+  return [
+    'await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => undefined);',
+    'expect(failures, "unexpected HTTP or page errors").toEqual([]);',
+  ];
 }
 
 export function reportsErrorState(texts: readonly string[]): boolean {

@@ -8,6 +8,9 @@ export const ExportableSessionSchema = z.object({
       action: z.enum(["click", "fill", "check", "select", "navigate", "press", "upload"]),
       pageIndex: z.number().int().positive().optional(),
       nth: z.number().int().min(0).optional(),
+      matchIndex: z.number().int().min(0).optional(),
+      testId: z.string().optional(),
+      containerLabel: z.string().optional(),
     }),
   ),
 });

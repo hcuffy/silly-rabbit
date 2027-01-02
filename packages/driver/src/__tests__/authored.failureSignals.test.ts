@@ -100,6 +100,8 @@ describe("authored tests: failure signals and assertions", () => {
       vi.stubEnv(name, "");
     }
 
-    expect(failure(await run(["  - assert: { ai: the order went through }"]))).toContain("set ANTHROPIC_API_KEY");
+    const outcome = await run(["  - assert: { ai: the order went through }"]);
+
+    expect(outcome.tests[0]?.steps.at(-1)?.failure?.actual).toContain("set ANTHROPIC_API_KEY");
   });
 });

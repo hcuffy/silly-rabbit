@@ -30,7 +30,7 @@ async function describeControl(locator: Locator, assertion: Assertion): Promise<
 
 export async function describeActualState(page: Page, assertion: Assertion, evidence: StepEvidence): Promise<string | undefined> {
   const url = redactSensitiveQueryValues(page.url());
-  if ("axe" in assertion) {
+  if ("axe" in assertion || "ai" in assertion) {
     return undefined;
   }
   if ("url" in assertion) {

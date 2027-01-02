@@ -2,6 +2,7 @@ import { REDACTED_PASSWORD_VALUE, redactUrlCredentials, SENSITIVE_FIELD_PATTERN 
 import { environmentValue, literal, renderSpec, urlExpression, urlMatcherExpression } from "./code.js";
 import { noErrorStateLine, noFailuresLines, reportsErrorState, watchFailureLines } from "./failureGuards.js";
 import { createOutcomeWriter } from "./outcomeAssertions.js";
+import { disambiguatedTiers } from "./recordedTiers.js";
 import type { ExportableSession, ExportableSessionStep } from "./types.js";
 
 const PASSWORD_VARIABLE = "TEST_PASSWORD";
@@ -38,9 +39,8 @@ function targetFor(step: ExportableSessionStep, index: number): Target {
     }
     const byRole = `${page}.getByRole(${literal(role)}`;
     const text = literal(accessibleName.replace(PRIVATE_USE_AREA_PATTERN, "").trim());
-    const occurrence = step.nth === undefined ? "first()" : `nth(${step.nth})`;
     const tiers = [
-      `${byRole}, { name: ${name}, exact: true }).${occurrence}`,
+      ...disambiguatedTiers({ scope: page, step, options: `{ name: ${name}, exact: true }` }),
       `${byRole}, { name: ${name} })`,
       `${byRole}).filter({ hasText: ${text} })`,
     ];

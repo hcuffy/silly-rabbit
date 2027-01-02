@@ -78,6 +78,16 @@ describe("Playwright spec export", () => {
         response.end(page(`<h1>Orders</h1>${order}${order}`));
         return;
       }
+      if (request.url === "/rows") {
+        const row = (name: string, onClick: string) =>
+          `<li data-testid="row-${name.toLowerCase()}"><span>${name}</span><button onclick="${onClick}">Add</button></li>`;
+        response.end(page(`<h1>Rows</h1><ul>${row("Apple", "")}${row("Banana", "location.href='/orders/5'")}</ul>`));
+        return;
+      }
+      if (request.url === "/polling") {
+        response.end(page('<h1>Live</h1><button>Order</button><script>setInterval(() => fetch("/tick"), 300)</script>'));
+        return;
+      }
       if (request.url?.startsWith("/orders/")) {
         response.end(page(isRegressed ? "<h1>Order</h1><p>Payment failed</p>" : "<h1>Order</h1>"));
         return;
@@ -180,15 +190,54 @@ describe("Playwright spec export", () => {
     await expectPassThenFail("/done");
   }, 90_000);
 
-  it("replays repeated buttons and new record ids, and fails when the page shows an error", async () => {
-    const steps = [
-      step(0, { action: "click", role: "button", accessibleName: "Order" }),
-      step(100, { action: "navigate", value: `${baseUrl}/orders/111` }),
-    ];
+  const recordThenVisitOrder = (target: Partial<ExportableSessionStep>): ExportableSessionStep[] => [
+    step(0, { action: "click", role: "button", accessibleName: "Add", ...target }),
+    step(100, { action: "navigate", value: `${baseUrl}/orders/111` }),
+  ];
+
+  it("replays a repeated button by its recorded index and a new record id, and fails when the page shows an error", async () => {
+    const steps = recordThenVisitOrder({ accessibleName: "Order", matchIndex: 1 });
     const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: `${baseUrl}/list`, steps });
     await writeFile(join(workspace, "orders.spec.ts"), spec);
 
-    expect(spec).toContain("exact: true }).first()");
+    expect(spec).toContain("exact: true }).nth(1)");
+    expect(spec).not.toContain("first()).click");
     await expectPassThenFail("toHaveCount");
   }, 90_000);
+
+  it.each([
+    ["container label", { containerLabel: "Banana" }],
+    ["test id", { testId: "row-banana" }],
+  ])(
+    "picks a repeated button by its %s",
+    async (_name, context) => {
+      const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: `${baseUrl}/rows`, steps: recordThenVisitOrder(context) });
+      await writeFile(join(workspace, "add.spec.ts"), spec);
+
+      expect((await runPlaywright(workspace, {})).output).toContain("1 passed");
+    },
+    60_000,
+  );
+
+  it("fails on an ambiguous repeated button", async () => {
+    const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: `${baseUrl}/rows`, steps: recordThenVisitOrder({}) });
+    await writeFile(join(workspace, "add.spec.ts"), spec);
+
+    expect((await runPlaywright(workspace, {})).output).toContain("strict mode violation");
+  }, 60_000);
+
+  it("never accepts a word where a numeric record id was recorded", () => {
+    const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: baseUrl, steps: recordThenVisitOrder({}) });
+    const pattern = new RegExp(JSON.parse(/new RegExp\(("[^"]+")\)/.exec(spec)?.[1] ?? '""') as string);
+
+    expect(pattern.test("/orders/222")).toBe(true);
+    expect(pattern.test("/orders/add")).toBe(false);
+  });
+
+  it("finishes on a page that keeps polling", async () => {
+    const steps = [step(0, { action: "click", role: "button", accessibleName: "Order" })];
+    await writeFile(join(workspace, "poll.spec.ts"), exportSessionToPlaywrightSpec({ targetBaseUrl: `${baseUrl}/polling`, steps }));
+
+    expect((await runPlaywright(workspace, {})).output).toContain("1 passed");
+  }, 60_000);
 });

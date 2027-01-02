@@ -53,6 +53,24 @@ describe("runEngineLoop — dynamic text regions", () => {
     );
   });
 
+  it("judges a non-dismissed region again when its text changes again", async () => {
+    const { baselines } = await run(page("Plan Basic"));
+    const first = await run(page("Plan Premium"), { baselines });
+    const known: Finding = { ...first.findings[0]!, verdict: "INTENDED_CHANGE" };
+    const second = await run(page("Plan undefined"), { baselines, findings: [known] });
+    const fresh = second.findings.find((finding) => finding.status === "NEW")!;
+
+    expect(fresh.dedupKey).not.toBe(known.dedupKey);
+    expect(fresh.verdict).toBe("NEEDS_HUMAN");
+    expect(fresh.evidence.ariaSnapshot).toContain("Plan undefined");
+
+    const repeated = await run(page("Plan undefined"), { baselines, findings: [known, fresh] });
+    expect(repeated.findings.find((finding) => finding.dedupKey === fresh.dedupKey)?.status).toBe("RECURRING");
+
+    const silenced = await run(page("Plan Gold"), { baselines, findings: [known, { ...fresh, status: "DISMISSED" }] });
+    expect(silenced.findings.filter((finding) => finding.status === "NEW")).toEqual([]);
+  });
+
   it("ignores text matching a configured pattern", async () => {
     const ignoredTextPatterns = readIgnoredTextPatterns({ IGNORE_TEXT_PATTERNS: '["\\\\w+ is online"]' });
     const { baselines } = await run(page("Alice is online"), { ignoredTextPatterns });
