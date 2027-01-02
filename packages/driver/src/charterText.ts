@@ -1,17 +1,23 @@
 import { assertNotDestructive, ConcreteRoutePathSchema, DEFAULT_DESTRUCTIVE_PATTERNS, SafetyViolation } from "@silly-rabbit/shared";
 import type { CharterIntent } from "./types.js";
 
-const VISIT_VERB = String.raw`(?:open|visit|go to|navigate to|touch|click(?: on)?|follow)`;
-const VISITING_VERB = String.raw`(?:opening|visiting|going to|navigating to|touching|clicking(?: on)?|following)`;
+const VISIT_VERB =
+  String.raw`(?:open|visit|go to|navigate to|touch|click(?: on)?|follow` + String.raw`|check|test|access|load|browse|view|use|review|inspect|verify)`;
+const VISITING_VERB =
+  String.raw`(?:opening|visiting|going to|navigating to|touching|clicking(?: on)?|following` +
+  String.raw`|checking|testing|accessing|loading|browsing|viewing|using|reviewing|inspecting|verifying)`;
 const NEGATION_PATTERN = new RegExp(
   String.raw`(?<![\w/.-])(?:(?:never|do not|don['’]t|must not)(?:\s+ever)?(?:\s+${VISIT_VERB}(?:\s+(?:or|and))?)+` +
-    String.raw`|(?:avoid|skip|without)\s+${VISITING_VERB}|avoid|skip|except|not)(?![\w/-])`,
+    String.raw`|(?:avoid|skip|without)\s+${VISITING_VERB}|without(?=\s+["'\x60([{<“‘«*_]*\/)|avoid|skip|except|not)(?![\w/-])`,
   "giu",
 );
-const LEADING_FILLER_PATTERN = /^[\s:]*(?:(?:the|any|a|an)\s+)?/i;
+const LEADING_FILLER_PATTERN = /^[\s:]*(?:(?:the|any|a|an)\s+)?(?:(?:page|route|path|url)\s+(?=\/))?/i;
 const ROUTE_LIST_SEPARATOR_PATTERN = /[,;|](?=\/)/g;
 const LIST_CONNECTOR_PATTERN = /^(?:or|and|nor|the|&|,|\|)$/i;
 const LIST_END_PATTERN = /[.;:!?]$/;
+const TOKEN_PATTERN = /\S+/g;
+const MAX_ROUTE_TOKEN_LENGTH = 2048;
+const MAX_NEGATED_NAME_PHRASE_LENGTH = 200;
 const WRAPPING_START_PATTERN = /^["'`([{<“‘«*_]+/;
 const WRAPPING_END_PATTERN = /(?:['’]s|["'`)\]}>”’».,;:!?|]|(?<![/*_])[*_]+)+$/;
 const UNSUPPORTED_ROUTE_PATTERN = /[{}]|\/:/;
@@ -58,17 +64,16 @@ export function isNegatedPath(path: string, negatedRoutes: readonly string[]): b
 }
 
 function toRoute(token: string): string | undefined {
+  if (token.length > MAX_ROUTE_TOKEN_LENGTH) {
+    return undefined;
+  }
   const route = token.replace(WRAPPING_START_PATTERN, "").replace(WRAPPING_END_PATTERN, "");
   return route.startsWith("/") && route.length > 1 && !route.startsWith("//") ? route : undefined;
 }
 
-function tokenize(text: string): string[] {
-  return text.replaceAll(ROUTE_LIST_SEPARATOR_PATTERN, ", ").split(/\s+/);
-}
-
 function readLeadingRouteList(text: string): string[] {
   const routes: string[] = [];
-  for (const token of tokenize(text)) {
+  for (const [token] of text.matchAll(TOKEN_PATTERN)) {
     const route = toRoute(token);
     if (route === undefined && !LIST_CONNECTOR_PATTERN.test(token)) {
       break;
@@ -86,7 +91,7 @@ function readLeadingRouteList(text: string): string[] {
 export function isNegatedName(name: string, negatedPhrases: readonly string[]): boolean {
   const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
   const leadsPhrase = new RegExp(String.raw`^(?:[^.;:!?,\n]*?\s(?:or|nor)\s+(?:the\s+)?)?["'“‘*_]*${escaped}(?![\p{L}\p{N}])`, "iu");
-  return negatedPhrases.some((phrase) => leadsPhrase.test(phrase));
+  return negatedPhrases.some((phrase) => leadsPhrase.test(phrase.slice(0, MAX_NEGATED_NAME_PHRASE_LENGTH)));
 }
 
 function isSupportedRoute(route: string): boolean {
@@ -94,11 +99,12 @@ function isSupportedRoute(route: string): boolean {
 }
 
 export function readCharterIntent(charter: string): CharterIntent {
-  const negatedPhrases = [...charter.matchAll(NEGATION_PATTERN)].map((match) =>
-    charter.slice(match.index + match[0].length).replace(LEADING_FILLER_PATTERN, ""),
+  const spacedCharter = charter.replaceAll(ROUTE_LIST_SEPARATOR_PATTERN, ", ");
+  const negatedPhrases = [...spacedCharter.matchAll(NEGATION_PATTERN)].map((match) =>
+    spacedCharter.slice(match.index + match[0].length).replace(LEADING_FILLER_PATTERN, ""),
   );
   const negatedRoutes = [...new Set(negatedPhrases.flatMap(readLeadingRouteList))];
-  const namedRoutes = [...new Set(tokenize(charter).flatMap((token) => toRoute(token) ?? []))].filter(
+  const namedRoutes = [...new Set([...spacedCharter.matchAll(TOKEN_PATTERN)].flatMap(([token]) => toRoute(token) ?? []))].filter(
     (route) => !isNegatedPath(route, negatedRoutes),
   );
   const routes = namedRoutes.filter((route) => isSupportedRoute(route) && !isDestructivePath(route));

@@ -75,6 +75,31 @@ describe("resolveCharter (driver-spec §4 — charter-scripted, not LLM-chosen)"
     expect(resolveCharter(charter).steps).toEqual([{ kind: "navigate", path: "/billing" }]);
   });
 
+  it.each([
+    "check /billing but do not check /admin",
+    "check /billing, do not test /admin",
+    "check /billing, never access /admin",
+    "check /billing, don't visit or test /admin",
+    "check /billing without /admin",
+    "check /billing, do not open the page /admin",
+    "check /billing without checking /admin",
+  ])("does not plan the forbidden route in %j", (charter) => {
+    expect(resolveCharter(charter).steps).toEqual([{ kind: "navigate", path: "/billing" }]);
+  });
+
+  it("still plans the routes around wording such as without changing data", () => {
+    expect(resolveCharter("check /billing without changing data").steps).toEqual([{ kind: "navigate", path: "/billing" }]);
+  });
+
+  it("reads an 80k character charter in linear time", () => {
+    const start = performance.now();
+
+    resolveCharter("not ".repeat(20_000));
+    resolveCharter(`/a${")".repeat(80_000)}b`);
+
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+
   it("reports a route it drops because the charter negates it", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
