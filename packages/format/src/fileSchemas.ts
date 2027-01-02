@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ActionStepSchema, ModuleStepSchema, NonEmptyText, StepSchema } from "./stepSchemas.js";
+import { ModuleStepSchema, NonEmptyText, StepSchema } from "./stepSchemas.js";
 
 export const TEST_FILE_TYPE = "silly-rabbit/test/v1";
 export const MODULE_FILE_TYPE = "silly-rabbit/module/v1";
@@ -26,7 +26,7 @@ function createModuleFileSchema<Step extends z.ZodType>(step: Step) {
 
 export const TestFileSchema = createTestFileSchema(StepSchema, ModuleStepSchema);
 export const TestFileShapeSchema = createTestFileSchema(z.unknown(), z.unknown());
-export const ModuleFileSchema = createModuleFileSchema(ActionStepSchema);
+export const ModuleFileSchema = createModuleFileSchema(StepSchema);
 export const ModuleFileShapeSchema = createModuleFileSchema(z.unknown());
 
 export type RabbitTest = z.infer<typeof TestFileSchema>;

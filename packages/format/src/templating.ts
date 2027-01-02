@@ -9,6 +9,8 @@ export interface TemplatingResult {
   variableNames: string[];
 }
 
+export const PARAMETER_EXPRESSION = /\{\{\s*params\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}/g;
+const SINGLE_PARAMETER_EXPRESSION = /^\{\{\s*params\.[A-Za-z_][A-Za-z0-9_-]*\s*\}\}$/;
 const ANY_EXPRESSION = /\{\{[\s\S]*?\}\}/g;
 const ENV_EXPRESSION = /\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 const SINGLE_ENV_EXPRESSION = /^\{\{\s*env\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}$/;
@@ -17,7 +19,7 @@ function lookupVariable(environment: EnvironmentVariables, name: string): string
   return Object.hasOwn(environment, name) ? environment[name] : undefined;
 }
 
-export function applyEnvironmentTemplating(source: SourceDocument, environment: EnvironmentVariables): TemplatingResult {
+export function applyEnvironmentTemplating(source: SourceDocument, environment: EnvironmentVariables, allowParameters = false): TemplatingResult {
   const errors: FormatError[] = [];
   const variableNames = new Set<string>();
 
@@ -35,7 +37,8 @@ export function applyEnvironmentTemplating(source: SourceDocument, environment: 
 
       const expressions = [...node.value.matchAll(ANY_EXPRESSION)].map((match) => match[0]);
       for (const expression of expressions) {
-        if (!SINGLE_ENV_EXPRESSION.test(expression)) {
+        const supported = SINGLE_ENV_EXPRESSION.test(expression) || (allowParameters && SINGLE_PARAMETER_EXPRESSION.test(expression));
+        if (!supported) {
           report(expression, `unsupported template expression ${expression}; only {{ env.NAME }} is supported`);
         }
       }

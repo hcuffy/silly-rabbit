@@ -198,7 +198,13 @@ async function readHandleGuardTarget(handle: JSHandle, mode: GuardLabelMode): Pr
 }
 
 export async function readFocusedGuardTarget(page: Page, mode: Exclude<GuardLabelMode, "element">): Promise<GuardTarget | undefined> {
-  const handle = await page.evaluateHandle(() => document.activeElement);
+  const handle = await page.evaluateHandle(() => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+    }
+    return active;
+  });
   return readHandleGuardTarget(handle, mode);
 }
 

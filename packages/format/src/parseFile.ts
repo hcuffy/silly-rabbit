@@ -17,6 +17,7 @@ export interface PipelineOptions<Value> {
   fullSchema: z.ZodType<Value>;
   stepSections: StepSection[];
   extraChecks?: (source: SourceDocument) => FormatError[];
+  allowParameters?: boolean;
 }
 
 export interface PipelineSuccess<Value> {
@@ -38,7 +39,7 @@ export function runPipeline<Value>(input: ParseFileInput, options: PipelineOptio
   }
   const { source } = opened;
 
-  const templating = applyEnvironmentTemplating(source, input.env);
+  const templating = applyEnvironmentTemplating(source, input.env, options.allowParameters);
   if (templating.errors.length > 0) {
     return failure(templating.errors);
   }
