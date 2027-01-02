@@ -71,6 +71,52 @@ describe("runEngineLoop — dynamic text regions", () => {
     expect(silenced.findings.filter((finding) => finding.status === "NEW")).toEqual([]);
   });
 
+  const visit = (path: string, text: string) => ({ url: `https://shop.invalid${path}`, ariaSnapshot: page(text) });
+
+  const runAll = (observations: ReturnType<typeof visit>[], { baselines = [], findings = [] }: Earlier = {}) =>
+    runEngineLoop({
+      runId: randomUUID(),
+      charter: "check the shop",
+      observations,
+      existingBaselines: baselines,
+      existingFindings: findings,
+      maxLlmCalls: 0,
+      judge: {
+        clientFactory: () => {
+          throw new Error("judge should not be called in this test");
+        },
+      },
+    });
+
+  const divergences = (findings: Finding[]) => findings.filter((finding) => finding.type === "STATE_DIVERGENCE");
+
+  const learnProducts = async () => (await runAll([visit("/products/1", "Blue boots"), visit("/products/2", "Red shoes")])).baselines;
+
+  it("keeps two records that change in the same run as two findings", async () => {
+    const baselines = await learnProducts();
+    const { findings } = await runAll([visit("/products/1", "Blue undefined"), visit("/products/2", "Red boots")], { baselines });
+
+    expect(new Set(divergences(findings).map((finding) => finding.dedupKey)).size).toBe(2);
+  });
+
+  it("keeps both texts of one page seen twice in a run", async () => {
+    const { baselines } = await runAll([visit("/cart", "Two items")]);
+    const { findings } = await runAll([visit("/cart", "No items"), visit("/cart", "NaN items")], { baselines });
+
+    expect(new Set(divergences(findings).map((finding) => finding.dedupKey)).size).toBe(2);
+  });
+
+  it("does not let a dismissed record absorb a change on another record", async () => {
+    const baselines = await learnProducts();
+    const first = await runAll([visit("/products/1", "Blue undefined")], { baselines });
+    const dismissed: Finding = { ...divergences(first.findings)[0]!, status: "DISMISSED" };
+    const second = await runAll([visit("/products/2", "Red boots")], { baselines, findings: [dismissed] });
+    const [fresh] = divergences(second.findings).filter((finding) => finding.status === "NEW");
+
+    expect(fresh?.dedupKey).toBeDefined();
+    expect(fresh?.dedupKey).not.toBe(dismissed.dedupKey);
+  });
+
   it("ignores text matching a configured pattern", async () => {
     const ignoredTextPatterns = readIgnoredTextPatterns({ IGNORE_TEXT_PATTERNS: '["\\\\w+ is online"]' });
     const { baselines } = await run(page("Alice is online"), { ignoredTextPatterns });

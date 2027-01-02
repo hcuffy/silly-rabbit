@@ -21,8 +21,7 @@ export function disambiguatedTiers({ scope, step, options }: TierInput): string[
     const labelled = `${scope}.getByText(${literal(containerLabel)}, { exact: true })`;
     const containers = `${scope}.locator(${literal(CONTAINER_SELECTOR)}).filter({ has: ${labelled} })`;
     tiers.push(`${containers}.filter({ hasNot: ${containers} }).${query}`);
-  }
-  if (matchIndex !== undefined) {
+  } else if (matchIndex !== undefined) {
     tiers.push(`${byRole}.nth(${matchIndex})`);
   }
   return tiers.length > 0 ? tiers : [byRole];

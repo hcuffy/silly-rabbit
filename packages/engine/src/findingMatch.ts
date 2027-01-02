@@ -29,7 +29,6 @@ export function matchExistingFinding({ draft, findingByDedupKey, ignoredTextPatt
   const existing =
     family.find((finding) => readText(finding.evidence) === text) ??
     findingByDedupKey.get(variantKey) ??
-    family.find((finding) => finding.status === "DISMISSED");
-  const newKey = family.length === 0 ? regionKey : variantKey;
-  return { dedupKey: existing?.dedupKey ?? newKey, existing };
+    family.find((finding) => finding.status === "DISMISSED" && finding.evidence.entityKey === draft.evidence.entityKey);
+  return { dedupKey: existing?.dedupKey ?? variantKey, existing };
 }

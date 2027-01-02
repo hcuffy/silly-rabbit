@@ -226,6 +226,12 @@ describe("Playwright spec export", () => {
     expect((await runPlaywright(workspace, {})).output).toContain("strict mode violation");
   }, 60_000);
 
+  it.each([{ testId: "row-banana" }, { containerLabel: "Banana" }])("does not fall back to the recorded index when %o was recorded", (context) => {
+    const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: baseUrl, steps: recordThenVisitOrder({ ...context, matchIndex: 1 }) });
+
+    expect(spec).not.toContain(".nth(1)");
+  });
+
   it("never accepts a word where a numeric record id was recorded", () => {
     const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: baseUrl, steps: recordThenVisitOrder({}) });
     const pattern = new RegExp(JSON.parse(/new RegExp\(("[^"]+")\)/.exec(spec)?.[1] ?? '""') as string);
