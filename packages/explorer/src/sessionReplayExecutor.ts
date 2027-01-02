@@ -1,8 +1,8 @@
 import {
   computeDedupKey,
-  compareWithBaseline,
   deriveFingerprint,
   deriveScreenId,
+  evaluateBaseline,
   recurFinding,
   runJudge,
   runOracle,
@@ -144,16 +144,17 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await input.getBaseline(screenId);
 
-  let newBaseline: Baseline | undefined;
-  if (!existingBaseline) {
-    const { fingerprint, ariaSnapshotMasked, textSnapshot } = current;
-    newBaseline = { screenId, fingerprint, ariaSnapshotMasked, textSnapshot, capturedAt: new Date(), runId };
-  } else {
-    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existingBaseline });
-    newBaseline = upgradedBaseline;
-    if (draft) {
-      drafts.push(draft);
-    }
+  const isFullyRendered = !observation.isBlank && !observation.renderPending && !observation.loadFailed;
+  const { draft: divergence, updatedBaseline } = evaluateBaseline({
+    existing: existingBaseline,
+    screenId,
+    current,
+    runId,
+    now: new Date(),
+    isFullyRendered,
+  });
+  if (divergence) {
+    drafts.push(divergence);
   }
 
   const now = new Date();
@@ -199,7 +200,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     });
   }
 
-  return { status: "executed", newBaseline, findings };
+  return { status: "executed", newBaseline: updatedBaseline, findings };
 }
 
 async function reconcileStepFailure(input: SessionReplayStepInput, result: SessionReplayStepResult): Promise<SessionReplayStepResult> {

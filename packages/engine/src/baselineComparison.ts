@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Baseline } from "@silly-rabbit/shared";
+import { addMissingText, isApprovedState, learnBaselineState, selectComparisonState, type LearnBaselineStateInput } from "./baselineStates.js";
 import type { FingerprintResult } from "./fingerprint.js";
 import type { FindingDraft } from "./types.js";
 
@@ -14,24 +15,36 @@ export interface BaselineComparison {
   upgradedBaseline?: Baseline;
 }
 
-export function compareWithBaseline({ screenId, current, baseline }: BaselineComparisonInput): BaselineComparison {
-  const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
-  const isTextChanged = baseline.textSnapshot !== undefined && baseline.textSnapshot !== textSnapshot;
-  const isStructureChanged = baseline.fingerprint !== fingerprint;
+export interface EvaluateBaselineInput extends LearnBaselineStateInput {
+  isFullyRendered: boolean;
+}
 
-  if (!isTextChanged && !isStructureChanged) {
-    return baseline.textSnapshot === undefined ? { upgradedBaseline: { ...baseline, textSnapshot } } : {};
+export interface BaselineEvaluation {
+  draft?: FindingDraft;
+  updatedBaseline?: Baseline;
+}
+
+export function compareWithBaseline({ screenId, current, baseline }: BaselineComparisonInput): BaselineComparison {
+  if (isApprovedState(baseline, current)) {
+    return {};
+  }
+  const upgradedBaseline = addMissingText(baseline, current);
+  if (upgradedBaseline) {
+    return { upgradedBaseline };
   }
 
+  const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
+  const approved = selectComparisonState(baseline, current);
+  const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
   const evidence = isTextChanged
     ? {
         ariaSnapshot: textSnapshot,
-        ariaSnapshotBefore: baseline.textSnapshot,
+        ariaSnapshotBefore: approved.textSnapshot,
         structureSnapshot: ariaSnapshotMasked,
-        structureSnapshotBefore: baseline.ariaSnapshotMasked,
+        structureSnapshotBefore: approved.ariaSnapshotMasked,
         fingerprint,
       }
-    : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: baseline.ariaSnapshotMasked, fingerprint };
+    : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint };
   const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
 
   return {
@@ -40,7 +53,16 @@ export function compareWithBaseline({ screenId, current, baseline }: BaselineCom
       type: "STATE_DIVERGENCE",
       evidence,
       maskedSignature: `${fingerprint}${textSignature}`,
-      beforeScreenshotPath: baseline.baselineScreenshotPath,
+      beforeScreenshotPath: approved.baselineScreenshotPath,
     },
   };
+}
+
+export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
+  const { existing, screenId, current, runId, isFullyRendered } = input;
+  if (existing && existing.runId !== runId) {
+    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existing });
+    return { draft, updatedBaseline: isFullyRendered ? upgradedBaseline : undefined };
+  }
+  return { updatedBaseline: isFullyRendered ? learnBaselineState(input) : undefined };
 }

@@ -1,4 +1,5 @@
 import type { Baseline, Finding } from "@silly-rabbit/shared";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { deriveFingerprint } from "../fingerprint.js";
 import { buildAcceptedBaseline, runEngineLoop } from "../runner.js";
@@ -15,7 +16,7 @@ const failed = orderPage("Payment failed", "Something went wrong");
 
 const run = (ariaSnapshot: string, existingBaselines: Baseline[] = [], existingFindings: Finding[] = []) =>
   runEngineLoop({
-    runId: "run-1",
+    runId: existingBaselines.length ? randomUUID() : "run-1",
     charter: "check the order page",
     observations: [{ url: "https://shop.invalid/order", ariaSnapshot }],
     existingBaselines,

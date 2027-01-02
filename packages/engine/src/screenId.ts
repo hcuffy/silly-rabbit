@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { findFirstNode, parseAriaSnapshot, type AriaNode } from "./ariaTree.js";
+import { deriveScreenStateKey } from "./screenStateKey.js";
 
 export const DEFAULT_ID_PATTERN = /^\d+$/;
 
@@ -80,7 +81,9 @@ export function deriveScreenId(input: ScreenIdInput): ScreenIdResult {
   const normalizedUrl = normalizeUrl(input.url);
   const tree = parseAriaSnapshot(input.ariaSnapshot);
   const headingAnchor = deriveHeadingAnchor(tree, input.documentTitle);
-  const screenId = createHash("sha256").update(normalizedUrl).digest("hex");
+  const stateKey = deriveScreenStateKey(input.url, tree);
+  const identity = stateKey ? `${normalizedUrl}\n${stateKey}` : normalizedUrl;
+  const screenId = createHash("sha256").update(identity).digest("hex");
 
   return { screenId, normalizedUrl, headingAnchor };
 }
