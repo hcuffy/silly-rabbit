@@ -32,6 +32,7 @@ export const RunSchema = z.object({
   cycleRunNumber: z.number().int().min(1).optional(),
   authOutcome: AuthOutcomeSchema.optional(),
   hasVideo: z.boolean().optional(),
+  hasTrace: z.boolean().optional(),
   allowedActions: AllowedActionsSchema.optional(),
   judgeEvidence: JudgeEvidenceSchema.optional(),
   safetyPause: SafetyPauseSchema.optional(),

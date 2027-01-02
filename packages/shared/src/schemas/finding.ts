@@ -5,6 +5,7 @@ export const FindingSchema = z.object({
   runId: z.string(),
   runIds: z.array(z.string()).optional(),
   screenId: z.string(),
+  stepIndex: z.number().int().nonnegative().optional(),
   featureId: z.string().optional(),
   origin: z.enum(["charter", "explorer", "session-replay"]).optional(),
   replayMode: z.enum(["live", "mocked"]).optional(),

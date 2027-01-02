@@ -1,11 +1,4 @@
-import {
-  buildQuickLaunchRunRequest,
-  GOALLESS_FEATURES_MESSAGE,
-  isScriptedCharterSupported,
-  pillarsForRunMode,
-  QuickLaunchInputSchema,
-  UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE,
-} from "@silly-rabbit/shared";
+import { buildQuickLaunchRunRequest, GOALLESS_FEATURES_MESSAGE, pillarsForRunMode, QuickLaunchInputSchema } from "@silly-rabbit/shared";
 import { CreateExplorerRunInputSchema, CreateRunInputSchema, type CreateExplorerRunInput, type CreateRunInput } from "./apiClient.js";
 import { resolveRecordVideo, resolveRunMode, type LaunchDraft } from "./launchDraft.js";
 import type { RequiredFieldSpec } from "./requiredFieldValidation.js";
@@ -76,9 +69,6 @@ export function buildRunRequest(draft: LaunchDraft): BuiltRequest<CreateRunInput
     return buildAutomaticRequest(draft);
   }
   const mode = resolveRunMode(draft);
-  if (mode === "charter" && !isScriptedCharterSupported(draft.goal)) {
-    return { error: UNSUPPORTED_SCRIPTED_CHARTER_MESSAGE };
-  }
   if (draft.pillars.length === 0) {
     return { error: "Pick at least one pillar." };
   }

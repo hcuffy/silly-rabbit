@@ -1,3 +1,8 @@
+export { FindingRepo } from "./repos/findingRepo.js";
+export { BaselineRepo } from "./repos/baselineRepo.js";
+export type { TraceRecordingRequest } from "./traceRecording.js";
+export { createLocalEngineStore, createSharedEngineStore } from "./engineStore.js";
+export type { EngineStore } from "./engineStore.js";
 export { resolveCharter } from "./charter.js";
 export type { CharterNavConfig } from "./charter.js";
 export {

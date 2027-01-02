@@ -79,6 +79,13 @@ export async function attachScreenshots(findings: Finding[], screens: ScreenInfo
   return result;
 }
 
+export function attachStepIndexes(findings: Finding[], screens: ScreenInfo[]): Finding[] {
+  return findings.map((finding) => {
+    const stepIndex = screens.findIndex((screen) => screen.screenId === finding.screenId);
+    return { ...finding, stepIndex: stepIndex === -1 ? undefined : stepIndex };
+  });
+}
+
 export async function attachBaselineScreenshots(
   baselines: Baseline[],
   screens: ScreenInfo[],

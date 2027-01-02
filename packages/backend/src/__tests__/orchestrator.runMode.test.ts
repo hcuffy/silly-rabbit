@@ -98,12 +98,12 @@ describe("orchestrator — run mode flows from startRun through to execution and
     expect((await waitForTerminal(deps.runRepo, started.id)).status).toBe("COMPLETED");
   });
 
-  it("the same unreadable charter in charter mode FAILS, proving mode controls execution", async () => {
+  it("completes the same free text in charter mode and learns a baseline, unlike smoke", async () => {
     const started = await startRun({ charter: "smoke check: nothing relevant", mode: "charter", targetBaseUrl: MOCK_BASE_URL }, deps);
 
     const finished = await waitForTerminal(deps.runRepo, started.id);
-    expect(finished.status).toBe("FAILED");
-    expect(finished.error).toContain("charter-scripted only");
+    expect(finished.status).toBe("COMPLETED");
+    expect(finished.stepsUsed).toBe(1);
   });
 
   it("routes.include widens a smoke run and routes.exclude removes a route again", async () => {

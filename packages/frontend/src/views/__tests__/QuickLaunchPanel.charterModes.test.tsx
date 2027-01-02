@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuickLaunchPanel } from "../QuickLaunchPanel.js";
@@ -175,7 +175,7 @@ describe("QuickLaunchPanel — cycle-select pre-fill (run-cycles-spec.md §5.1 C
     expect(screen.getByLabelText("Run mode")).toHaveValue("auto");
   });
 
-  it("rejects a charter scripted mode cannot run, without POSTing", async () => {
+  it("POSTs a free-text charter that never mentions locations", async () => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(jsonResponse([])));
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
@@ -187,7 +187,7 @@ describe("QuickLaunchPanel — cycle-select pre-fill (run-cycles-spec.md §5.1 C
     await user.type(screen.getByLabelText(/^Target URL/), "https://dev.rabbit.example");
     await user.click(screen.getByRole("button", { name: "Start audit" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/switch Run mode to Agent in Advanced options/);
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    expect(screen.queryByText(/switch Run mode to Agent/)).not.toBeInTheDocument();
   });
 });

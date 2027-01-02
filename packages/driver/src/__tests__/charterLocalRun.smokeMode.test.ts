@@ -44,16 +44,16 @@ describe("runCharterAgainstLocalStore — mode is no longer hardcoded to the loc
     expect((await loadLocalStore(paths.statePath)).baselines).toEqual([]);
   });
 
-  it("the same unrecognised charter in charter mode is still rejected, so mode is what changes behaviour", async () => {
-    await expect(
-      runCharterAgainstLocalStore({
-        ...(await freshPaths()),
-        charter: "smoke check: nothing relevant here",
-        mode: "charter",
-        runId: randomUUID(),
-        judgeClientFactory: throwingJudgeClient,
-      }),
-    ).rejects.toThrow(/charter-scripted only/);
+  it("runs the same text in charter mode as a baseline check, so mode is what changes behaviour", async () => {
+    const result = await runCharterAgainstLocalStore({
+      ...(await freshPaths()),
+      charter: "smoke check: nothing relevant here",
+      mode: "charter",
+      runId: randomUUID(),
+      judgeClientFactory: throwingJudgeClient,
+    });
+
+    expect(result.newBaselines).toBe(1);
   });
 
   it("omitting mode behaves as charter, learning a baseline for the locations screen", async () => {

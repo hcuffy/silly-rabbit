@@ -2,6 +2,7 @@ import { findingRunIds, type Finding } from "@silly-rabbit/shared";
 import { rm, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { BASELINE_SCREENSHOT_PREFIX } from "./runArtifacts.js";
+import { runTracePath } from "./runTraceStore.js";
 import { InvalidRunVideoIdError, runVideoPath } from "./runVideoStore.js";
 import { removeRunStepScreenshots } from "./stepScreenshotStore.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
@@ -59,6 +60,7 @@ async function unlinkRunVideo(videoDirectory: string | undefined, runId: string)
 export interface RunCascadeDeps {
   runRepo: RunRepo;
   videoDirectory?: string;
+  traceDirectory?: string;
   screenshotDirectory?: string;
   testRunRepo: TestRunRepo;
   findingRepo: FindingRepo;
@@ -109,6 +111,9 @@ async function performRunCascadeDelete(runId: string, deps: RunCascadeDeps): Pro
 
   await deps.runRepo.delete(runId);
   await unlinkRunVideo(deps.videoDirectory, runId);
+  if (deps.traceDirectory) {
+    await unlinkIfPresent(runTracePath(deps.traceDirectory, runId));
+  }
   if (deps.screenshotDirectory) {
     await removeRunStepScreenshots(deps.screenshotDirectory, runId);
   }

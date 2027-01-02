@@ -144,14 +144,15 @@ describe("Fastify app — run mode on POST /runs and *.rabbit.yaml run files on 
     expect(response.json<{ error: string }>().error).toBe("invalid request body");
   });
 
-  it("POST /runs rejects an unsupported charter up front", async () => {
+  it("POST /runs accepts a free-text charter that never mentions locations", async () => {
     const response = await injectAuthed({
       method: "POST",
       url: "/runs",
       payload: { charter: "test the billing flow", targetBaseUrl: MOCK_BASE_URL },
     });
 
-    expect(response.statusCode).toBe(400);
+    expect(response.statusCode).toBe(202);
+    expect((await waitForTerminal(deps.runRepo, response.json<{ runId: string }>().runId)).status).toBe("COMPLETED");
   });
 
   it("POST /runs/from-config starts a smoke run from <name>.rabbit.yaml", async () => {

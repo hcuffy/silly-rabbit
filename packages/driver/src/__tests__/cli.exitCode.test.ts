@@ -10,6 +10,7 @@ const BROKEN_ROUTE = "/fleet/auth/platform/locations/missing";
 
 describe("cli main() exit code", () => {
   let mongod: MongoMemoryServer;
+  let databaseCount = 0;
 
   beforeAll(async () => {
     mongod = await MongoMemoryServer.create();
@@ -36,7 +37,10 @@ describe("cli main() exit code", () => {
     const runFile = join(directory, "quick.rabbit.yaml");
     await writeFile(runFile, `fileType: silly-rabbit/run/v1\nname: quick\nmode: smoke\nroutes:\n  include: ${JSON.stringify(include)}\n`);
     const storage = ["--state", join(directory, "driver-state.json"), "--out", directory];
+    const uri = new URL(mongod.getUri());
+    uri.pathname = `/exit-code-${++databaseCount}`;
     return async (...flags: string[]): Promise<typeof process.exitCode> => {
+      process.env.MONGO_URI = uri.href;
       process.exitCode = undefined;
       await main(["--config", runFile, "--run", randomUUID(), "--no-video", ...storage, ...flags]);
       return process.exitCode ?? 0;

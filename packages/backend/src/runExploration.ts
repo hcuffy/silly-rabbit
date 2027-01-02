@@ -5,7 +5,7 @@ import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type Ro
 import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import type { ResolvedLoginState } from "./profileAuthentication.js";
-import { buildRunStep, buildRunVideoRequest } from "./runRecording.js";
+import { buildRunStep, buildRunTraceRequest, buildRunVideoRequest } from "./runRecording.js";
 import { DEFAULT_STEP_SCREENSHOT_MAX_PER_RUN, DEFAULT_STEP_SCREENSHOT_STORAGE_CAP_BYTES, saveStepScreenshot } from "./stepScreenshotStore.js";
 import {
   assertAllowedUrl,
@@ -58,6 +58,7 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     maxSteps: lowerBudgetCap(deps.maxSteps, scope.budget.maxSteps),
     charterNav: deps.charterNav,
     recordVideo: buildRunVideoRequest(run, deps, scope.recordVideo),
+    recordTrace: buildRunTraceRequest(run, deps),
     agent,
     audit: resolveRunAudit(deps),
     stepThumbnails: { maxCount: deps.stepScreenshotMaxPerRun ?? DEFAULT_STEP_SCREENSHOT_MAX_PER_RUN },

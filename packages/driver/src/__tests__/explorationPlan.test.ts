@@ -22,8 +22,10 @@ describe("resolveExplorationPlan", () => {
     expect(plan.steps).toHaveLength(3);
   });
 
-  it("charter mode still requires a charter the scripted explorer understands", () => {
-    expect(() => resolveExplorationPlan({ mode: "charter", charter: "do something unrelated" })).toThrow(/charter-scripted only/);
+  it("charter mode plans a root visit for free text instead of rejecting it", () => {
+    const plan = resolveExplorationPlan({ mode: "charter", charter: "do something unrelated" });
+
+    expect(plan.steps[0]).toEqual({ kind: "navigate", path: "" });
   });
 
   it("charter mode resolves the charter plan and appends included routes after it", () => {

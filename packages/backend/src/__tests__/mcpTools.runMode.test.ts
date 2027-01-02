@@ -101,14 +101,13 @@ describe("MCP trigger_charter_run — mode, routes and budget", () => {
     expect(parseText(result).error).toMatch(/charter is required/);
   });
 
-  it("an unsupported charter is a tool error", async () => {
+  it("accepts a free-text charter that never mentions locations", async () => {
     const result = await client.callTool({
       name: "trigger_charter_run",
       arguments: { charter: "test the billing flow", targetBaseUrl: MOCK_BASE_URL },
     });
 
-    expect((result as { isError?: boolean }).isError).toBe(true);
-    expect(parseText(result).error).toMatch(/charter/i);
+    expect((result as { isError?: boolean }).isError).not.toBe(true);
   });
 
   it("routes and budget reach the run", async () => {

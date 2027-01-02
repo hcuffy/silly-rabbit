@@ -8,8 +8,20 @@ describe("resolveCharter (driver-spec §4 — charter-scripted, not LLM-chosen)"
     expect(plan.steps).toEqual([{ kind: "navigate", path: "/fleet/auth/platform/locations" }]);
   });
 
-  it("throws on an unrecognized charter — no LLM-driven exploration at D3", () => {
-    expect(() => resolveCharter("test the billing flow")).toThrow(/charter-scripted only/);
+  it("visits the routes the charter names, without needing the word location", () => {
+    const plan = resolveCharter("check /billing and /account/settings. Then /billing again");
+    expect(plan.steps).toEqual([
+      { kind: "navigate", path: "/billing" },
+      { kind: "navigate", path: "/account/settings" },
+    ]);
+  });
+
+  it("starts at the root and follows mentioned links when the charter names no route", () => {
+    const plan = resolveCharter("test the billing and/or checkout flow, see http://example.test/elsewhere");
+    expect(plan.steps).toEqual([
+      { kind: "navigate", path: "" },
+      { kind: "visitMentionedLinks", charter: "test the billing and/or checkout flow, see http://example.test/elsewhere" },
+    ]);
   });
 
   it("uses a nav override's locationsPath instead of the mock's fixed shape when set", () => {

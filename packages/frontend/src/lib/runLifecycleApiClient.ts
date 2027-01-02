@@ -18,6 +18,10 @@ export async function deleteRunRequest(run: LifecycleTarget): Promise<void> {
   await request(runPath(run), { method: "DELETE" });
 }
 
+export function runTraceUrl(runId: string): string {
+  return runVideoUrl(runId).replace(/\/video$/, "/trace");
+}
+
 export function runVideoUrl(runId: string): string {
   return `${API_BASE_URL}/runs/${runId}/video`;
 }

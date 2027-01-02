@@ -15,6 +15,7 @@ import { registerNavMapRoutes } from "./navMapRoutes.js";
 import { registerProviderRoutes } from "./providerRoutes.js";
 import { registerRunReportRoutes } from "./runReportRoutes.js";
 import { registerRunRoutes } from "./runRoutes.js";
+import { registerRunTraceRoutes } from "./runTraceRoutes.js";
 import { registerRunVideoRoutes } from "./runVideoRoutes.js";
 import { registerSafetyConfirmRoutes } from "./safetyConfirmRoutes.js";
 import { RunCapacityError, type OrchestratorDeps } from "./orchestrator.js";
@@ -202,7 +203,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerAuthProfileRoutes(app, deps);
   registerRunReportRoutes(app, deps);
   registerStepScreenshotRoutes(app, deps);
-  const { videoDirectory } = deps;
+  const { videoDirectory, traceDirectory } = deps;
+  if (traceDirectory) {
+    registerRunTraceRoutes(app, { ...deps, traceDirectory });
+  }
   if (videoDirectory) {
     registerRunVideoRoutes(app, { ...deps, videoDirectory });
   }
