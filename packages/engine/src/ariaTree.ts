@@ -134,6 +134,10 @@ export function findFirstNode(node: AriaNode, predicate: (node: AriaNode) => boo
   return undefined;
 }
 
+export function findAllNodes(node: AriaNode, predicate: (node: AriaNode) => boolean): AriaNode[] {
+  return node.children.flatMap((child) => [...(predicate(child) ? [child] : []), ...findAllNodes(child, predicate)]);
+}
+
 function serializeAttributes(attributes: Record<string, string | boolean>): string {
   const keys = Object.keys(attributes).filter((key) => key !== "box");
   return keys

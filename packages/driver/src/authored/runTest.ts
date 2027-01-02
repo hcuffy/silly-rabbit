@@ -57,6 +57,16 @@ async function runSteps(runner: StepRunner, plan: PlannedStep[]): Promise<Execut
   return steps;
 }
 
+function planSteps(loaded: LoadedTest, modules: Map<string, LoadedModule>, baseUrl: string): PlannedStep[] {
+  const plan = expandTestSteps(loaded.test, modules, baseUrl);
+  const templates = [...modules].flatMap(([name, entry]) => (entry.template ? [[name, { ...entry, module: entry.template }] as const] : []));
+  if (!loaded.template || templates.length !== modules.size) {
+    return plan;
+  }
+  const templatePlan = expandTestSteps(loaded.template, new Map(templates), baseUrl);
+  return plan.map((planned, index) => ({ ...planned, template: templatePlan[index]?.action }));
+}
+
 export async function runTest(loaded: LoadedTest, options: RunTestOptions): Promise<ExecutedTest> {
   const { file, test } = loaded;
   const { browser, modules, prepareContext, ...settings } = options;
@@ -73,7 +83,7 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
   let browserContext: BrowserContext | undefined;
   try {
     startUrl = test.url ? new URL(test.url, settings.baseUrl).href : settings.baseUrl;
-    const plan = expandTestSteps(test, modules, settings.baseUrl);
+    const plan = planSteps(loaded, modules, settings.baseUrl);
     browserContext = await browser.newContext();
     await browserContext.addInitScript({ content: FUNCTION_NAME_SHIM });
     await prepareContext?.(browserContext);
@@ -91,7 +101,9 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
     });
     const steps = await runSteps({ context: { ...settings, baseUrl: startUrl, page }, blockedNavigations }, plan);
     const passed = steps.every((step) => step.status === "passed");
-    return { name: test.name, file, status: passed ? "passed" : "failed", startUrl, steps };
+    const status = passed ? "passed" : "failed";
+    const templates = { nameTemplate: loaded.template?.name, urlTemplate: loaded.template?.url };
+    return { name: test.name, file, status, startUrl, baseUrl: settings.baseUrl, ...templates, steps };
   } catch (error) {
     return failed(error);
   } finally {

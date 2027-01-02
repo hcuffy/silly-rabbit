@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
-import { compareWithBaseline } from "./baselineComparison.js";
+import { evaluateBaseline } from "./baselineComparison.js";
 import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
@@ -115,7 +115,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   };
 
   const isSmokeRun = input.mode === "smoke";
-  const newBaselines: Baseline[] = [];
+  const updatedByScreen = new Map<string, Baseline>();
   const findings: Finding[] = [];
   const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
@@ -137,23 +137,25 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     const isRendered = isFullyRendered(observation);
     if (isRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
-      if (!isSmokeRun && existingBaseline) {
+      if (!isSmokeRun && existingBaseline && existingBaseline.runId !== input.runId) {
         comparedScreenIds.add(screenId);
       }
     }
-    if (isComparable && isRendered && !existingBaseline) {
-      const { fingerprint, ariaSnapshotMasked, textSnapshot } = current;
-      const learned: Baseline = { screenId, fingerprint, ariaSnapshotMasked, textSnapshot, capturedAt: now, runId: input.runId };
-      newBaselines.push(learned);
-      baselineByScreen.set(screenId, learned);
-    } else if (isComparable && isRendered && existingBaseline) {
-      const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existingBaseline });
+    if (isComparable && isRendered) {
+      const { draft, updatedBaseline } = evaluateBaseline({
+        existing: existingBaseline,
+        screenId,
+        current,
+        runId: input.runId,
+        now,
+        isFullyRendered: isRendered,
+      });
       if (draft) {
         drafts.push(draft);
       }
-      if (upgradedBaseline) {
-        newBaselines.push(upgradedBaseline);
-        baselineByScreen.set(screenId, upgradedBaseline);
+      if (updatedBaseline) {
+        updatedByScreen.set(screenId, updatedBaseline);
+        baselineByScreen.set(screenId, updatedBaseline);
       }
     }
 
@@ -221,7 +223,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   );
 
   return {
-    baselines: newBaselines,
+    baselines: [...updatedByScreen.values()],
     flakyScreenIds: [...new Set(screens.filter(({ observation }) => observation.flaky).map(({ screenId }) => screenId))],
     findings,
     llmCallsUsed: budget.llmCallsUsed,

@@ -1,9 +1,9 @@
 import {
   buildRenderStallDraft,
   computeDedupKey,
-  compareWithBaseline,
   deriveFingerprint,
   deriveScreenId,
+  evaluateBaseline,
   isFullyRendered,
   needsConfirmation,
   recurFinding,
@@ -149,12 +149,16 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     if (existingBaseline && observation.renderPending && !observation.isBlank) {
       drafts.push(buildRenderStallDraft(observation, screenId));
     }
-  } else if (!existingBaseline) {
-    const { fingerprint, ariaSnapshotMasked, textSnapshot } = current;
-    newBaseline = { screenId, fingerprint, ariaSnapshotMasked, textSnapshot, capturedAt: new Date(), runId };
   } else {
-    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existingBaseline });
-    newBaseline = upgradedBaseline;
+    const { draft, updatedBaseline } = evaluateBaseline({
+      existing: existingBaseline,
+      screenId,
+      current,
+      runId,
+      now: new Date(),
+      isFullyRendered: !observation.loadFailed,
+    });
+    newBaseline = updatedBaseline;
     if (draft) {
       drafts.push(draft);
     }

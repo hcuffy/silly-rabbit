@@ -72,6 +72,37 @@ describe("executeSessionReplayStep (session-replay-spec — replay execution, li
     expect(result.findings).toHaveLength(0);
   });
 
+  it.each([
+    ["stuck loading", "<h1>Locations</h1><p>Loading…</p>"],
+    ["blank", ""],
+  ])(
+    "does not learn a %s page as another approved state in the same run",
+    async (_label, unfinishedBody) => {
+      page = await browser.newPage();
+      await page.setContent(`<html><body><h1>Locations</h1><button aria-label="Refresh">Refresh</button></body></html>`);
+      const learned = await learnBaselineFor(page);
+      const baseline: Baseline = { ...learned, capturedAt: new Date(), runId: RUN_ID };
+      await page.getByRole("button").evaluate((button, body) => {
+        button.addEventListener("click", () => {
+          document.body.innerHTML = body;
+        });
+      }, unfinishedBody);
+      const client = verdictClient({ verdict: "REGRESSION", severity: "HIGH", reasoning: "unfinished", confidence: 0.9 });
+
+      const result = await executeSessionReplayStep(
+        baseInput(
+          page,
+          { action: "click", selectorStrategy: "role", role: "button", accessibleName: "Refresh", timestampOffsetMs: 0 },
+          { judge: { clientFactory: () => client }, getBaseline: () => Promise.resolve(baseline) },
+        ),
+      );
+
+      expect(result.status).toBe("executed");
+      expect(result.newBaseline).toBeUndefined();
+    },
+    30_000,
+  );
+
   it("matching baseline: no divergence, judge never called, no Finding", async () => {
     page = await browser.newPage();
     await page.setContent(`<html><body><h1>Locations</h1><button aria-label="Save">Save</button></body></html>`);

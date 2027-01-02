@@ -7,6 +7,7 @@ import { executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
 import { parseFailOn, shouldFailRun } from "./failOn.js";
 import type { MockVariant } from "./mock/pages.js";
+import { runExportCommand } from "./playwrightExport/exportCommand.js";
 import { validateRunFile } from "./runFileValidation.js";
 import { closeMongo, connectMongo } from "./runStore.js";
 
@@ -20,6 +21,7 @@ Usage:
   explore --config <name-or-path> [--run <run-id>] [options]
   explore --validate <name-or-path>
   explore --test [path]
+  explore --export-playwright <path> [--out <dir-or-file>]
 
 Required (without --config):
   --run <id>         An identifier for this run (yours to pick, e.g. "local-1")
@@ -39,6 +41,12 @@ Options:
   --test [path]      Run authored YAML tests (a file or a directory, default: tests) and exit 1 if any fails.
                      Targets TARGET_BASE_URL (needs ALLOWED_DOMAINS), or the bundled mock target when unset.
                      Needs no database or AI provider. TIMEOUT_MS sets the per-step timeout (default 5000)
+  --export-playwright <path>
+                     Write standalone Playwright .spec.ts files that import only @playwright/test. <path> is
+                     a YAML test file or directory, a session recording .json file, or a recorded session id
+                     (read from MONGO_URI). YAML tests are run first against TARGET_BASE_URL to resolve their
+                     locators, so they perform real actions and must pass. --out takes a directory, or a
+                     .ts file when exporting a single spec (default: ./repro-specs)
   --variant <name>   baseline | volatile-only | changed-regression (default: baseline)
   --state <path>     Local baseline/finding store (default: .silly-rabbit/driver-state.json)
   --out <dir>        Directory for generated repro specs (default: ./repro-specs)
@@ -78,6 +86,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       config: { type: "string" },
       validate: { type: "string" },
       test: { type: "string" },
+      "export-playwright": { type: "string" },
       run: { type: "string" },
       variant: { type: "string", default: "baseline" },
       state: { type: "string", default: ".silly-rabbit/driver-state.json" },
@@ -97,6 +106,16 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   const callerDirectory = process.env.INIT_CWD ?? process.cwd();
+
+  if (values["export-playwright"] !== undefined) {
+    assertNoConflictingFlags(values, "--export-playwright");
+    if (values.test !== undefined) {
+      throw new Error("--export-playwright cannot be combined with --test");
+    }
+    const paths = await runExportCommand({ source: values["export-playwright"], out: values.out, workingDirectory: callerDirectory });
+    console.log(paths.join("\n"));
+    return;
+  }
 
   if (values.test !== undefined) {
     assertNoConflictingFlags(values);
