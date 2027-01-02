@@ -1,4 +1,4 @@
-import type { ActionStep, RabbitModule, RabbitTest } from "@silly-rabbit/format";
+import type { ActionStep, RabbitModule, RabbitTest, TargetScope } from "@silly-rabbit/format";
 
 export type StepKind = "navigate" | "click" | "type" | "select" | "hover" | "press" | "wait" | "assert";
 
@@ -8,9 +8,16 @@ export type StepSection = "url" | "before" | "steps";
 
 export type LocatorStrategy = "role" | "label" | "placeholder" | "text";
 
-export interface ResolvedLocator {
+export interface TargetModifiers {
+  nth?: number;
+  within?: TargetScope;
+  frame?: string;
+}
+
+export interface ResolvedLocator extends TargetModifiers {
   strategy: LocatorStrategy;
   role?: string;
+  otherRoles?: string[];
   name?: string;
   exact: boolean;
   visibleOnly: boolean;
@@ -27,6 +34,17 @@ export interface PlannedStep {
   origin: StepOrigin;
 }
 
+export interface StepFailure {
+  target: string;
+  expected: string;
+  actual: string;
+}
+
+export interface FailedAttempt {
+  attempt: number;
+  error: string;
+}
+
 export interface ExecutedTestStep extends PlannedStep {
   index: number;
   kind: StepKind;
@@ -34,13 +52,22 @@ export interface ExecutedTestStep extends PlannedStep {
   locator?: ResolvedLocator;
   url?: string;
   error?: string;
+  failure?: StepFailure;
+  isSafetyViolation?: boolean;
   durationMs: number;
 }
 
 export interface ExecutedTest {
   name: string;
   file: string;
-  status: "passed" | "failed";
+  status: "passed" | "failed" | "flaky";
+  attempts?: number;
+  failedAttempts?: FailedAttempt[];
+  artifacts?: string[];
+  warnings?: string[];
+  isSafetyViolation?: boolean;
+  authProfile?: string;
+  durationMs?: number;
   startUrl: string;
   baseUrl?: string;
   nameTemplate?: string;

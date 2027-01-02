@@ -15,6 +15,20 @@
       "type": "string",
       "pattern": "^(https?:\\/\\/|\\/(?!\\/)|\\{\\{)"
     },
+    "allowDestructive": {
+      "type": "boolean"
+    },
+    "retries": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "authProfile": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-zA-Z0-9._-]+$"
+    },
     "before": {
       "type": "array",
       "items": {
@@ -70,6 +84,40 @@
                   "click": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "allowDestructive": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -96,6 +144,37 @@
                       "value"
                     ],
                     "additionalProperties": false
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [
@@ -123,6 +202,37 @@
                       "option"
                     ],
                     "additionalProperties": false
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [
@@ -134,6 +244,37 @@
                 "type": "object",
                 "properties": {
                   "hover": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
                     "type": "string",
                     "minLength": 1
                   }
@@ -170,6 +311,40 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "nth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "allowDestructive": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -326,6 +501,32 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "within": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "selector": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "frame": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": [

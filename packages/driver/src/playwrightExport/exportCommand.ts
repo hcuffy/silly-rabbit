@@ -49,7 +49,7 @@ async function generateSpecs(options: ExportCommandOptions): Promise<GeneratedSp
   if (!environment.TARGET_BASE_URL?.trim()) {
     throw new Error("--export-playwright needs TARGET_BASE_URL for YAML tests, because the bundled mock target only exists inside Silly Rabbit");
   }
-  const results = await runAuthoredTests(source, workingDirectory, environment);
+  const results = await runAuthoredTests({ path: source, workingDirectory, environment });
   return results.map((result) => ({ name: basename(result.file, extname(result.file)), content: exportTestToPlaywrightSpec(result) }));
 }
 
