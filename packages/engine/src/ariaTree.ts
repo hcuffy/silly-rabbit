@@ -1,6 +1,7 @@
 export interface AriaNode {
   role: string;
   name?: string;
+  value?: string;
   attrs: Record<string, string | boolean>;
   children: AriaNode[];
 }
@@ -28,17 +29,26 @@ function parseAttributes(rest: string): Record<string, string | boolean> {
   return attributes;
 }
 
-function parseColonLeafText(textAfterRole: string): { name: string; remainder: string } | undefined {
-  const leadingBracketsMatch = /^(?:\[[^\]]*\]\s*)*/.exec(textAfterRole);
-  const leadingBracketsLength = leadingBracketsMatch?.[0].length ?? 0;
-  const colonMatch = /^:\s*(.*)$/.exec(textAfterRole.slice(leadingBracketsLength));
-  if (!colonMatch) {
-    return undefined;
-  }
+const YAML_QUOTED_KEY = /^'((?:[^']|'')*)'(.*)$/;
+const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"/;
+const ATTRIBUTE_BLOCK = /^(?:\s*\[[^\]]*\])*/;
+const ESCAPE_SEQUENCE = /\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|.)/g;
+const NAMED_ESCAPES: Record<string, string> = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
 
-  const content = colonMatch[1] ?? "";
-  const quotedContent = /^"([^"]*)"$/.exec(content);
-  return { name: quotedContent?.[1] ?? content, remainder: textAfterRole.slice(0, leadingBracketsLength) };
+function decodeEscapes(text: string): string {
+  return text.replace(ESCAPE_SEQUENCE, (_match, escape: string) =>
+    escape.length > 1 ? String.fromCharCode(Number.parseInt(escape.slice(1), 16)) : (NAMED_ESCAPES[escape] ?? escape),
+  );
+}
+
+function decodeScalar(text: string): string {
+  const quoted = DOUBLE_QUOTED.exec(text);
+  return quoted?.[0] === text ? decodeEscapes(quoted[1] ?? "") : text;
+}
+
+function unquoteKey(content: string): string {
+  const quoted = YAML_QUOTED_KEY.exec(content);
+  return quoted ? `${(quoted[1] ?? "").replaceAll("''", "'")}${quoted[2] ?? ""}` : content;
 }
 
 function parseLine(line: string): { indent: number; node: AriaNode } | undefined {
@@ -47,11 +57,7 @@ function parseLine(line: string): { indent: number; node: AriaNode } | undefined
     return undefined;
   }
   const indent = indentMatch[1]?.length ?? 0;
-  let rest = (indentMatch[2] ?? "").trimEnd();
-
-  if (rest.endsWith(":")) {
-    rest = rest.slice(0, -1).trimEnd();
-  }
+  let rest = unquoteKey((indentMatch[2] ?? "").trimEnd());
 
   const roleMatch = /^([^\s:]+)/.exec(rest);
   if (!roleMatch) {
@@ -60,22 +66,15 @@ function parseLine(line: string): { indent: number; node: AriaNode } | undefined
   const role = roleMatch[1] ?? "";
   rest = rest.slice(roleMatch[0].length).trimStart();
 
-  let name: string | undefined;
-  const nameMatch = /^"([^"]*)"/.exec(rest);
-  if (nameMatch) {
-    name = nameMatch[1];
-    rest = rest.slice(nameMatch[0].length).trimStart();
-  } else {
-    const colonLeaf = parseColonLeafText(rest);
-    if (colonLeaf) {
-      name = colonLeaf.name;
-      rest = colonLeaf.remainder;
-    }
-  }
+  const nameMatch = DOUBLE_QUOTED.exec(rest);
+  rest = rest.slice(nameMatch?.[0].length ?? 0).trimStart();
+  const attributeBlock = ATTRIBUTE_BLOCK.exec(rest)?.[0] ?? "";
+  const inline = /^:\s*(.+)$/.exec(rest.slice(attributeBlock.length).trimStart())?.[1];
+  const text = inline === undefined ? undefined : decodeScalar(inline);
+  const name = nameMatch ? decodeEscapes(nameMatch[1] ?? "") : text;
+  const value = nameMatch && text !== undefined ? { value: text } : {};
 
-  const attributes = parseAttributes(rest);
-
-  return { indent, node: { role, name, attrs: attributes, children: [] } };
+  return { indent, node: { role, name, ...value, attrs: parseAttributes(attributeBlock), children: [] } };
 }
 
 export function parseAriaSnapshot(raw: string): AriaNode {
@@ -116,8 +115,19 @@ export function filterAriaTree(node: AriaNode, predicate: (node: AriaNode) => bo
   return {
     role: node.role,
     name: node.name,
+    ...(node.value === undefined ? {} : { value: node.value }),
     attrs: node.attrs,
     children: node.children.filter(predicate).map((child) => filterAriaTree(child, predicate)),
+  };
+}
+
+export function expandInlineValues(node: AriaNode): AriaNode {
+  const inline: AriaNode[] = node.value === undefined ? [] : [{ role: "text", name: node.value, attrs: {}, children: [] }];
+  return {
+    role: node.role,
+    name: node.name,
+    attrs: node.attrs,
+    children: [...inline, ...node.children.map(expandInlineValues)],
   };
 }
 
@@ -155,7 +165,7 @@ export function serializeAriaNode(node: AriaNode, depth = 0): string {
   const lines: string[] = [];
   for (const child of node.children) {
     const indent = "  ".repeat(depth);
-    const namePart = child.name !== undefined ? ` "${child.name}"` : "";
+    const namePart = child.name !== undefined ? ` ${JSON.stringify(child.name)}` : "";
     const attributesPart = serializeAttributes(child.attrs);
     lines.push(`${indent}- ${child.role}${namePart}${attributesPart}`);
     if (child.children.length > 0) {

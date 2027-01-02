@@ -1,6 +1,6 @@
 import type { AriaNode } from "./ariaTree.js";
 
-export const TRANSIENT_ROLES = new Set(["alert", "status", "progressbar"]);
+export const TRANSIENT_ROLES = new Set(["progressbar"]);
 
 export function isTransientNode(node: AriaNode): boolean {
   return TRANSIENT_ROLES.has(node.role);

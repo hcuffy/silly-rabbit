@@ -12,7 +12,7 @@ import {
   type FindingDraft,
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
-import { attachCapture, captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
+import { attachCapture, captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle, settlePage } from "@silly-rabbit/driver";
 import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
@@ -20,7 +20,6 @@ import { pressRecordedKey } from "./replayKeyPress.js";
 import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
 import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
-import { settlePage } from "@silly-rabbit/driver";
 
 export { buildStepFailureFinding, reconcileReplayFinding };
 
@@ -142,8 +141,12 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
       return !isLearning && needsConfirmation(candidate, baseline);
     },
   });
-  const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
-  const current = deriveFingerprint(observation.ariaSnapshot);
+  const { screenId, entityKey } = deriveScreenId({
+    url: observation.url,
+    ariaSnapshot: observation.ariaSnapshot,
+    documentTitle: observation.documentTitle,
+  });
+  const current = { ...deriveFingerprint(observation.ariaSnapshot), entityKey };
 
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await readBaseline(screenId);

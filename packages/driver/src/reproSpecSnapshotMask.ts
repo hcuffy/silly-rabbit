@@ -54,14 +54,16 @@ function maskName(name: string): string {
 }
 
 function parseNode(text: string): { role: string; name?: string; attributes: string } | undefined {
-  const line = text.endsWith(":") ? text.slice(0, -1).trimEnd() : text;
+  const key = /^'((?:[^']|'')*)'(.*)$/.exec(text);
+  const unquoted = key ? (key[1] ?? "").replaceAll("''", "'") + (key[2] ?? "") : text;
+  const line = unquoted.endsWith(":") ? unquoted.slice(0, -1).trimEnd() : unquoted;
   const role = /^[^\\s:]+/.exec(line)?.[0];
   if (!role) {
     return undefined;
   }
   let rest = line.slice(role.length).trimStart();
   let name: string | undefined;
-  const quoted = /^"([^"]*)"/.exec(rest);
+  const quoted = /^"((?:[^"\\\\]|\\\\.)*)"/.exec(rest);
   if (quoted) {
     name = quoted[1];
     rest = rest.slice(quoted[0].length);

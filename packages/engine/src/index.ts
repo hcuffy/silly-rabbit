@@ -14,6 +14,7 @@ export * from "./oracle.js";
 export * from "./payloadCeiling.js";
 export * from "./preflight.js";
 export * from "./redactReadableSnapshot.js";
+export * from "./untrustedContent.js";
 export { runEngineLoop } from "./audit/incompleteScans.js";
 export { buildAcceptedBaseline } from "./runner.js";
 export * from "./screenId.js";

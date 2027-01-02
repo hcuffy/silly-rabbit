@@ -2,13 +2,11 @@ import { createHash } from "node:crypto";
 import { findFirstNode, parseAriaSnapshot, type AriaNode } from "./ariaTree.js";
 import { deriveScreenStateKey } from "./screenStateKey.js";
 
-export const DEFAULT_ID_PATTERN = /^\d+$/;
+export const DEFAULT_ID_PATTERN = /^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,})$/i;
+const NEVER_AN_ID = /(?!)/;
 
-function collapseTrailingId(segments: string[], idPattern: RegExp): string[] {
-  if (segments.length > 0 && idPattern.test(segments[segments.length - 1] ?? "")) {
-    return [...segments.slice(0, -1), ":id"];
-  }
-  return segments;
+function collapseIds(segments: string[], idPattern: RegExp): string[] {
+  return segments.map((segment) => (idPattern.test(segment) ? ":id" : segment));
 }
 
 export const ROUTE_FRAGMENT = /^#(!?)\//;
@@ -19,7 +17,7 @@ function normalizeFragment(hash: string, idPattern: RegExp): string {
     return "";
   }
   const routePart = hash.slice(match[0].length).split("?")[0] ?? "";
-  const segments = collapseTrailingId(
+  const segments = collapseIds(
     routePart.split("/").filter((segment) => segment.length > 0),
     idPattern,
   );
@@ -32,7 +30,7 @@ export function normalizeUrl(rawUrl: string, idPattern: RegExp = DEFAULT_ID_PATT
   const host = url.hostname.toLowerCase();
   const port = url.port ? `:${url.port}` : "";
 
-  const segments = collapseTrailingId(
+  const segments = collapseIds(
     url.pathname.split("/").filter((segment) => segment.length > 0),
     idPattern,
   );
@@ -75,6 +73,11 @@ export interface ScreenIdResult {
   screenId: string;
   normalizedUrl: string;
   headingAnchor: string;
+  entityKey?: string;
+}
+
+function hashOf(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
 }
 
 export function deriveScreenId(input: ScreenIdInput): ScreenIdResult {
@@ -83,7 +86,9 @@ export function deriveScreenId(input: ScreenIdInput): ScreenIdResult {
   const headingAnchor = deriveHeadingAnchor(tree, input.documentTitle);
   const stateKey = deriveScreenStateKey(input.url, tree);
   const identity = stateKey ? `${normalizedUrl}\n${stateKey}` : normalizedUrl;
-  const screenId = createHash("sha256").update(identity).digest("hex");
+  const screenId = hashOf(identity);
+  const concreteUrl = normalizeUrl(input.url, NEVER_AN_ID);
+  const entity = concreteUrl === normalizedUrl ? {} : { entityKey: hashOf(concreteUrl) };
 
-  return { screenId, normalizedUrl, headingAnchor };
+  return { screenId, normalizedUrl, headingAnchor, ...entity };
 }
