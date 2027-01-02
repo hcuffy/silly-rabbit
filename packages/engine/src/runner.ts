@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { evaluateBaseline } from "./baselineComparison.js";
 import { findPageBaseline } from "./baselineStates.js";
+import { readIgnoredTextPatterns } from "./ignoredText.js";
 import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered, isLearnableAsBaseline } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
@@ -108,6 +109,7 @@ async function buildFinding({ draft, dedupKey, runId, now, context }: BuildFindi
 
 export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopOutput> {
   const now = new Date();
+  const ignoredTextPatterns = input.ignoredTextPatterns ?? readIgnoredTextPatterns(process.env);
   const baselineByScreen = new Map(input.existingBaselines.map((b) => [b.screenId, b]));
   const findingByDedupKey = new Map(input.existingFindings.map((f) => [f.dedupKey, f]));
   const budget = BudgetTracker.fromCaps({ maxLlmCalls: input.maxLlmCalls, maxUsdPerRun: input.maxUsdPerRun });
@@ -155,6 +157,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         runId: input.runId,
         now,
         isLearnable: isLearnableAsBaseline(observation),
+        ignoredTextPatterns,
       });
       if (draft) {
         drafts.push(draft);

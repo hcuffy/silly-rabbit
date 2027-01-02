@@ -24,7 +24,7 @@ import { observePage } from "./ariaObservation.js";
 import { readEditableTexts } from "./editableTexts.js";
 import { createExcludedRouteKeeper } from "./excludedRoute.js";
 import { readVisibleBlockTexts } from "./visibleBlockTexts.js";
-import { compareStates, digestAria, evaluateEndState } from "./stateVerification.js";
+import { compareStates, digestAria, evaluateEndState, type CapturedSignals } from "./stateVerification.js";
 import { settlePage } from "../settlePage.js";
 
 export const DEFAULT_ACTION_TIMEOUT_MS = 5000;
@@ -69,6 +69,16 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
   const keeper = createExcludedRouteKeeper({ page, takeExcludedVisit: options.takeExcludedVisit });
   let visionAvailable = false;
   let stepStartOffsetMs = options.readVideoOffsetMs?.();
+  const isInteractionPossible = [...allowedKinds].some((kind) => kind !== "wait");
+  let hasObservedInteraction = false;
+  const earlierSignals: CapturedSignals = { consoleErrors: [], httpErrors: [] };
+  const readFlowSignals = (): CapturedSignals => {
+    const current = capture.read();
+    return {
+      consoleErrors: [...earlierSignals.consoleErrors, ...current.consoleErrors],
+      httpErrors: [...earlierSignals.httpErrors, ...current.httpErrors],
+    };
+  };
 
   return {
     observations: () => [...recorded],
@@ -86,6 +96,7 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
     async executeBatch(actions: readonly AgentAction[]): Promise<BatchResult> {
       keeper.clearNotice();
       await keeper.leaveLateLanding();
+      Object.assign(earlierSignals, readFlowSignals());
       capture.reset();
       const beforeAria = await readAria(page);
       const before = { url: page.url(), ariaDigest: digestAria(beforeAria) };
@@ -115,6 +126,8 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           blank: afterAria.trim().length === 0,
         },
       );
+      const hasInteracted = outcomes.some((outcome) => outcome.status === "ok" && outcome.kind !== "wait");
+      hasObservedInteraction ||= hasInteracted && (transition.urlChanged || transition.ariaChanged);
       visionAvailable = false;
       return { outcomes, transition, stoppedEarly: outcomes.some((outcome) => outcome.status !== "ok") };
     },
@@ -146,7 +159,8 @@ export function createAgentSession(options: AgentSessionOptions): DriverAgentSes
           blockTexts,
           editableTexts: await readEditableTexts(page),
           blank: ariaText.trim().length === 0,
-          signals: capture.read(),
+          signals: readFlowSignals(),
+          lacksInteraction: isInteractionPossible && !hasObservedInteraction,
         });
       });
       const notice = keeper.notice();

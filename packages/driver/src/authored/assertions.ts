@@ -1,6 +1,8 @@
 import { expect } from "@playwright/test";
 import type { ActionStep } from "@silly-rabbit/format";
 import type { Page } from "playwright";
+import { describeActualState } from "./actualState.js";
+import { runAxeAssertion, runStateAssertion, runValueAssertion } from "./elementAssertions.js";
 import { AuthoredTestError } from "./errors.js";
 import { buildLocator, buildScopeLocator, describeAssertionRole } from "./locators.js";
 import type { AiAssertionVerifier, ResolvedLocator, TargetModifiers } from "./types.js";
@@ -19,10 +21,12 @@ export interface StepEvidence {
   url?: string;
 }
 
-function describeTextOrRole(target: string | { role: string; name: string }): ResolvedLocator {
-  return typeof target === "string"
-    ? { strategy: "text", name: target, exact: true, visibleOnly: true }
-    : describeAssertionRole(target.role, target.name);
+function describeText(text: string, exact: boolean): ResolvedLocator {
+  return { strategy: "text", name: text, exact, visibleOnly: true };
+}
+
+function describeTextOrRole(target: string | { role: string; name: string }, exact = true): ResolvedLocator {
+  return typeof target === "string" ? describeText(target, exact) : describeAssertionRole(target.role, target.name);
 }
 
 async function verifyWithAi(context: AssertionContext, assertion: string): Promise<void> {
@@ -41,7 +45,7 @@ export interface AssertionRequest {
   modifiers: TargetModifiers;
 }
 
-export async function runAssertion(context: AssertionContext, request: AssertionRequest, evidence: StepEvidence): Promise<void> {
+async function checkAssertion(context: AssertionContext, request: AssertionRequest, evidence: StepEvidence): Promise<void> {
   const { assertion, modifiers } = request;
   const retrying = expect.configure({ timeout: context.timeoutMs });
   const { page } = context;
@@ -61,7 +65,7 @@ export async function runAssertion(context: AssertionContext, request: Assertion
   } else if ("visible" in assertion) {
     await retrying(locate(describeTextOrRole(assertion.visible)).first()).toBeVisible();
   } else if ("notVisible" in assertion) {
-    const target = locate(describeTextOrRole(assertion.notVisible)).first();
+    const target = locate(describeTextOrRole(assertion.notVisible, false)).first();
     await requireScope();
     await retrying(target).toBeHidden();
   } else if ("count" in assertion) {
@@ -70,7 +74,27 @@ export async function runAssertion(context: AssertionContext, request: Assertion
       await requireScope();
     }
     await retrying(target).toHaveCount(assertion.count.n);
+  } else if ("containsText" in assertion) {
+    await retrying(locate(describeText(assertion.containsText, false)).first()).toBeVisible();
+  } else if ("value" in assertion) {
+    await runValueAssertion(context, { ...assertion.value, modifiers }, evidence);
+  } else if ("state" in assertion) {
+    await runStateAssertion(context, { ...assertion.state, modifiers }, evidence);
+  } else if ("axe" in assertion) {
+    await runAxeAssertion(page, assertion.axe);
   } else {
     await verifyWithAi(context, assertion.ai);
+  }
+}
+
+export async function runAssertion(context: AssertionContext, request: AssertionRequest, evidence: StepEvidence): Promise<void> {
+  try {
+    await checkAssertion(context, request, evidence);
+  } catch (error) {
+    const actual = await describeActualState(context.page, request.assertion, evidence).catch(() => undefined);
+    if (actual === undefined || !(error instanceof Error)) {
+      throw error;
+    }
+    throw new AuthoredTestError(`${error.message}\nActual: ${actual}`);
   }
 }

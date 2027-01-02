@@ -452,6 +452,108 @@
                           "ai"
                         ],
                         "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "target": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "equals": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "target",
+                              "equals"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "containsText": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "containsText"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "object",
+                            "properties": {
+                              "target": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "is": {
+                                "type": "string",
+                                "enum": [
+                                  "checked",
+                                  "unchecked",
+                                  "disabled",
+                                  "enabled"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "target",
+                              "is"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "axe": {
+                            "type": "object",
+                            "properties": {
+                              "minImpact": {
+                                "type": "string",
+                                "enum": [
+                                  "minor",
+                                  "moderate",
+                                  "serious",
+                                  "critical"
+                                ]
+                              },
+                              "disableRules": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "axe"
+                        ],
+                        "additionalProperties": false
                       }
                     ]
                   },

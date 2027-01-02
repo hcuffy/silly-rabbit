@@ -44,6 +44,7 @@ export interface EndStateEvidence {
   editableTexts: readonly string[];
   blank: boolean;
   signals: CapturedSignals;
+  lacksInteraction?: boolean;
 }
 
 function showsText(evidence: EndStateEvidence, expected: string): boolean {
@@ -66,6 +67,9 @@ export function evaluateEndState(expectation: AgentEndStateExpectation | undefin
   }
   if (textVisible !== undefined && !showsText(evidence, textVisible)) {
     notes.push(`expected the text "${textVisible}" to be visible but it is not in the page`);
+  }
+  if (evidence.lacksInteraction) {
+    notes.push("no action changed the page before the goal was claimed, so reaching it was never observed");
   }
   if (evidence.blank) {
     notes.push("the page is blank");

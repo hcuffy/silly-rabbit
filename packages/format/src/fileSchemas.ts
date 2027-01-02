@@ -17,6 +17,8 @@ function createTestFileSchema<Step extends z.ZodType, BeforeStep extends z.ZodTy
     allowDestructive: z.boolean().optional(),
     retries: z.number().int().min(0).max(MAX_TEST_RETRIES).optional(),
     authProfile: AuthProfileNameSchema.optional(),
+    allowHttpStatuses: z.array(z.number().int().min(400).max(599)).optional(),
+    allowPageErrors: z.array(NonEmptyText).optional(),
     before: z.array(beforeStep).optional(),
     steps: z.array(step).min(1),
   });

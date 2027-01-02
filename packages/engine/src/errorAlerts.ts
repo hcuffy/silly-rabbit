@@ -19,7 +19,7 @@ const HARMLESS_WORDING = [
   /\berror[- ]free\b/gi,
 ];
 
-function reportsError(text: string): boolean {
+export function reportsError(text: string): boolean {
   return ERROR_WORDING.test(HARMLESS_WORDING.reduce((current, pattern) => current.replace(pattern, ""), text));
 }
 

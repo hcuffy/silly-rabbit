@@ -7,6 +7,7 @@ export const ExportableSessionSchema = z.object({
     SessionRecordingStepSchema.extend({
       action: z.enum(["click", "fill", "check", "select", "navigate", "press", "upload"]),
       pageIndex: z.number().int().positive().optional(),
+      nth: z.number().int().min(0).optional(),
     }),
   ),
 });

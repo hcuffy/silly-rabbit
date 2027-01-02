@@ -11,7 +11,7 @@ describe("end state text (real chromium)", () => {
   beforeAll(async () => {
     browser = await chromium.launch();
     page = await browser.newPage();
-    session = createAgentSession({ page, capture: attachCapture(page), baseUrl: "http://t" });
+    session = createAgentSession({ page, capture: attachCapture(page), baseUrl: "http://t", allowedActionKinds: ["wait"] });
   });
 
   afterAll(async () => {

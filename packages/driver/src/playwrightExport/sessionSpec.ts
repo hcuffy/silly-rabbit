@@ -1,5 +1,6 @@
 import { REDACTED_PASSWORD_VALUE, redactUrlCredentials, SENSITIVE_FIELD_PATTERN } from "@silly-rabbit/shared";
-import { environmentValue, literal, renderSpec, urlExpression } from "./code.js";
+import { environmentValue, literal, renderSpec, urlExpression, urlMatcherExpression } from "./code.js";
+import { noErrorStateLine, noFailuresLines, reportsErrorState, watchFailureLines } from "./failureGuards.js";
 import { createOutcomeWriter } from "./outcomeAssertions.js";
 import type { ExportableSession, ExportableSessionStep } from "./types.js";
 
@@ -37,7 +38,12 @@ function targetFor(step: ExportableSessionStep, index: number): Target {
     }
     const byRole = `${page}.getByRole(${literal(role)}`;
     const text = literal(accessibleName.replace(PRIVATE_USE_AREA_PATTERN, "").trim());
-    const tiers = [`${byRole}, { name: ${name}, exact: true })`, `${byRole}, { name: ${name} })`, `${byRole}).filter({ hasText: ${text} })`];
+    const occurrence = step.nth === undefined ? "first()" : `nth(${step.nth})`;
+    const tiers = [
+      `${byRole}, { name: ${name}, exact: true }).${occurrence}`,
+      `${byRole}, { name: ${name} })`,
+      `${byRole}).filter({ hasText: ${text} })`,
+    ];
     const expression = `target${index + 1}`;
     return { setup: [`const ${expression} = await findRecorded(${tiers.join(", ")});`], expression };
   }
@@ -101,7 +107,9 @@ function navigationLine(steps: ExportableSessionStep[], index: number, baseOrigi
   const next = steps[index + 1];
   const isIntermediateRedirect = next?.action === "navigate" && next.pageIndex === navigation.pageIndex && isCausedByAction(next, cause);
   const isRedacted = /(?:\[|%5B)REDACTED/i.test(navigation.value ?? "");
-  return isIntermediateRedirect || isRedacted ? [] : [`await expect(${page}).toHaveURL(${url});`];
+  return isIntermediateRedirect || isRedacted
+    ? []
+    : [`await expect(${page}).toHaveURL(${urlMatcherExpression(navigation.value ?? "", baseOrigin)});`];
 }
 
 export interface SessionBody {
@@ -116,7 +124,12 @@ export function sessionBody(session: ExportableSession, options: { assertOutcome
   const baseOrigin = new URL(targetUrl).origin;
   const popupIndexes = new Set(steps.flatMap((step) => step.pageIndex ?? []));
   const body = popupIndexes.size > 0 ? ["const pages = [page];", 'context.on("page", (opened) => pages.push(opened));'] : [];
-  body.push(`await page.goto(${urlExpression(new URL(targetUrl).href, baseOrigin)});`);
+  const recordedTexts = steps.flatMap((step) => [...(step.outcome?.headings ?? []), ...(step.outcome?.texts ?? [])]);
+  const errorStateLines = options.assertOutcomes && !reportsErrorState(recordedTexts) ? [noErrorStateLine()] : [];
+  if (options.assertOutcomes) {
+    body.push(...watchFailureLines({ minimumStatus: 500 }));
+  }
+  body.push(`await page.goto(${urlExpression(new URL(targetUrl).href, baseOrigin)});`, ...errorStateLines);
 
   const declaredPopups = new Set<number>();
   const writeOutcome = createOutcomeWriter(steps.findLastIndex((step) => step.outcome !== undefined));
@@ -131,6 +144,10 @@ export function sessionBody(session: ExportableSession, options: { assertOutcome
       const scope = scopeName({ ...step, frameSelectors: step.outcome.frameSelectors });
       body.push(...writeOutcome({ outcome: step.outcome, scope, index }));
     }
+  }
+
+  if (options.assertOutcomes) {
+    body.push(...noFailuresLines(), ...errorStateLines);
   }
 
   return { baseOrigin, fixtures: popupIndexes.size > 0 ? ["page", "context"] : ["page"], body };

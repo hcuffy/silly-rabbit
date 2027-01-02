@@ -46,6 +46,9 @@ steps:
   - assert: { notVisible: Order failed }
   - assert: { count: { role: button, name: Order, n: 1 } }
   - assert: { url: /done }
+  - assert: { value: { target: Country, equals: France } }
+  - assert: { state: { target: Gift wrap, is: unchecked } }
+  - assert: { containsText: order confirm }
 `;
 
 const YAML_MODULE = `fileType: silly-rabbit/module/v1
@@ -70,6 +73,15 @@ describe("Playwright spec export", () => {
   beforeAll(async () => {
     server = createServer((request, response) => {
       response.writeHead(200, { "content-type": "text/html" });
+      if (request.url === "/list") {
+        const order = `<button type="button" onclick="location.href='/orders/${Date.now()}'">Order</button>`;
+        response.end(page(`<h1>Orders</h1>${order}${order}`));
+        return;
+      }
+      if (request.url?.startsWith("/orders/")) {
+        response.end(page(isRegressed ? "<h1>Order</h1><p>Payment failed</p>" : "<h1>Order</h1>"));
+        return;
+      }
       const help = page(`<button type="button" onclick="this.textContent='Closed'">Close help</button>`);
       response.end(request.url === "/help" ? help : shopHtml(isRegressed));
     });
@@ -166,5 +178,17 @@ describe("Playwright spec export", () => {
     expect(spec).toContain('toHaveURL(resolveUrl("/done"))');
     expect(spec).toContain('page.locator("#order")');
     await expectPassThenFail("/done");
+  }, 90_000);
+
+  it("replays repeated buttons and new record ids, and fails when the page shows an error", async () => {
+    const steps = [
+      step(0, { action: "click", role: "button", accessibleName: "Order" }),
+      step(100, { action: "navigate", value: `${baseUrl}/orders/111` }),
+    ];
+    const spec = exportSessionToPlaywrightSpec({ targetBaseUrl: `${baseUrl}/list`, steps });
+    await writeFile(join(workspace, "orders.spec.ts"), spec);
+
+    expect(spec).toContain("exact: true }).first()");
+    await expectPassThenFail("toHaveCount");
   }, 90_000);
 });

@@ -5,7 +5,7 @@ import type { ResolvedLocator, TargetModifiers } from "./types.js";
 
 type AriaRole = Parameters<Page["getByRole"]>[0];
 
-export type TargetKind = "click" | "type" | "select" | "press";
+export type TargetKind = "click" | "type" | "select" | "press" | "assert";
 
 const FALLBACK_TIER_GRACE_MS = 1000;
 const POLL_INTERVAL_MS = 100;
@@ -89,6 +89,7 @@ function buildTiers(kind: TargetKind, name: string): ResolvedLocator[][] {
     type: [byRoles(FIELD_ROLES), [describe("label")], [describe("placeholder")]],
     select: [byRoles(SELECT_ROLES), [describe("label")]],
     press: [byRoles([...CLICK_ROLES, ...FIELD_ROLES, "listbox"]), [describe("label")], [describe("placeholder")]],
+    assert: [byRoles([...CLICK_ROLES, ...FIELD_ROLES, "listbox"]), [describe("label")], [describe("placeholder")]],
   };
   return tiers[kind];
 }
