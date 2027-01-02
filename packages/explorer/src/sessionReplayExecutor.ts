@@ -1,5 +1,6 @@
 import {
   computeDedupKey,
+  compareWithBaseline,
   deriveFingerprint,
   deriveScreenId,
   recurFinding,
@@ -138,21 +139,21 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const { page, runId, charter, judge } = input;
   const observation = await captureObservation(page, handle);
   const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
-  const { ariaSnapshotMasked, fingerprint } = deriveFingerprint(observation.ariaSnapshot);
+  const current = deriveFingerprint(observation.ariaSnapshot);
 
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await input.getBaseline(screenId);
 
   let newBaseline: Baseline | undefined;
   if (!existingBaseline) {
-    newBaseline = { screenId, fingerprint, ariaSnapshotMasked, capturedAt: new Date(), runId };
-  } else if (existingBaseline.fingerprint !== fingerprint) {
-    drafts.push({
-      screenId,
-      type: "STATE_DIVERGENCE",
-      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: existingBaseline.ariaSnapshotMasked, fingerprint },
-      maskedSignature: fingerprint,
-    });
+    const { fingerprint, ariaSnapshotMasked, textSnapshot } = current;
+    newBaseline = { screenId, fingerprint, ariaSnapshotMasked, textSnapshot, capturedAt: new Date(), runId };
+  } else {
+    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existingBaseline });
+    newBaseline = upgradedBaseline;
+    if (draft) {
+      drafts.push(draft);
+    }
   }
 
   const now = new Date();
@@ -171,7 +172,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
           {
             charter,
             screenId,
-            baselineAriaSnapshotMasked: existingBaseline?.ariaSnapshotMasked ?? "",
+            baselineAriaSnapshotMasked: draft.evidence.ariaSnapshotBefore ?? "",
             currentAriaSnapshotMasked: draft.evidence.ariaSnapshot ?? "",
           },
           judge,

@@ -39,6 +39,8 @@ export const FindingSchema = z.object({
   evidence: z.object({
     ariaSnapshot: z.string().optional(),
     ariaSnapshotBefore: z.string().optional(),
+    structureSnapshot: z.string().optional(),
+    structureSnapshotBefore: z.string().optional(),
     fingerprint: z.string().optional(),
     consoleMessages: z.array(z.string()).optional(),
     networkErrors: z.array(z.object({ method: z.string().optional(), url: z.string(), status: z.number() })).optional(),

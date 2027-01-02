@@ -7,6 +7,7 @@ export function isTransientNode(node: AriaNode): boolean {
 }
 
 const ISO_TIMESTAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?\b/g;
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const SIMPLE_DATE = /\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b/g;
 const ENGLISH_TIME_UNITS = "(?:second|minute|hour|day|week|month|year)s?";
 const ABBREVIATED_TIME_UNITS = "(?:sec|min|hr|wk|mo|yr)s?";
@@ -19,7 +20,7 @@ const RELATIVE_TIME_AGO_DE = new RegExp(`\\bvor\\s+\\d+\\s+(?:${GERMAN_TIME_UNIT
 const RELATIVE_TIME_IN_DE = new RegExp(`\\bin\\s+\\d+\\s+(?:${GERMAN_TIME_UNITS})\\b`, "gi");
 const RELATIVE_TIME_NOW_DE = /\bgerade eben\b/gi;
 
-const CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3]):[0-5]\d(?!\d)/g;
+const CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\d)/g;
 const TRAILING_SPACED_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])\s[0-5]\d(?=[\s.,;)\]]*(?:<TIME>|$))/g;
 const INTRODUCED_SPACED_CLOCK_TIME = /(?<=\b(?:um|at|am)\s+)(?:[01]\d|2[0-3])\s[0-5]\d(?!\d)/gi;
 const MARKED_SPACED_CLOCK_TIME = /(?<!\d)(?:[01]\d|2[0-3])\s[0-5]\d(?=\s*(?:uhr|[ap]\.?m(?![a-z])))/gi;
@@ -28,6 +29,7 @@ const DATED_SPACED_CLOCK_TIME = /(?<=\d{1,2}[./]\d{1,2}[./]\d{2,4},?\s+)(?:[01]\
 export const TIME_PATTERNS = [
   ISO_TIMESTAMP,
   DATED_SPACED_CLOCK_TIME,
+  ISO_DATE,
   SIMPLE_DATE,
   RELATIVE_TIME_AGO,
   RELATIVE_TIME_IN,
@@ -45,6 +47,10 @@ export const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export const LONG_HEX = /\b[0-9a-f]{16,}\b/gi;
 const LONG_TOKEN = /\b[A-Za-z0-9_-]{24,}\b/g;
 export const ID_PATTERNS = [UUID, LONG_HEX, LONG_TOKEN];
+
+const LONG_NUMBER = /\b\d{9,}\b/g;
+const SHORT_HASH = /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{7,15}\b/g;
+export const VOLATILE_VALUE_PATTERNS = [LONG_NUMBER, SHORT_HASH];
 
 export const NUMBER_TOKEN = /\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g;
 
@@ -78,12 +84,13 @@ export function maskText(text: string): string {
   if (matchesWhole(trimmed, TIME_PATTERNS)) {
     return "<TIME>";
   }
-  if (matchesWhole(trimmed, ID_PATTERNS)) {
+  const idPatterns = [...ID_PATTERNS, ...VOLATILE_VALUE_PATTERNS];
+  if (matchesWhole(trimmed, idPatterns)) {
     return "<ID>";
   }
 
   let working = replaceAllPatterns(trimmed, TIME_PATTERNS, "<TIME>");
-  working = replaceAllPatterns(working, ID_PATTERNS, "<ID>");
+  working = replaceAllPatterns(working, idPatterns, "<ID>");
 
   const numbers: string[] = [];
   working = working.replace(NUMBER_TOKEN, (match) => {

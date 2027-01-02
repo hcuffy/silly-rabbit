@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { filterAriaTree, mapAriaTree, parseAriaSnapshot, serializeAriaNode } from "./ariaTree.js";
 import { isTransientNode, maskText } from "./mask.js";
+import { deriveTextSnapshot } from "./textSnapshot.js";
 
 export interface FingerprintResult {
   ariaSnapshotMasked: string;
   fingerprint: string;
+  textSnapshot: string;
 }
 
 function canonicalize(text: string): string {
@@ -23,5 +25,5 @@ export function deriveFingerprint(rawAriaSnapshot: string): FingerprintResult {
   const ariaSnapshotMasked = canonicalize(serializeAriaNode(masked));
   const fingerprint = createHash("sha256").update(ariaSnapshotMasked).digest("hex");
 
-  return { ariaSnapshotMasked, fingerprint };
+  return { ariaSnapshotMasked, fingerprint, textSnapshot: deriveTextSnapshot(rawAriaSnapshot) };
 }
