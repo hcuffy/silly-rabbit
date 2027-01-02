@@ -1,6 +1,6 @@
 export type AuditCategory = "SECURITY" | "PERFORMANCE" | "ACCESSIBILITY";
 
-export type AuditSeverity = "LOW" | "MEDIUM" | "HIGH";
+export type AuditSeverity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
 export interface AuditSignal {
   category: AuditCategory;

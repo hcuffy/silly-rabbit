@@ -6,6 +6,7 @@ export interface Sighting {
   seenAt: Date;
   evidence: Finding["evidence"];
   audit?: Finding["audit"];
+  severity?: Finding["severity"];
   isPartialRender?: boolean;
 }
 
@@ -14,17 +15,63 @@ export function addOccurrence(finding: Finding, runId: string): Finding {
   return { ...finding, runIds: runIds.includes(runId) ? runIds : [...runIds, runId] };
 }
 
-function toStableElement(element: string): string {
-  return element.replace(UUID, "#").replace(LONG_HEX, "#").replace(/\d+/g, "#");
+interface ElementKey {
+  shape: string;
+  content: string | undefined;
+  position: string | undefined;
 }
 
-function countByStableElement(elements: readonly string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const element of elements) {
-    const stableElement = toStableElement(element);
-    counts.set(stableElement, (counts.get(stableElement) ?? 0) + 1);
+type ElementMatcher = (known: ElementKey, current: ElementKey) => boolean;
+
+function toElementKey(element: string): ElementKey {
+  const [, described = element, content, position] = /^(.*) @([0-9a-f]{8}|-)\.([0-9a-f]{8})$/.exec(element) ?? [];
+  const shape = described.replace(UUID, "#").replace(LONG_HEX, "#").replace(/\d+/g, "#");
+  return { shape, content: content === "-" ? undefined : content, position };
+}
+
+const isExactElement: ElementMatcher = (known, current) =>
+  known.shape === current.shape && known.content === current.content && known.position === current.position;
+
+const isSameElement: ElementMatcher = (known, current) => {
+  const isLegacy = known.position === undefined || current.position === undefined;
+  const isSameContent = known.content !== undefined && known.content === current.content;
+  return known.shape === current.shape && (isLegacy || isSameContent || known.position === current.position);
+};
+
+function unknownElements(known: readonly string[], current: readonly string[]): string[] {
+  const knownKeys = known.map(toElementKey);
+  const currentKeys = current.map(toElementKey);
+  const owners = new Map<number, number>();
+  const claim = (currentIndex: number, isMatch: ElementMatcher, visited: Set<number>): boolean =>
+    knownKeys.some((knownKey, knownIndex) => {
+      if (visited.has(knownIndex) || !isMatch(knownKey, currentKeys[currentIndex]!)) {
+        return false;
+      }
+      visited.add(knownIndex);
+      const owner = owners.get(knownIndex);
+      if (owner !== undefined && !claim(owner, isMatch, visited)) {
+        return false;
+      }
+      owners.set(knownIndex, currentIndex);
+      return true;
+    });
+  const matched = new Set<number>();
+  for (const isMatch of [isExactElement, isSameElement]) {
+    currentKeys.forEach((_key, index) => {
+      if (!matched.has(index) && claim(index, isMatch, new Set())) {
+        matched.add(index);
+      }
+    });
   }
-  return counts;
+  return current.filter((_element, index) => !matched.has(index));
+}
+
+export function mergeAuditSightings(known: Finding["audit"], current: Finding["audit"]): Finding["audit"] {
+  if (!known?.elements || !current) {
+    return current ?? known;
+  }
+  const elements = [...known.elements, ...unknownElements(known.elements, current.elements ?? [])];
+  return { ...current, elements, summary: current.summary.replace(/^\d+/, String(elements.length)) };
 }
 
 function hasNewViolations(previous: Finding["audit"], current: Finding["audit"]): boolean {
@@ -34,19 +81,7 @@ function hasNewViolations(previous: Finding["audit"], current: Finding["audit"])
   if (!previous.elements) {
     return current.elements.length > Number.parseInt(previous.summary, 10);
   }
-  const known = countByStableElement(previous.elements);
-  return [...countByStableElement(current.elements)].some(([element, count]) => count > (known.get(element) ?? 0));
-}
-
-function unionElements(known: readonly string[], current: readonly string[]): string[] {
-  const unmatched = countByStableElement(known);
-  const added = current.filter((element) => {
-    const stableElement = toStableElement(element);
-    const remaining = unmatched.get(stableElement) ?? 0;
-    unmatched.set(stableElement, remaining - 1);
-    return remaining <= 0;
-  });
-  return [...known, ...added];
+  return unknownElements(previous.elements, current.elements).length > 0;
 }
 
 function auditAfterSighting(previous: Finding["audit"], sighting: Sighting): Finding["audit"] {
@@ -57,17 +92,27 @@ function auditAfterSighting(previous: Finding["audit"], sighting: Sighting): Fin
   if (!hasNewViolations(previous, audit)) {
     return previous;
   }
-  return { ...audit, elements: unionElements(previous?.elements ?? [], audit.elements ?? []) };
+  const known = previous?.elements ?? [];
+  return { ...audit, elements: [...known, ...unknownElements(known, audit.elements ?? [])] };
+}
+
+function reopenWithNewViolations(finding: Finding, seenAt: Date): Finding {
+  const isSuppressed = finding.status === "DISMISSED" || finding.humanVerdict === "intended_behavior";
+  const reopened: Finding = { ...finding, status: "NEW", verdict: "REGRESSION", updatedAt: seenAt };
+  return isSuppressed ? { ...reopened, humanVerdict: undefined } : reopened;
 }
 
 export function recurFinding(existing: Finding, sighting: Sighting): Finding {
-  const { runId, seenAt, evidence, audit } = sighting;
+  const { runId, seenAt, evidence, audit, severity } = sighting;
   const seen = addOccurrence(existing, runId);
-  if (existing.status === "DISMISSED") {
+  const isAccessibility = existing.type === "ACCESSIBILITY";
+  const isGrown = isAccessibility && hasNewViolations(existing.audit, audit);
+  if (existing.status === "DISMISSED" && !isGrown) {
     return seen;
   }
-  const nextAudit = existing.type === "ACCESSIBILITY" ? auditAfterSighting(existing.audit, sighting) : undefined;
-  const refreshed = nextAudit ? { ...seen, audit: nextAudit } : seen;
+  const nextAudit = isAccessibility ? auditAfterSighting(existing.audit, sighting) : undefined;
+  const audited = nextAudit ? { ...seen, audit: nextAudit } : seen;
+  const refreshed = isAccessibility && severity ? { ...audited, severity } : audited;
   if (existing.status === "RESOLVED") {
     return { ...refreshed, status: "NEW", verdict: "REGRESSION", evidence, updatedAt: seenAt };
   }
@@ -75,8 +120,8 @@ export function recurFinding(existing: Finding, sighting: Sighting): Finding {
   if (isRegressionFromThisRun) {
     return existing;
   }
-  if (existing.type === "ACCESSIBILITY" && hasNewViolations(existing.audit, audit)) {
-    return { ...refreshed, status: "NEW", verdict: "REGRESSION", updatedAt: seenAt };
+  if (isGrown) {
+    return reopenWithNewViolations({ ...refreshed, status: existing.status }, seenAt);
   }
   return { ...refreshed, status: "RECURRING", verdict: "KNOWN", updatedAt: seenAt };
 }

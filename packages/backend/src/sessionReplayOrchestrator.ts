@@ -5,10 +5,11 @@ import {
   buildStepFailureFinding,
   executeSessionReplayStep,
   reconcileReplayFinding,
+  type RunSighting,
   type SessionReplayStepResult,
   type UsageTotals,
 } from "@silly-rabbit/explorer";
-import type { Finding, SessionRecording } from "@silly-rabbit/shared";
+import { resolveAuditConfig, type AuditConfig, type Finding, type SessionRecording } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
@@ -27,6 +28,7 @@ export interface SessionReplayOrchestratorDeps {
   allowedDomains: string[];
   productionUrlPatterns: RegExp[];
   replayMode?: SessionReplayMode;
+  audit?: AuditConfig;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
@@ -67,6 +69,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
   let stepsErrored = 0;
   let stepsSkipped = 0;
   const findings: Finding[] = [];
+  const runSightings = new Map<string, RunSighting>();
 
   /**
    * delete-cancel-spec.md §4 gap fix: reads real current status from Mongo, not a cached
@@ -88,6 +91,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       step,
       runId,
       charter,
+      runSightings,
+      accessibilityEnabled: (deps.audit ?? resolveAuditConfig(process.env)).accessibilityEnabled,
       judge: { ...deps.judgeOptions, clientFactory: deps.judgeClientFactory },
       getBaseline,
       getExistingFinding,

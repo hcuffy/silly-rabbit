@@ -1,3 +1,4 @@
+import { DISABLED_AUDIT_CONFIG } from "@silly-rabbit/shared";
 import type { AnthropicLike, AnthropicMessageResponse } from "@silly-rabbit/engine";
 import type { NetworkCapture, SessionRecording } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
@@ -97,6 +98,7 @@ describe(
         findingRepo,
         sessionReplayRunRepo,
         judgeClientFactory: throwingJudgeClient,
+        audit: DISABLED_AUDIT_CONFIG,
         allowedDomains: ["replay.local"],
         productionUrlPatterns: [],
         onBeforeNavigate: (url) => {

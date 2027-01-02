@@ -1,9 +1,10 @@
-import type { AuditSignal } from "@silly-rabbit/engine";
+import type { AuditSeverity, AuditSignal } from "@silly-rabbit/engine";
 
 export type AccessibilityRule = "image-alt-missing" | "control-name-missing" | "button-link-name-missing" | "document-language-missing";
 
 export interface Violation {
   summary: string;
+  severity: AuditSeverity;
   elements?: string[];
 }
 
@@ -12,9 +13,17 @@ export interface CustomFindings {
   reportedNodes: Map<AccessibilityRule, Set<number>>;
 }
 
+export interface ElementContext {
+  text: string;
+  labels: string[];
+  anchor: string;
+  position: string;
+}
+
 export interface ScannedElement {
   tag: string;
   attributes: Record<string, string>;
+  context: ElementContext;
 }
 
 export interface ScannedNode extends ScannedElement {
@@ -24,6 +33,7 @@ export interface ScannedNode extends ScannedElement {
 export interface ScannedRule {
   id: string;
   help: string;
+  impact: string;
   tags: string[];
   nodes: ScannedNode[];
 }
@@ -40,6 +50,7 @@ export interface AccessibilityInspection {
 
 export interface AxeRuleElements {
   help: string;
+  severity: AuditSeverity;
   tags: string[];
   elements: string[];
 }
