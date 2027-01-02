@@ -1,5 +1,5 @@
-import { startVideoRecording, type VideoRecording } from "@silly-rabbit/driver";
-import { access, mkdir } from "node:fs/promises";
+import { startScrubbedTracing, startVideoRecording, stopPrivateTracing, type VideoRecording } from "@silly-rabbit/driver";
+import { access } from "node:fs/promises";
 import type { BrowserContext, BrowserContextOptions, Page } from "playwright";
 import { DEFAULT_VIDEO_STORAGE_CAP_BYTES, runTracePath, runVideoPath } from "./runVideoStore.js";
 import { enforceTraceStorageCap, enforceVideoStorageCap } from "./screenshotRetention.js";
@@ -39,8 +39,7 @@ export async function startRunEvidence(runId: string, deps: RunEvidenceDeps): Pr
   async function saveTrace(context: BrowserContext, directory: string): Promise<boolean> {
     const path = runTracePath(directory, runId);
     try {
-      await mkdir(directory, { recursive: true });
-      await context.tracing.stop({ path });
+      await stopPrivateTracing(context, path);
       await enforceTraceStorageCap(directory, videoStorageCapBytes);
       return await isPresent(path);
     } catch (error) {
@@ -53,9 +52,14 @@ export async function startRunEvidence(runId: string, deps: RunEvidenceDeps): Pr
     contextOptions: recording?.contextOptions ?? {},
     trackPage: (page) => recording?.trackPage(page),
     startTrace: async (context) => {
-      if (videoDirectory) {
-        await context.tracing.start({ screenshots: true, snapshots: true });
+      if (!videoDirectory) {
+        return;
+      }
+      try {
+        await startScrubbedTracing(context);
         isTracing = true;
+      } catch (error) {
+        console.error("runEvidence: failed to start trace for run", runId, error);
       }
     },
     elapsedMs: () => recording?.elapsedMs(),

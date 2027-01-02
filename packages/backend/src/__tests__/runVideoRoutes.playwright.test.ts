@@ -31,4 +31,14 @@ describe("GET /runs/:id/playwright", () => {
     expect(spec.body).toContain("@playwright/test");
     await app.close();
   });
+
+  it("does not report a database failure as a run that cannot be exported", async () => {
+    const app = Fastify();
+    registerRunVideoRoutes(app, { ...deps, sessionReplayRunRepo: { get: () => Promise.reject(new Error("db down")) } } as unknown as typeof deps);
+
+    const response = await app.inject({ method: "GET", url: `/runs/${RUN_ID}/playwright` });
+
+    expect(response.statusCode).toBe(500);
+    await app.close();
+  });
 });

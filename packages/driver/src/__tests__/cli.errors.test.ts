@@ -36,4 +36,13 @@ describe("cli errors", () => {
     expect(process.exitCode).toBe(1);
     expect(printed.mock.calls[0]?.[0]).toMatch(/^Error: cannot reach MongoDB .*pnpm db:up/);
   }, 20_000);
+
+  it("gives the same hint when exporting a stored run while MongoDB is down", async () => {
+    process.env.MONGO_URI = "mongodb://127.0.0.1:1/silly-rabbit";
+    const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await runCli(["--export-playwright", "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"]);
+
+    expect(printed.mock.calls[0]?.[0]).toMatch(/^Error: cannot reach MongoDB .*pnpm db:up/);
+  }, 20_000);
 });

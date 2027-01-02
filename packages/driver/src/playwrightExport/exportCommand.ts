@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { runAuthoredTests } from "../authored/testCommand.js";
-import { closeMongo, connectMongo } from "../runStore.js";
+import { connectCliMongo } from "../cliMongo.js";
+import { closeMongo } from "../runStore.js";
 import { SessionRecordingStore } from "../sessionRecordingStore.js";
 import { exportSessionToPlaywrightSpec } from "./sessionSpec.js";
 import { exportTestToPlaywrightSpec } from "./testSpec.js";
@@ -27,7 +28,7 @@ interface GeneratedSpec {
 type StoredSource = { session: unknown } | { run: ExportableRun };
 
 async function loadStoredSource(id: string, mongoUri: string): Promise<StoredSource> {
-  const mongoConnection = await connectMongo(mongoUri);
+  const mongoConnection = await connectCliMongo(mongoUri);
   try {
     const session = await new SessionRecordingStore(mongoConnection.db).findById(id);
     if (session) {

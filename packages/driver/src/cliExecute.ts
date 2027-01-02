@@ -10,7 +10,6 @@ import {
   type Finding,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
-import { MongoClient } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { extractAuthOutcome } from "./authentication.js";
@@ -28,7 +27,6 @@ import { getTriggeredBy } from "./triggeredBy.js";
 
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
 
-const MONGO_SELECTION_TIMEOUT_MS = 3000;
 const LOGIN_REQUEST_VARS = ["TARGET_LOGIN_URL", "TARGET_EMAIL", "TARGET_PASSWORD"] as const;
 const REQUIRED_REAL_TARGET_VARS = [
   "TARGET_LOGIN_URL",
@@ -77,18 +75,6 @@ function resolveRealTargetLoginCreds(): LoginCreds | undefined {
 function existingTracePath(videoPath: string | undefined): string | undefined {
   const tracePath = videoPath ? tracePathForVideo(videoPath) : undefined;
   return tracePath && existsSync(tracePath) ? tracePath : undefined;
-}
-
-export async function connectCliMongo(uri: string): Promise<RunStoreConnection> {
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: MONGO_SELECTION_TIMEOUT_MS });
-  try {
-    await client.connect();
-  } catch (error) {
-    await client.close();
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`cannot reach MongoDB (${reason}). Start it with "pnpm db:up" or point MONGO_URI at a running server.`, { cause: error });
-  }
-  return { client, db: client.db() };
 }
 
 async function resolveCycleFields(context: CliRunContext): Promise<{ cycleId?: string; cycleRunNumber?: number }> {

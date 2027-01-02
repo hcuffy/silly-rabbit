@@ -90,7 +90,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       await options.onAuthOutcome?.(authOutcome);
     }
 
-    stopTrace = await startRunTrace(context, options.recordVideo?.destinationPath);
+    stopTrace = await startRunTrace(context, { videoPath: options.recordVideo?.destinationPath, secret: options.loginCreds?.password });
 
     if (options.agent) {
       excludedRouteBlocked = false;

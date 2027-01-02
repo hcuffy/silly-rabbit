@@ -21,8 +21,11 @@ gives us a private channel to discuss and fix before disclosure.
 
 Silly Rabbit is a self-hosted tool. There is no hosted service or managed backend.
 
-- **Stored locally:** screenshots, videos, accessibility-tree snapshots and console/network
-  evidence go to your MongoDB instance and local filesystem.
+- **Stored locally:** screenshots, videos, Playwright traces, accessibility-tree snapshots and
+  console/network evidence go to your MongoDB instance and local filesystem. Traces contain page
+  content, network traffic and live session cookies. They are written with owner-only
+  permissions, and password fields are cleared before tracing starts. Treat them like
+  credentials.
 - **Target app credentials** stay in your `.env` and local `.silly-rabbit/` directory. Silly
   Rabbit sends them to the target app to log in. It does not put them in AI prompts itself,
   but anything the target app shows on screen can reach a provider as described below.
@@ -41,7 +44,7 @@ sent when the matching feature runs:
 | Agent mode                                           | Goal, page URL and title, accessibility snapshot, recent actions, and screenshots when the model asks for them |
 | Explorer, session replay, feature documents          | Accessibility snapshots, element names, check descriptions and console errors                                  |
 
-Masking and redaction are best effort. Screenshots and videos are not masked.
+Masking and redaction are best effort. Screenshots, videos and traces are not masked.
 
 ### Who receives it
 
