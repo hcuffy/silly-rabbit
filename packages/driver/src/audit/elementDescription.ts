@@ -9,7 +9,8 @@ const VOLATILE_VALUE = /[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|\d+/gi;
 export const ELEMENT_CONTEXT_READER = `(element) => {
   const anchors = new Set(["main", "nav", "header", "footer", "aside", "section", "article", "form", "dialog", "body"]);
   const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
-  const anchorKey = (node) => node.localName + "#" + node.id.replace(/${VOLATILE_VALUE.source}/gi, "#");
+  const idOf = (node) => node.getAttribute("id") ?? "";
+  const anchorKey = (node) => node.localName + "#" + idOf(node).replace(/${VOLATILE_VALUE.source}/gi, "#");
   const ordinalOf = (target) => Array.from(target.getRootNode().querySelectorAll(target.localName))
     .filter((peer) => anchorKey(peer) === anchorKey(target) && peer.querySelector(element.localName))
     .indexOf(target);
@@ -25,7 +26,7 @@ export const ELEMENT_CONTEXT_READER = `(element) => {
     }
     position.push(tag + ":" + index);
     current = parentOf(current);
-    if (current && (current.id || anchors.has(current.localName))) {
+    if (current && (idOf(current) || anchors.has(current.localName))) {
       anchor = anchorKey(current);
       position.push("anchor:" + ordinalOf(current));
     }

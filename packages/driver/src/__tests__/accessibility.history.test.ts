@@ -127,6 +127,14 @@ describe("accessibility history (real chromium)", () => {
     expect(ruleFinding(second, rule)).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
   });
 
+  it('describes elements inside a form that has an input named "id"', async () => {
+    const findings = await run(`<form><input name="id" aria-label="Id"><button></button></form>`, "run-1");
+
+    const elements = ruleFinding(findings, "button-link-name-missing")?.audit?.elements;
+
+    expect(elements).toEqual([expect.stringMatching(/^button @-\.[0-9a-f]{8}$/)]);
+  });
+
   it("keeps a violation known when unrelated wrappers appear", async () => {
     const faint = `<p><span ${FAINT}>Alpha</span></p>`;
     const first = await run(faint, "run-1");
