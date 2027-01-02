@@ -9,6 +9,10 @@ const VOLATILE_VALUE = /[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|\d+/gi;
 export const ELEMENT_CONTEXT_READER = `(element) => {
   const anchors = new Set(["main", "nav", "header", "footer", "aside", "section", "article", "form", "dialog", "body"]);
   const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
+  const anchorKey = (node) => node.localName + "#" + node.id.replace(/${VOLATILE_VALUE.source}/gi, "#");
+  const ordinalOf = (target) => Array.from(target.getRootNode().querySelectorAll(target.localName))
+    .filter((peer) => anchorKey(peer) === anchorKey(target) && peer.querySelector(element.localName))
+    .indexOf(target);
   const position = [];
   let current = element;
   let anchor = "";
@@ -22,7 +26,8 @@ export const ELEMENT_CONTEXT_READER = `(element) => {
     position.push(tag + ":" + index);
     current = parentOf(current);
     if (current && (current.id || anchors.has(current.localName))) {
-      anchor = current.localName + "#" + current.id;
+      anchor = anchorKey(current);
+      position.push("anchor:" + ordinalOf(current));
     }
   }
   const isCode = element.localName === "script" || element.localName === "style";
@@ -62,7 +67,7 @@ function identityOf({ context }: ScannedElement): string {
   const { text, labels, anchor, position } = context;
   const content = [text, ...labels].map((value) => value.replace(VOLATILE_VALUE, "#"));
   const contentHash = content.some((value) => value) ? hashOf(content) : "-";
-  return `${contentHash}.${hashOf([anchor.replace(VOLATILE_VALUE, "#"), position])}`;
+  return `${contentHash}.${hashOf([anchor, position])}`;
 }
 
 export function describeScannedElement(element: ScannedElement): string {

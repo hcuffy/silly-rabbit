@@ -99,6 +99,34 @@ describe("accessibility history (real chromium)", () => {
     expect(second.map((finding) => [finding.audit?.rule, finding.status])).toEqual(dismissed.map((finding) => [finding.audit?.rule, "DISMISSED"]));
   });
 
+  it.each([
+    {
+      move: "a contrast failure moves to the next section",
+      rule: "color-contrast",
+      before: `<section><span ${FAINT}>Alpha</span></section><section><span>Beta</span></section>`,
+      after: `<section><span>Alpha</span></section><section><span ${FAINT}>Beta</span></section>`,
+    },
+    {
+      move: "an unlabelled button moves to the next article",
+      rule: "button-link-name-missing",
+      before: `<article><button></button></article><article><button aria-label="Save"></button></article>`,
+      after: `<article><button aria-label="Save"></button></article><article><button></button></article>`,
+    },
+    {
+      move: "an unlabelled button moves to another numbered card",
+      rule: "button-link-name-missing",
+      before: `<div id="card-1"><button></button></div><div id="card-2"><button aria-label="Save"></button></div>`,
+      after: `<div id="card-1"><button aria-label="Save"></button></div><div id="card-2"><button></button></div>`,
+    },
+  ])("reopens a dismissed violation when $move", async ({ rule, before, after }) => {
+    const first = await run(before, "run-1");
+    const dismissed = first.map((finding): Finding => ({ ...finding, status: "DISMISSED" }));
+
+    const second = await run(after, "run-2", dismissed);
+
+    expect(ruleFinding(second, rule)).toMatchObject({ status: "NEW", verdict: "REGRESSION" });
+  });
+
   it("keeps a violation known when unrelated wrappers appear", async () => {
     const faint = `<p><span ${FAINT}>Alpha</span></p>`;
     const first = await run(faint, "run-1");
