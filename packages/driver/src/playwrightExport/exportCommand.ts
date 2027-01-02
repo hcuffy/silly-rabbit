@@ -5,6 +5,7 @@ import { closeMongo, connectMongo } from "../runStore.js";
 import { SessionRecordingStore } from "../sessionRecordingStore.js";
 import { exportSessionToPlaywrightSpec } from "./sessionSpec.js";
 import { exportTestToPlaywrightSpec } from "./testSpec.js";
+import { exportRunToPlaywrightSpec, type ExportableRun } from "./runSpec.js";
 import { ExportableSessionSchema } from "./types.js";
 
 const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,14 +24,21 @@ interface GeneratedSpec {
   content: string;
 }
 
-async function loadStoredSession(sessionId: string, mongoUri: string): Promise<unknown> {
+type StoredSource = { session: unknown } | { run: ExportableRun };
+
+async function loadStoredSource(id: string, mongoUri: string): Promise<StoredSource> {
   const mongoConnection = await connectMongo(mongoUri);
   try {
-    const session = await new SessionRecordingStore(mongoConnection.db).findById(sessionId);
-    if (!session) {
-      throw new Error(`no session recording with id ${sessionId}`);
+    const session = await new SessionRecordingStore(mongoConnection.db).findById(id);
+    if (session) {
+      return { session };
     }
-    return session;
+    const run = await mongoConnection.db.collection<ExportableRun & { _id: string }>("runs").findOne({ _id: id });
+    if (!run) {
+      throw new Error(`no session recording or run with id ${id}`);
+    }
+    const failedChecks = await mongoConnection.db.collection("findings").countDocuments({ runId: id, type: "BEHAVIOR_CHECK_FAILED" });
+    return { run: { ...run, id, hasFailedChecks: failedChecks > 0 } };
   } finally {
     await closeMongo(mongoConnection);
   }
@@ -38,13 +46,16 @@ async function loadStoredSession(sessionId: string, mongoUri: string): Promise<u
 
 async function generateSpecs(options: ExportCommandOptions): Promise<GeneratedSpec[]> {
   const { source, workingDirectory, environment = process.env } = options;
-  const isSessionId = SESSION_ID_PATTERN.test(source);
-  if (isSessionId || extname(source) === ".json") {
-    const session = isSessionId
-      ? await loadStoredSession(source, environment.MONGO_URI ?? DEFAULT_MONGO_URI)
-      : (JSON.parse(await readFile(resolve(workingDirectory, source), "utf8")) as unknown);
-    const name = isSessionId ? `session-${source}` : basename(source, ".json");
-    return [{ name, content: exportSessionToPlaywrightSpec(ExportableSessionSchema.parse(session)) }];
+  if (SESSION_ID_PATTERN.test(source)) {
+    const stored = await loadStoredSource(source, environment.MONGO_URI ?? DEFAULT_MONGO_URI);
+    if ("run" in stored) {
+      return [{ name: `run-${source}`, content: exportRunToPlaywrightSpec(stored.run) }];
+    }
+    return [{ name: `session-${source}`, content: exportSessionToPlaywrightSpec(ExportableSessionSchema.parse(stored.session)) }];
+  }
+  if (extname(source) === ".json") {
+    const session = JSON.parse(await readFile(resolve(workingDirectory, source), "utf8")) as unknown;
+    return [{ name: basename(source, ".json"), content: exportSessionToPlaywrightSpec(ExportableSessionSchema.parse(session)) }];
   }
   if (!environment.TARGET_BASE_URL?.trim()) {
     throw new Error("--export-playwright needs TARGET_BASE_URL for YAML tests, because the bundled mock target only exists inside Silly Rabbit");

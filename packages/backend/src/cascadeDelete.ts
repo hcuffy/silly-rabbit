@@ -2,7 +2,7 @@ import { findingRunIds, type Finding } from "@silly-rabbit/shared";
 import { rm, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { BASELINE_SCREENSHOT_PREFIX } from "./runArtifacts.js";
-import { InvalidRunVideoIdError, runVideoPath } from "./runVideoStore.js";
+import { InvalidRunVideoIdError, runTracePath, runVideoPath } from "./runVideoStore.js";
 import { removeRunStepScreenshots } from "./stepScreenshotStore.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
 import type { RunRepo } from "./repos/runRepo.js";
@@ -49,6 +49,7 @@ async function unlinkRunVideo(videoDirectory: string | undefined, runId: string)
   }
   try {
     await unlinkIfPresent(runVideoPath(videoDirectory, runId));
+    await unlinkIfPresent(runTracePath(videoDirectory, runId));
   } catch (error) {
     if (!(error instanceof InvalidRunVideoIdError)) {
       throw error;
@@ -117,6 +118,7 @@ async function performRunCascadeDelete(runId: string, deps: RunCascadeDeps): Pro
 }
 
 export interface SessionReplayRunCascadeDeps {
+  videoDirectory?: string;
   sessionReplayRunRepo: SessionReplayRunRepo;
   findingRepo: FindingRepo;
 }
@@ -161,6 +163,7 @@ async function performSessionReplayRunCascadeDelete(
 ): Promise<SessionReplayRunCascadeResult> {
   const deletedFindings = await releaseFindings([sessionReplayRunId], deps.findingRepo);
   await deps.sessionReplayRunRepo.delete(sessionReplayRunId);
+  await unlinkRunVideo(deps.videoDirectory, sessionReplayRunId);
 
   return { deletedFindings };
 }
@@ -225,6 +228,7 @@ async function performSessionRecordingCascadeDelete(sessionId: string, deps: Ses
 
   const deletedFindings = await releaseFindings(replayRunIds, deps.findingRepo);
   await deps.sessionReplayRunRepo.deleteByIds(replayRunIds);
+  await Promise.all(replayRunIds.map((replayRunId) => unlinkRunVideo(deps.videoDirectory, replayRunId)));
   await removeSessionCaptures(sessionId, deps);
   await deps.sessionRecordingRepo.delete(sessionId);
 

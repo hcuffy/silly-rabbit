@@ -1,4 +1,5 @@
-import type { Finding } from "@silly-rabbit/shared";
+import { formatVideoOffset, type Finding } from "@silly-rabbit/shared";
+import { runVideoUrl } from "../lib/runLifecycleApiClient.js";
 import { reproDownloadUrl, screenshotUrl, type FeedbackVerdict } from "../lib/apiClient.js";
 import { FINDING_SEVERITY_LABELS, FINDING_TYPE_LABELS, FINDING_VERDICT_LABELS, formatAuditRule } from "../lib/findingLabels.js";
 import { usePixelDiff } from "../lib/queries.js";
@@ -62,6 +63,15 @@ export function FindingCard(props: FindingCardProps) {
         </a>
       )}
       {pixelDiffScore !== undefined && <span className="finding-card__pixel-diff">pixel diff {(pixelDiffScore * 100).toFixed(1)}%</span>}
+      {finding.videoRunId && finding.videoOffsetMs !== undefined && (
+        <a
+          className="finding-card__repro-link"
+          href={`${runVideoUrl(finding.videoRunId)}#t=${Math.floor(finding.videoOffsetMs / 1000)}`}
+          target="_blank"
+          rel="noreferrer">
+          Watch at {formatVideoOffset(finding.videoOffsetMs)}
+        </a>
+      )}
       {finding.reproSpecPath && (
         <a className="finding-card__repro-link" href={reproDownloadUrl(finding.id)} download>
           Download repro

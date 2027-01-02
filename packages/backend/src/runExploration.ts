@@ -1,7 +1,15 @@
 import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
 import { deriveScreenId, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
-import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
+import {
+  lowerBudgetCap,
+  resolveAuditConfig,
+  type AuditConfig,
+  type Run,
+  type SessionRecordingStep,
+  type RouteScope,
+  type RunBudget,
+} from "@silly-rabbit/shared";
 import type { Browser } from "playwright";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import type { ResolvedLoginState } from "./profileAuthentication.js";
@@ -28,6 +36,12 @@ export interface RunExplorationInput {
   browser: Browser;
   loginState: ResolvedLoginState | undefined;
   agent?: AgentExploration;
+  trail?: ReproTrail;
+}
+
+export interface ReproTrail {
+  steps: SessionRecordingStep[];
+  stepCounts: number[];
 }
 
 export function resolveRunAudit(deps: Pick<OrchestratorDeps, "audit">): AuditConfig {
@@ -35,7 +49,7 @@ export function resolveRunAudit(deps: Pick<OrchestratorDeps, "audit">): AuditCon
 }
 
 export function exploreForRun(input: RunExplorationInput): Promise<CapturedObservation[]> {
-  const { run, deps, scope, browser, loginState, agent } = input;
+  const { run, deps, scope, browser, loginState, agent, trail } = input;
   const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
   return explore({
     charter: run.charter,
@@ -62,7 +76,10 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     audit: resolveRunAudit(deps),
     stepThumbnails: { maxCount: deps.stepScreenshotMaxPerRun ?? DEFAULT_STEP_SCREENSHOT_MAX_PER_RUN },
     onObservation: async (observation, index, context) => {
-      const { thumbnail, ...stepContext } = context;
+      const { thumbnail, recordedStepCount, ...stepContext } = context;
+      if (trail && recordedStepCount !== undefined) {
+        trail.stepCounts[index] = recordedStepCount;
+      }
       const hasScreenshot =
         thumbnail !== undefined &&
         (await saveStepScreenshot(deps.screenshotDirectory, {
@@ -72,6 +89,12 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
           maxTotalBytes: deps.stepScreenshotStorageCapBytes ?? DEFAULT_STEP_SCREENSHOT_STORAGE_CAP_BYTES,
         }));
       await deps.runRepo.appendStep(run.id, buildRunStep(observation, index, { ...stepContext, hasScreenshot }));
+    },
+    onRecordedSteps: async (steps) => {
+      if (trail) {
+        trail.steps = steps;
+      }
+      await deps.runRepo.updateStatus(run.id, { recordedSteps: steps });
     },
     onBeforeNavigate: (url) => {
       assertAllowedUrl(url, deps.allowedDomains);

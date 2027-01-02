@@ -1,7 +1,6 @@
 import { SafetyViolation } from "@silly-rabbit/shared";
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
-import { DEFAULT_RUN_MODE, resolveAuditConfig, type AuditConfig, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
-import type { Browser, BrowserContext } from "playwright";
+import { DEFAULT_RUN_MODE, resolveAuditConfig, type AuthOutcome } from "@silly-rabbit/shared";
 import {
   AuthenticationFailedError,
   assessPageAuthentication,
@@ -9,57 +8,28 @@ import {
   navigateForAuthentication,
   type StoredLoginApplied,
 } from "./authentication.js";
-import { runAgentExploration, type AgentExploration } from "./agent/agentExploration.js";
-import type { ObservationContext } from "./agent/agentSession.js";
+import { runAgentExploration } from "./agent/agentExploration.js";
 import { attachAudit } from "./audit/auditHandle.js";
 import { flushLateAudit } from "./audit/lateSignals.js";
 import { attachCapture, captureObservation } from "./capture.js";
-import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
-import type { CharterNavConfig } from "./charter.js";
+import { createStepRecorder } from "./stepRecorder.js";
+import { captureConfirmed, retryOnce } from "./confirmCapture.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
-import type { LoginCreds } from "./login.js";
-import { installNavigationGuard, type NavigationGuardOptions } from "./navigationGuard.js";
+import { installNavigationGuard } from "./navigationGuard.js";
 import { isRouteExcluded } from "./routeScope.js";
 import { buildRouteNavigationCheck } from "./routeNavigationCheck.js";
-import type { BrowserStorageState } from "./storageStateStore.js";
-import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingRequest } from "./videoRecording.js";
+import { closeContextAndFinalizeVideo, startVideoRecording } from "./videoRecording.js";
 import { settlePage } from "./settlePage.js";
-import { captureStepThumbnail, type StepThumbnailOptions } from "./stepThumbnail.js";
+import { captureStepThumbnail } from "./stepThumbnail.js";
+
+import type { ExploreOptions } from "./exploreTypes.js";
+
+export type { ActionDescriptor, ExploreOptions } from "./exploreTypes.js";
 
 interface RouteFailure {
   videoOffsetMs: number | undefined;
   url: string;
   error: Error;
-}
-
-export interface ActionDescriptor {
-  role: string;
-  accessibleName: string;
-}
-
-export interface ExploreOptions {
-  charter: string;
-  mode?: RunMode;
-  routes?: RouteScope;
-  baseUrl: string;
-  browser: Browser;
-  loginCreds?: LoginCreds;
-  storageState?: string | BrowserStorageState;
-  storageStateCapturedAt?: Date;
-  loginUrl?: string;
-  onAuthOutcome?: (outcome: AuthOutcome) => Promise<void> | void;
-  installRoutes?: (context: BrowserContext) => Promise<void>;
-  onBeforeNavigate?: (url: string) => Promise<void> | void;
-  onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
-  isNavigationAllowed?: NavigationGuardOptions["isNavigationAllowed"];
-  maxSteps?: number;
-  charterNav?: CharterNavConfig;
-  recordVideo?: VideoRecordingRequest;
-  agent?: AgentExploration;
-  audit?: AuditConfig;
-  isSuspectObservation?: SuspectCheck;
-  stepThumbnails?: StepThumbnailOptions;
-  onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
 }
 
 export async function explore(options: ExploreOptions): Promise<CapturedObservation[]> {
@@ -117,6 +87,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
 
     if (options.agent) {
       excludedRouteBlocked = false;
+      const recorder = createStepRecorder(options);
       const agentObservations = await runAgentExploration({
         page,
         capture: handle,
@@ -126,13 +97,21 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         storedLogin,
         authAssessed: authOutcome !== undefined,
         onAuthOutcome: options.onAuthOutcome,
-        onBeforeNavigate: options.onBeforeNavigate,
+        onBeforeNavigate: async (url) => {
+          await options.onBeforeNavigate?.(url);
+          recorder.noteDirectNavigation(url);
+        },
         onBeforeAction: options.onBeforeAction,
-        onObservation: options.onObservation,
+        onStartPage: () => recorder.start(page),
+        onObservation: async (observation, index, context) => {
+          const recordedStepCount = await recorder.flush();
+          await options.onObservation?.(observation, index, { ...context, recordedStepCount });
+        },
         stepThumbnails: options.stepThumbnails,
         readVideoOffsetMs: () => recording?.elapsedMs(),
         takeExcludedVisit,
       });
+      await recorder.finish();
       await flushLateAudit(agentObservations, handle.audit);
       return agentObservations;
     }
