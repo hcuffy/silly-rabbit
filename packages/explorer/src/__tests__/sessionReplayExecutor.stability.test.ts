@@ -137,6 +137,18 @@ describe("session replay tolerates what legitimately changes, real chromium", ()
     expect(await page.title()).toBe("");
   });
 
+  it.each([{ containerLabel: "Card [REDACTED]" }, { containerLabel: undefined }])(
+    "does not trust a test id shared by every row when the label is $containerLabel",
+    async ({ containerLabel }) => {
+      await open(`<ul><li data-testid="card-row"><button onclick="document.title='removed'">Use card</button></li></ul>`);
+
+      const result = await replay(click("Use card", { matchIndex: 1, matchCount: 2, testId: "card-row", containerLabel }));
+
+      expect(result.status).toBe("drift");
+      expect(await page.title()).toBe("");
+    },
+  );
+
   it.each([
     { from: "/list?page=1", recorded: "/list?page=2" },
     { from: "/orders/1", recorded: "/orders/2" },
