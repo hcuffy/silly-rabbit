@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { buildJudgeOptions, resolveRoutedLlm } from "./runLlm.js";
 import type { Browser, BrowserContext } from "playwright";
 import { resolveSessionReplayRunCycleFields } from "./cycleAssignment.js";
+import { startRunEvidence, type RunEvidence, type RunEvidenceDeps } from "./runEvidence.js";
 import { runSessionReplay, type SessionReplayMode } from "./sessionReplayOrchestrator.js";
 import { reserveRunSlot, trackInFlightRun } from "./orchestrator.js";
 import { resolveLoginState, type ProfileAuthenticationDeps } from "./profileAuthentication.js";
@@ -26,7 +27,7 @@ import type { SessionRecordingRepo } from "./repos/sessionRecordingRepo.js";
 import type { SessionReplayRunRepo } from "./repos/sessionReplayRunRepo.js";
 import { assertAllowedUrl, assertNotDestructive, assertNotProductionUrl, buildNavigationAllowedCheck } from "./safety.js";
 
-export interface SessionReplayRunLifecycleDeps extends ProfileAuthenticationDeps {
+export interface SessionReplayRunLifecycleDeps extends ProfileAuthenticationDeps, RunEvidenceDeps {
   sessionRecordingRepo: SessionRecordingRepo;
   sessionReplayRunRepo: SessionReplayRunRepo;
   baselineRepo: BaselineRepo;
@@ -134,6 +135,8 @@ async function executeSessionReplayRun(
   sessionReplayCancellationRegistry.set(run.id, registryEntry);
 
   let browser: Browser | undefined;
+  let context: BrowserContext | undefined;
+  let evidence: RunEvidence | undefined;
   let totals: UsageTotals = { llmCallsUsed: 0, costUsd: 0 };
   try {
     const judge = buildJudgeOptions(deps, await resolveRoutedLlm(deps, undefined));
@@ -148,12 +151,14 @@ async function executeSessionReplayRun(
     }
     registryEntry.browser = browser;
     const loginState = await resolveLoginState(deps);
-    const context = await browser.newContext(loginState ? { storageState: loginState.storageState } : {});
+    evidence = await startRunEvidence(run.id, deps);
+    context = await browser.newContext({ ...(loginState ? { storageState: loginState.storageState } : {}), ...evidence.contextOptions });
     if (deps.installRoutes) {
       await deps.installRoutes(context);
     }
 
     const page = await context.newPage();
+    evidence.trackPage(page);
     await installNavigationGuard(page, {
       isNavigationAllowed: buildNavigationAllowedCheck(deps.allowedDomains, deps.productionUrlPatterns),
     });
@@ -178,11 +183,12 @@ async function executeSessionReplayRun(
             onBeforeNavigate,
           })
         : buildNotConfiguredOutcome();
-    if (deps.loginCreds && page.url() !== sessionRecording.targetBaseUrl) {
+    if ((deps.loginCreds || loginState) && page.url() !== sessionRecording.targetBaseUrl) {
       onBeforeNavigate(sessionRecording.targetBaseUrl);
       await page.goto(sessionRecording.targetBaseUrl);
     }
     await deps.sessionReplayRunRepo.update(run.id, { authOutcome });
+    await evidence.startTrace(context);
 
     await runSessionReplay(
       { page, sessionRecording, runId: run.id },
@@ -204,6 +210,7 @@ async function executeSessionReplayRun(
         }),
         onBeforeNavigate,
         onBeforeAction,
+        readVideoOffsetMs: evidence.elapsedMs,
       },
     );
   } catch (error) {
@@ -218,6 +225,10 @@ async function executeSessionReplayRun(
     });
   } finally {
     try {
+      const files = await evidence?.finish(context);
+      if (files) {
+        await deps.sessionReplayRunRepo.update(run.id, files);
+      }
       await browser?.close();
     } finally {
       await persistUsage(run.id, totals, deps);

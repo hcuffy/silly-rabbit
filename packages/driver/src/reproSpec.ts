@@ -1,11 +1,13 @@
 import { redactUrlCredentials, type Finding } from "@silly-rabbit/shared";
 import { consoleSignature, consoleSignatureSource, httpSignature, httpSignatureSource } from "./reproSpecErrorSignature.js";
+import { reproPreamble, type ReproSetup } from "./reproSpecSetup.js";
 import { snapshotMaskSource } from "./reproSpecSnapshotMask.js";
 import { textAssertions } from "./reproSpecText.js";
 
 export interface ReproSpecInput {
   finding: Finding;
   url: string;
+  setup?: ReproSetup;
 }
 
 interface ReproBody {
@@ -73,26 +75,29 @@ function reproBody({ type, evidence }: Finding): ReproBody | undefined {
   return undefined;
 }
 
-function renderSpec({ finding, url }: ReproSpecInput): string {
+const indent = (lines: string[]): string => lines.map((line) => `  ${line}\n`).join("");
+
+function renderSpec({ finding, url, setup }: ReproSpecInput): string {
   const title = JSON.stringify(`repro: ${finding.type} on screen ${finding.screenId}`);
   const body = reproBody(finding);
+  const { declarations, fixtures, loginLines, visitLines } = reproPreamble(url, setup);
+  const signature = `async ({ ${fixtures.join(", ")} }) => {`;
+  const declared = declarations.map((block) => `\n${block}\n`).join("");
+  const usesExpect = body !== undefined || [...declarations, ...visitLines].join("\n").includes("expect");
+  const imports = `import { ${usesExpect ? "expect, test" : "test"} } from "@playwright/test";\n`;
 
   if (!body) {
-    return `import { test } from "@playwright/test";
-
-test.fixme(${title}, async ({ page }) => {
-  await page.goto(${JSON.stringify(url)});
-});
+    return `${imports}${declared}
+test.fixme(${title}, ${signature}
+${indent([...loginLines, ...visitLines])}});
 `;
   }
 
   const helpers = body.helpers ? `\n${body.helpers}` : "";
   const beforeVisit = body.beforeVisit ? `  ${body.beforeVisit}\n` : "";
-  return `import { expect, test } from "@playwright/test";
-${helpers}
-test(${title}, async ({ page }) => {
-${beforeVisit}  await page.goto(${JSON.stringify(url)});
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
+  return `${imports}${declared}${helpers}
+test(${title}, ${signature}
+${indent(loginLines)}${beforeVisit}${indent(visitLines)}  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
   ${body.assertion}
 });
 `;

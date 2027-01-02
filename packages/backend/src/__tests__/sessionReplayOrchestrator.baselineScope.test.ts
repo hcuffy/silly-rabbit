@@ -1,4 +1,5 @@
 import type { AnthropicLike } from "@silly-rabbit/engine";
+import { DISABLED_AUDIT_CONFIG } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { chromium, type Browser } from "playwright";
@@ -60,6 +61,7 @@ describe("runSessionReplay — page baselines and login identity", () => {
         allowedDomains: [new URL(url).host],
         productionUrlPatterns: [],
         loginIdentity,
+        audit: DISABLED_AUDIT_CONFIG,
       },
     );
     await page.close();

@@ -24,6 +24,9 @@ function describeStep(step: SessionRecordingStep): string {
   if (step.action === "select") {
     return `Select "${step.values?.join(", ")}" in "${target}"`;
   }
+  if (step.action === "upload") {
+    return `Upload "${step.values?.join(", ")}" to "${target}"`;
+  }
   if (step.action === "fill") {
     return `Fill "${target}" with "${step.value}"`;
   }
@@ -58,6 +61,7 @@ export function SessionReplayDetail({ runId }: { runId: string }) {
         <StatusIcon status={run.status} /> <StatusBadge status={run.status} /> — mode: {run.replayMode}
       </p>
       <p>Session: {run.sessionId}</p>
+      {run.error && <p className="form-error">{run.error}</p>}
       <p>
         Started: {formatDateTime(run.startedAt)}
         {run.completedAt && <> · Completed: {formatDateTime(run.completedAt)}</>}

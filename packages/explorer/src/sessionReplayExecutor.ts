@@ -15,13 +15,12 @@ import {
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
 import { captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle, settlePage } from "@silly-rabbit/driver";
-import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
+import { type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
-import type { Locator, Page } from "playwright";
+import type { Page } from "playwright";
 import { captureFor } from "./replayCapture.js";
-import { guardReplayElement, pressRecordedKey } from "./replayKeyPress.js";
-import { buildStepFailureFinding, describeStepSelector, recurAuditSighting, reconcileReplayFinding, type RunSighting } from "./replayFindings.js";
-import { resolveReplayLocator } from "./replayLocator.js";
+import { performStepAction } from "./replayActions.js";
+import { buildStepFailureFinding, recurAuditSighting, reconcileReplayFinding, type RunSighting } from "./replayFindings.js";
 import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 
 export { buildStepFailureFinding, reconcileReplayFinding, type RunSighting };
@@ -47,85 +46,6 @@ export interface SessionReplayStepResult {
   status: "executed" | "drift" | "error" | "skipped";
   newBaseline?: Baseline;
   findings: Finding[];
-}
-
-type GuardedStep = Pick<SessionRecordingStep, "action" | "selectorStrategy" | "role" | "accessibleName" | "cssSelector">;
-
-async function applyElementAction(locator: Locator, input: SessionReplayStepInput): Promise<void> {
-  const { step } = input;
-  if (step.action === "click") {
-    await locator.click();
-  } else if (step.action === "check") {
-    await locator.setChecked(step.value === "true");
-  } else if (step.action === "select") {
-    const values = step.values ?? [];
-    for (const value of values) {
-      await input.onBeforeAction?.({ role: "option", accessibleName: value });
-    }
-    await locator.selectOption(values);
-  } else if (step.action === "press") {
-    await pressRecordedKey(locator, step.value, input.onBeforeAction);
-  }
-}
-
-function describeUnguardable(step: GuardedStep): string {
-  return (
-    `${step.action} step has no accessible role/name to check against the destructive-action guard — ` +
-    `refusing to ${step.action} blind (${describeStepSelector(step)})`
-  );
-}
-
-async function performStepAction(input: SessionReplayStepInput): Promise<SessionReplayStepResult | undefined> {
-  const { page, step } = input;
-
-  if (step.action === "navigate") {
-    if (!step.value) {
-      return { status: "drift", findings: [buildStepFailureFinding(input, "recorded navigate step has no URL")] };
-    }
-    await input.onBeforeNavigate?.(step.value);
-    await input.onBeforeAction?.({ role: "navigation", accessibleName: "", targetUrl: step.value });
-    await page.goto(step.value);
-    return undefined;
-  }
-
-  if (step.action === "fill" && step.value === REDACTED_PASSWORD_VALUE) {
-    return { status: "skipped", findings: [] };
-  }
-
-  if (step.action === "press" && step.value === "Escape") {
-    await page.keyboard.press("Escape");
-    return undefined;
-  }
-
-  const locator = await resolveReplayLocator(page, step, input.targetTimeoutMs);
-  if (!locator) {
-    return { status: "drift", findings: [buildStepFailureFinding(input, "recorded step has no usable selector information")] };
-  }
-
-  const count = await locator.count();
-  if (count === 0) {
-    return { status: "drift", findings: [buildStepFailureFinding(input, `selector no longer resolves (${describeStepSelector(step)})`)] };
-  }
-  if (count > 1) {
-    return {
-      status: "drift",
-      findings: [buildStepFailureFinding(input, `selector resolves ambiguously, ${count} matches (${describeStepSelector(step)})`)],
-    };
-  }
-
-  if (step.action === "fill") {
-    if (step.value !== undefined) {
-      await locator.fill(step.value);
-    }
-    return undefined;
-  }
-  if (step.selectorStrategy !== "role" || !step.role || !step.accessibleName) {
-    return { status: "drift", findings: [buildStepFailureFinding(input, describeUnguardable(step))] };
-  }
-  await guardReplayElement(locator, { role: step.role, accessibleName: step.accessibleName }, input.onBeforeAction);
-  await applyElementAction(locator, input);
-
-  return undefined;
 }
 
 function memoizeByScreenId(read: SessionReplayStepInput["getBaseline"]): SessionReplayStepInput["getBaseline"] {

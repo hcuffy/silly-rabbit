@@ -65,7 +65,7 @@ async function locate(context: StepContext, request: TargetRequest, evidence: St
   return target;
 }
 
-async function guardDestructive(isAllowed: boolean, guard: () => Promise<void>): Promise<void> {
+async function guardDestructive(isAllowed: boolean, guard: () => void | Promise<void>): Promise<void> {
   if (isAllowed) {
     return;
   }
@@ -90,7 +90,7 @@ async function navigate(context: StepContext, path: string, evidence: StepEviden
   const destination = new URL(path, context.baseUrl).href;
   evidence.url = destination;
   assertDestinationIsAllowed(context, destination);
-  await guardDestructive(context.allowDestructive ?? false, async () => assertNotDestructive(toNavigationAction(destination)));
+  await guardDestructive(context.allowDestructive ?? false, () => assertNotDestructive(toNavigationAction(destination)));
   await context.page.goto(destination, { waitUntil: "load", timeout: context.navigationTimeoutMs });
 }
 

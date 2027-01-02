@@ -1,5 +1,5 @@
 import type { JudgeRunOptions } from "@silly-rabbit/engine";
-import { installMockedReplayRoute, installNavigationGuard, type ActionDescriptor } from "@silly-rabbit/driver";
+import { installMockedReplayRoute, installNavigationGuard, settlePage, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import {
   buildStepFailureFinding,
@@ -32,6 +32,7 @@ export interface SessionReplayOrchestratorDeps {
   loginIdentity?: string;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
+  readVideoOffsetMs?: () => number | undefined;
 }
 
 export interface RunSessionReplayInput {
@@ -60,6 +61,12 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
   });
   if (replayMode === "mocked") {
     await installMockedReplayRoute(page, sessionRecording.networkCaptures ?? []);
+  }
+
+  if (page.url() === "about:blank" && sessionRecording.steps[0]?.action !== "navigate") {
+    await deps.onBeforeNavigate?.(sessionRecording.targetBaseUrl);
+    await page.goto(sessionRecording.targetBaseUrl);
+    await settlePage(page);
   }
 
   const getBaseline = async (screenId: string) => (await deps.baselineRepo.getByScreenIds([screenId]))[0];
@@ -103,6 +110,7 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       onBeforeAction: deps.onBeforeAction,
     };
 
+    const videoOffsetMs = deps.readVideoOffsetMs?.();
     let result: SessionReplayStepResult;
     try {
       result = await executeSessionReplayStep(stepInput);
@@ -126,7 +134,8 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
       await deps.baselineRepo.upsert(result.newBaseline);
     }
     for (const finding of result.findings) {
-      const findingWithReplayMode: Finding = finding.status === "DISMISSED" ? finding : { ...finding, replayMode };
+      const video = videoOffsetMs === undefined ? {} : { videoRunId: runId, videoOffsetMs };
+      const findingWithReplayMode: Finding = finding.status === "DISMISSED" ? finding : { ...finding, ...video, replayMode };
       findings.push(await deps.findingRepo.upsert(findingWithReplayMode));
     }
 
@@ -143,7 +152,12 @@ export async function runSessionReplay(input: RunSessionReplayInput, deps: Sessi
   if (await isCancelled()) {
     return { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped, findings };
   }
-  await deps.sessionReplayRunRepo.update(runId, { status: "COMPLETED", completedAt: new Date() });
+  const failedSteps = stepsDrifted + stepsErrored;
+  await deps.sessionReplayRunRepo.update(runId, {
+    status: failedSteps > 0 ? "FAILED" : "COMPLETED",
+    completedAt: new Date(),
+    ...(failedSteps > 0 ? { error: `${stepsDrifted} step(s) drifted and ${stepsErrored} step(s) errored` } : {}),
+  });
 
   return { stepsExecuted, stepsDrifted, stepsErrored, stepsSkipped, findings };
 }

@@ -49,6 +49,8 @@ export const FindingSchema = z.object({
   }),
   dedupKey: z.string(),
   status: z.enum(["NEW", "RECURRING", "RESOLVED", "DISMISSED"]),
+  videoRunId: z.string().optional(),
+  videoOffsetMs: z.number().int().nonnegative().optional(),
   reproSpecPath: z.string().optional(),
   screenshotPath: z.string().optional(),
   beforeScreenshotPath: z.string().optional(),

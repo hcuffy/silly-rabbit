@@ -139,6 +139,6 @@ describe("runExplorerTestRun — accessibility (real chromium + Mongo)", () => {
     expect(partial.finding.audit?.elements).toHaveLength(2);
 
     const complete = await explore(body(2));
-    expect(complete.finding).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+    expect(complete.finding).toMatchObject({ status: "RECURRING", verdict: "REGRESSION" });
   }, 90_000);
 });

@@ -19,6 +19,8 @@ export const SessionReplayRunSchema = z.object({
   llmCallsUsed: z.number().int().min(0).default(0),
   costUsd: z.number().min(0).default(0),
   error: z.string().optional(),
+  hasVideo: z.boolean().optional(),
+  hasTrace: z.boolean().optional(),
   cycleId: z.string().uuid().optional(),
   replayRunNumber: z.number().int().min(1).optional(),
   authOutcome: AuthOutcomeSchema.optional(),

@@ -47,7 +47,7 @@ export class RunRepo {
     const filter = pagination.cycleId ? { cycleId: pagination.cycleId } : {};
     const [documents, total] = await Promise.all([
       this.collection
-        .find(filter, { projection: { steps: 0 } })
+        .find(filter, { projection: { steps: 0, recordedSteps: 0 } })
         .sort({ startedAt: -1 })
         .skip(pagination.offset)
         .limit(pagination.limit)

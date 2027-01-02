@@ -37,6 +37,7 @@ export interface ExplorerOrchestratorDeps {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
   onBeforeRollbackDelete?: (action: ActionDescriptor, verifiedMarkerMatch: boolean) => Promise<void> | void;
+  readVideoOffsetMs?: () => number | undefined;
 }
 
 export interface RunExplorerTestRunInput {
@@ -93,6 +94,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
   };
   const isCancelled = (): boolean => deps.isCancelled?.() === true;
 
+  let videoOffsetMs: number | undefined;
   const recordFinding = async (finding: Finding, screenshotBuffer?: Buffer, beforeScreenshotBuffer?: Buffer): Promise<void> => {
     const [existing] = await deps.findingRepo.findByDedupKeys([finding.dedupKey]);
     let findingToPersist = existing
@@ -108,6 +110,10 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     if (findingToPersist.status === "DISMISSED") {
       await persistFinding(findingToPersist);
       return;
+    }
+
+    if (videoOffsetMs !== undefined) {
+      findingToPersist = { ...findingToPersist, videoRunId: runId, videoOffsetMs };
     }
 
     if (screenshotBuffer) {
@@ -151,6 +157,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
     if (isCancelled()) {
       break;
     }
+    videoOffsetMs = deps.readVideoOffsetMs?.();
     try {
       const happyResult = await executeHappyPathCheck({
         page,
@@ -193,6 +200,7 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
       break;
     }
 
+    videoOffsetMs = deps.readVideoOffsetMs?.();
     try {
       const boundaryResult = await executeBoundaryCheck({
         page,

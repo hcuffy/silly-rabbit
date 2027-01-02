@@ -12,6 +12,7 @@ export * from "./schemas/testPillar.js";
 export * from "./schemas/authProfileCapture.js";
 export * from "./schemas/authProfileName.js";
 export * from "./schemas/runMode.js";
+export * from "./schemas/recordedLogin.js";
 export * from "./schemas/runStep.js";
 export * from "./explorerRun.js";
 export * from "./schemas/appMap.js";

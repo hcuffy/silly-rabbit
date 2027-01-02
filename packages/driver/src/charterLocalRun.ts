@@ -208,6 +208,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
 
     const urlByScreenId = new Map(observations.map((observation) => [deriveScreenId(observation).screenId, observation.url]));
     const reproSpecPaths: string[] = [];
+    const reproSetup = { baseUrl, login: loginCreds, usesStoredLogin: loginCreds === undefined && storageState !== undefined };
     for (const finding of output.findings) {
       if (finding.verdict !== "REGRESSION") {
         continue;
@@ -218,7 +219,7 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       }
       await mkdir(outputDirectory, { recursive: true });
       const specPath = join(outputDirectory, `${finding.id}.spec.ts`);
-      await writeFile(specPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url) }), "utf8");
+      await writeFile(specPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url), setup: reproSetup }), "utf8");
       reproSpecPaths.push(specPath);
     }
 

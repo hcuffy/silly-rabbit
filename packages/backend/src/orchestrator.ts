@@ -1,4 +1,4 @@
-import { deriveScreenId, NoProviderConfiguredError, originOf, runEngineLoop, type CapturedObservation, type RoutedLlm } from "@silly-rabbit/engine";
+import { NoProviderConfiguredError, originOf, runEngineLoop, type CapturedObservation, type RoutedLlm } from "@silly-rabbit/engine";
 import { extractAuthOutcome, getTriggeredBy, launchChromium, type CharterNavConfig, type LoginCreds } from "@silly-rabbit/driver";
 import {
   DEFAULT_RUN_MODE,
@@ -27,9 +27,9 @@ import type { AppMapRepo } from "./repos/appMapRepo.js";
 import type { BaselineRepo } from "./repos/baselineRepo.js";
 import type { CycleRepo } from "./repos/cycleRepo.js";
 import type { FindingRepo } from "./repos/findingRepo.js";
-import { attachBaselineScreenshots, attachReproSpecs, attachScreenshots, type ScreenInfo } from "./runArtifacts.js";
+import { attachBaselineScreenshots, attachReproSpecs, buildScreens, attachScreenshots, loadRunBaselines } from "./runArtifacts.js";
 import { reserveRunSlot, trackInFlightRun } from "./runConcurrency.js";
-import { exploreForRun, resolveRunAudit, type RunExecutionScope } from "./runExploration.js";
+import { exploreForRun, resolveRunAudit, type RunExecutionScope, type ReproTrail } from "./runExploration.js";
 import {
   buildAgentRun,
   buildJudgeOptions,
@@ -224,8 +224,9 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
     registryEntry.browser = browser;
 
     let observations: CapturedObservation[];
+    const trail: ReproTrail = { steps: [], stepCounts: [] };
     try {
-      observations = await exploreForRun({ run, deps, scope, browser, loginState, agent: agent?.exploration });
+      observations = await exploreForRun({ run, deps, scope, browser, loginState, agent: agent?.exploration, trail });
     } finally {
       await browser.close();
     }
@@ -234,13 +235,12 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
     }
 
     await deps.runRepo.updateStatus(run.id, { phase: "JUDGING" });
-    const screens: ScreenInfo[] = observations.map((observation) => ({ observation, ...deriveScreenId(observation) }));
+    const screens = buildScreens(observations, { run, login: deps.loginCreds, loginState, trail });
     const screenIds = screens.map((screen) => screen.screenId);
 
     const origins = [...new Set(observations.map((observation) => originOf(observation.url)))];
-    const [screenBaselines, pageBaselines, existingFindings] = await Promise.all([
-      deps.baselineRepo.getByScreenIds(screenIds),
-      deps.baselineRepo.getByPageIds(observations.map((observation) => deriveScreenId(observation).pageId)),
+    const [existingBaselines, existingFindings] = await Promise.all([
+      loadRunBaselines(deps.baselineRepo, screens),
       deps.findingRepo.findForScreensAndAuditOrigins(screenIds, origins),
     ]);
 
@@ -249,7 +249,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       charter: run.charter,
       mode: run.mode,
       observations,
-      existingBaselines: [...screenBaselines, ...pageBaselines],
+      existingBaselines,
       existingFindings,
       audit: resolveRunAudit(deps),
       judge: buildJudgeOptions(deps, routed, buildRunJudgeVideoSource(run, deps)),

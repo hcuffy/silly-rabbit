@@ -1,8 +1,10 @@
-import { generateReproSpec } from "@silly-rabbit/driver";
-import { deriveFingerprint, isSameState, redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
-import type { Baseline, Finding } from "@silly-rabbit/shared";
+import { generateReproSpec, type LoginCreds, type ReproSetup } from "@silly-rabbit/driver";
+import { deriveFingerprint, deriveScreenId, isSameState, redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
+import type { Baseline, Finding, Run } from "@silly-rabbit/shared";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { BaselineRepo } from "./repos/baselineRepo.js";
+import type { ReproTrail } from "./runExploration.js";
 import { enforceScreenshotStorageCap } from "./screenshotRetention.js";
 
 export const BASELINE_SCREENSHOT_PREFIX = "baseline-";
@@ -12,6 +14,7 @@ export interface ScreenInfo {
   screenId: string;
   normalizedUrl: string;
   headingAnchor: string;
+  setup?: ReproSetup;
 }
 
 export interface ScreenshotStorageOptions {
@@ -19,8 +22,37 @@ export interface ScreenshotStorageOptions {
   screenshotStorageCapBytes: number;
 }
 
+export interface ScreenSetupSource {
+  run: Pick<Run, "targetBaseUrl">;
+  login?: LoginCreds;
+  loginState?: unknown;
+  trail: ReproTrail;
+}
+
+export function buildScreens(observations: CapturedObservation[], source: ScreenSetupSource): ScreenInfo[] {
+  const { run, login, loginState, trail } = source;
+  return observations.map((observation, index) => ({
+    observation,
+    ...deriveScreenId(observation),
+    setup: {
+      baseUrl: redactSensitiveQueryValues(run.targetBaseUrl),
+      login,
+      usesStoredLogin: login === undefined && loginState !== undefined,
+      steps: trail.steps.slice(0, trail.stepCounts[index] ?? 0),
+    },
+  }));
+}
+
+export async function loadRunBaselines(baselineRepo: BaselineRepo, screens: ScreenInfo[]): Promise<Baseline[]> {
+  const [screenBaselines, pageBaselines] = await Promise.all([
+    baselineRepo.getByScreenIds(screens.map((screen) => screen.screenId)),
+    baselineRepo.getByPageIds(screens.map((screen) => deriveScreenId(screen.observation).pageId)),
+  ]);
+  return [...screenBaselines, ...pageBaselines];
+}
+
 export async function attachReproSpecs(findings: Finding[], screens: ScreenInfo[], reproSpecDirectory: string): Promise<Finding[]> {
-  const urlByScreenId = new Map(screens.map((screen) => [screen.screenId, screen.observation.url]));
+  const screenById = new Map(screens.map((screen) => [screen.screenId, screen]));
   const result: Finding[] = [];
 
   for (const finding of findings) {
@@ -28,7 +60,8 @@ export async function attachReproSpecs(findings: Finding[], screens: ScreenInfo[
       result.push(finding);
       continue;
     }
-    const url = urlByScreenId.get(finding.screenId);
+    const screen = screenById.get(finding.screenId);
+    const url = screen?.observation.url;
     if (!url) {
       result.push(finding);
       continue;
@@ -36,7 +69,7 @@ export async function attachReproSpecs(findings: Finding[], screens: ScreenInfo[
 
     await mkdir(reproSpecDirectory, { recursive: true });
     const reproSpecPath = join(reproSpecDirectory, `${finding.id}.spec.ts`);
-    await writeFile(reproSpecPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url) }), "utf8");
+    await writeFile(reproSpecPath, generateReproSpec({ finding, url: redactSensitiveQueryValues(url), setup: screen.setup }), "utf8");
     result.push({ ...finding, reproSpecPath });
   }
 
