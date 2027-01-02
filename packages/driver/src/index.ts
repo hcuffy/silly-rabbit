@@ -83,6 +83,9 @@ export {
 export type { DiscoveredRunFile, LoadedRunFile } from "./runFiles.js";
 export * from "./ownerProcess.js";
 export { describeCapturedLoginProblem } from "./loginCaptureVerification.js";
+export { exactName, looseName } from "./exactLocator.js";
+export { captureConfirmed } from "./confirmCapture.js";
+export type { SuspectCheck } from "./confirmCapture.js";
 export { exportSessionToPlaywrightSpec } from "./playwrightExport/sessionSpec.js";
 export { exportTestToPlaywrightSpec } from "./playwrightExport/testSpec.js";
 export type { ExportableSession, ExportableSessionStep } from "./playwrightExport/types.js";

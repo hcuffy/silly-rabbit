@@ -178,6 +178,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
           triggeredBy: getTriggeredBy(),
           newBaselines: result.newBaselines,
           findings: result.findings,
+          flakyScreenIds: result.flakyScreenIds,
           reproSpecPaths: result.reproSpecPaths,
           videoPath: result.videoPath,
         },

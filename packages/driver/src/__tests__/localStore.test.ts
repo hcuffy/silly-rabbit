@@ -37,6 +37,7 @@ describe("applyEngineOutput (CLI/test-only convenience persistence, not Mongo)",
     const updated = applyEngineOutput(store, {
       baselines: [fabricateBaseline()],
       findings: [fabricateFinding({ status: "RECURRING", verdict: "KNOWN" })],
+      flakyScreenIds: [],
       llmCallsUsed: 0,
       costUsd: 0,
     });

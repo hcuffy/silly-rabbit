@@ -3,7 +3,7 @@ import { attachCapture, captureObservation, type ActionDescriptor } from "@silly
 import type { Check, CheckOutcome, Finding, ResearchInventory, SectionElement } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
-import { fillElement } from "./fillElement.js";
+import { fillElement, locateByName } from "./fillElement.js";
 import { buildDedupSignature } from "./dedupSignature.js";
 import type { RollbackOptions } from "./rollback.js";
 import { cleanUpTestRecord, planTestRecordCleanup } from "./testRecordCleanup.js";
@@ -108,7 +108,7 @@ export async function performResolvedActionClick(
     return;
   }
   const actionButton = buttonResolution.element;
-  const buttonLocator = page.getByRole(actionButton.role as PlaywrightRole, { name: actionButton.accessibleName });
+  const buttonLocator = locateByName(page, actionButton.role as PlaywrightRole, actionButton.accessibleName);
 
   const formActionUrl = await resolveFormActionUrl(page, buttonLocator);
   if (formActionUrl) {

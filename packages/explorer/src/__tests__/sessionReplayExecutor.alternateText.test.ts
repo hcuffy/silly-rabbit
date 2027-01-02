@@ -1,7 +1,7 @@
 import type { AnthropicLike } from "@silly-rabbit/engine";
 import type { Baseline, SessionRecordingStep } from "@silly-rabbit/shared";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { executeSessionReplayStep, type SessionReplayStepResult } from "../sessionReplayExecutor.js";
 
 const STEP: SessionRecordingStep = { action: "click", selectorStrategy: "role", role: "button", accessibleName: "Refresh", timestampOffsetMs: 0 };
@@ -54,6 +54,17 @@ describe("executeSessionReplayStep — visible text on alternate states, real ch
     expect(findings).toHaveLength(1);
     expect(findings[0]?.evidence.ariaSnapshotBefore).toBe(textSnapshot);
     expect(findings[0]?.evidence.ariaSnapshot).toContain("Payment failed");
+  });
+
+  it("learns a new state of a screen learned in this run without retrying it", async () => {
+    const primary = (await replay("<h1>Order</h1>")).newBaseline!;
+    const wait = vi.spyOn(page, "waitForTimeout");
+
+    const result = await replay("<p>Order confirmed</p>", primary);
+
+    expect(wait).not.toHaveBeenCalled();
+    expect(result.newBaseline?.alternateStates).toHaveLength(1);
+    wait.mockRestore();
   });
 
   it("flags a changed title of a known named dialog", async () => {

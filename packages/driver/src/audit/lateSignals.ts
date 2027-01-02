@@ -5,7 +5,7 @@ function definedOnly(sample: PagePerformanceSample): Partial<PagePerformanceSamp
   return Object.fromEntries(Object.entries(sample).filter(([, value]) => value !== undefined));
 }
 
-function mergeSamples(earlier: PagePerformanceSample, later: PagePerformanceSample): PagePerformanceSample {
+export function mergeSamples(earlier: PagePerformanceSample, later: PagePerformanceSample): PagePerformanceSample {
   return {
     ...definedOnly(later),
     ...definedOnly(earlier),

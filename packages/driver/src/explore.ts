@@ -14,11 +14,13 @@ import type { ObservationContext } from "./agent/agentSession.js";
 import { attachAudit } from "./audit/auditHandle.js";
 import { flushLateAudit } from "./audit/lateSignals.js";
 import { attachCapture, captureObservation } from "./capture.js";
+import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
 import type { CharterNavConfig } from "./charter.js";
 import { resolveExplorationPlan } from "./explorationPlan.js";
 import type { LoginCreds } from "./login.js";
 import { installNavigationGuard, type NavigationGuardOptions } from "./navigationGuard.js";
 import { isRouteExcluded } from "./routeScope.js";
+import { buildRouteNavigationCheck } from "./routeNavigationCheck.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
 import { closeContextAndFinalizeVideo, startVideoRecording, type VideoRecordingRequest } from "./videoRecording.js";
 import { settlePage } from "./settlePage.js";
@@ -55,25 +57,9 @@ export interface ExploreOptions {
   recordVideo?: VideoRecordingRequest;
   agent?: AgentExploration;
   audit?: AuditConfig;
+  isSuspectObservation?: SuspectCheck;
   stepThumbnails?: StepThumbnailOptions;
   onObservation?: (observation: CapturedObservation, index: number, context: ObservationContext) => Promise<void> | void;
-}
-
-function buildNavigationCheck(
-  options: ExploreOptions,
-  onExcludedRouteBlocked: () => void,
-): NavigationGuardOptions["isNavigationAllowed"] | undefined {
-  const excludePatterns = options.routes?.exclude;
-  if (!options.isNavigationAllowed && (!excludePatterns || excludePatterns.length === 0)) {
-    return undefined;
-  }
-  return (url) => {
-    if (isRouteExcluded(url, excludePatterns)) {
-      onExcludedRouteBlocked();
-      return { allowed: false, reason: `route excluded by routes.exclude: ${url}` };
-    }
-    return options.isNavigationAllowed?.(url) ?? { allowed: true };
-  };
 }
 
 export async function explore(options: ExploreOptions): Promise<CapturedObservation[]> {
@@ -106,7 +92,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     const page = await context.newPage();
     recording?.trackPage(page);
     let excludedRouteBlocked = false;
-    const isNavigationAllowed = buildNavigationCheck(options, () => {
+    const isNavigationAllowed = buildRouteNavigationCheck(options, () => {
       excludedRouteBlocked = true;
     });
     if (isNavigationAllowed) {
@@ -168,6 +154,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       handle.reset();
       let requestedUrl: string | undefined;
       let responseStatus: number | undefined;
+      let recoveredNavigation = false;
       excludedRouteBlocked = false;
       if (step.kind === "navigate") {
         requestedUrl = `${options.baseUrl}${step.path}`;
@@ -176,8 +163,14 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         }
         await options.onBeforeNavigate?.(requestedUrl);
         try {
-          const response = await navigateForAuthentication({ page, url: requestedUrl, storedLogin });
-          responseStatus = response?.status();
+          const navigation = { page, url: requestedUrl, storedLogin };
+          const { result, recovered } = await retryOnce({
+            page,
+            attempt: () => navigateForAuthentication(navigation),
+            isFinal: (error) => excludedRouteBlocked || error instanceof AuthenticationFailedError,
+          });
+          recoveredNavigation = recovered;
+          responseStatus = result?.status();
         } catch (error) {
           if (!excludedRouteBlocked) {
             noteRouteFailure({ url: requestedUrl, error, videoOffsetMs });
@@ -222,7 +215,13 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         authOutcome = await assessPageAuthentication(assessment);
         await options.onAuthOutcome?.(authOutcome);
       }
-      const observation = await captureObservation(page, handle);
+      const captured = await captureConfirmed({
+        page,
+        capture: () => captureObservation(page, handle),
+        isSuspect: options.isSuspectObservation,
+        canReload: step.kind === "navigate",
+      });
+      const observation = recoveredNavigation ? { ...captured, flaky: true } : captured;
       const wantsThumbnail = observations.length < (options.stepThumbnails?.maxCount ?? 0);
       const thumbnail = wantsThumbnail ? await captureStepThumbnail(page) : undefined;
       observations.push(observation);

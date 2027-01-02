@@ -8,7 +8,10 @@ describe("applyEngineOutput baselines", () => {
   it("replaces a stored baseline when the run returns an updated one", () => {
     const updated: Baseline = { ...baseline, alternateStates: [{ fingerprint: "b", ariaSnapshotMasked: "- dialog" }] };
 
-    const store = applyEngineOutput({ baselines: [baseline], findings: [] }, { baselines: [updated], findings: [], llmCallsUsed: 0, costUsd: 0 });
+    const store = applyEngineOutput(
+      { baselines: [baseline], findings: [] },
+      { baselines: [updated], flakyScreenIds: [], findings: [], llmCallsUsed: 0, costUsd: 0 },
+    );
 
     expect(store.baselines).toEqual([updated]);
   });
