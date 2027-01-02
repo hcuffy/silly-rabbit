@@ -87,6 +87,9 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
     if (node instanceof Text) {
       return node.data;
     }
+    if (node instanceof HTMLBRElement) {
+      return " ";
+    }
     if (!(node instanceof Element) || node.getAttribute("aria-hidden") === "true") {
       return "";
     }

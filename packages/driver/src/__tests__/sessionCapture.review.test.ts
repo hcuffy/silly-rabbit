@@ -37,6 +37,9 @@ const HEADING_PAGES: Record<string, string> = {
   "/hidden-span": opener(`<h1>Order placed <span aria-hidden="true">icon</span></h1>`),
   "/divs": opener(`<h1><div>Hello</div><div>World</div></h1>`),
   "/labelled": opener(`<h1 aria-label="Main title">Welcome</h1>`),
+  "/icon-font": opener(`<style>.fa::before { content: "\\f007"; }</style><h1><i class="fa"></i> Customers</h1>`),
+  "/generated": opener(`<style>h1::before { content: "★ "; }</style><h1>Customers</h1>`),
+  "/line-break": opener(`<h1>Hello<br>World</h1>`),
 };
 
 const SHADOW_REVEAL = page(`<div id="host"></div>

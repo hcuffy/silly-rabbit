@@ -11,7 +11,7 @@ export function createOutcomeWriter(lastOutcomeIndex: number): (input: OutcomeAs
   const asserted = new Set<string>();
   return ({ outcome, scope, index }) => {
     const targets = [
-      ...outcome.headings.map((heading) => `${scope}.getByRole("heading", { name: ${literal(heading)}, exact: true })`),
+      ...outcome.headings.map((heading) => `${scope}.getByRole("heading", { name: ${literal(heading)} })`),
       ...outcome.texts.map((text) => `${scope}.getByText(${literal(text)}, { exact: true })`),
     ].filter((target) => !asserted.has(target));
     targets.forEach((target) => asserted.add(target));
