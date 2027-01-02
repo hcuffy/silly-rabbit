@@ -105,7 +105,8 @@ export async function attachSessionCapture(
   const recordOutcome = (source: Page, event: OutcomeEvent): void => {
     const { headings, texts, hasAlert, frameSelectors } = event;
     const lastStep = steps.at(-1);
-    if (lastStep && (lastStep.pageIndex ?? 0) === Math.max(openPages.indexOf(source), 0)) {
+    const isSamePage = (lastStep?.pageIndex ?? 0) === Math.max(openPages.indexOf(source), 0);
+    if (lastStep && isSamePage && lastStep.frameSelectors?.join() === frameSelectors?.join()) {
       lastStep.outcome = { headings, texts, hasAlert, ...(frameSelectors ? { frameSelectors } : {}) };
     }
   };
@@ -120,7 +121,7 @@ export async function attachSessionCapture(
       return;
     }
     const pageIndex = openPages.push(watched) - 1;
-    let hasSkippedInitialNavigation = false;
+    let hasSkippedInitialNavigation = watched === page && page.url() !== "about:blank";
     watched.on("framenavigated", (frame) => {
       if (frame !== watched.mainFrame()) {
         return;

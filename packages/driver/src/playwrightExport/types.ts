@@ -20,4 +20,5 @@ export interface SpecSource {
   baseOrigin: string;
   fixtures: string[];
   body: string[];
+  declarations?: string[];
 }

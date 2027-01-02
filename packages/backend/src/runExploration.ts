@@ -1,4 +1,4 @@
-import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
+import { explore, toRecordedLogin, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
 import { deriveScreenId, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
 import {
@@ -94,7 +94,8 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
       if (trail) {
         trail.steps = steps;
       }
-      await deps.runRepo.updateStatus(run.id, { recordedSteps: steps });
+      const recordedLogin = toRecordedLogin(deps.loginCreds, loginState !== undefined);
+      await deps.runRepo.updateStatus(run.id, { recordedSteps: steps, recordedLogin });
     },
     onBeforeNavigate: (url) => {
       assertAllowedUrl(url, deps.allowedDomains);

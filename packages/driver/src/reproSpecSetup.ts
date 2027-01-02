@@ -5,6 +5,8 @@ import { sessionBody } from "./playwrightExport/sessionSpec.js";
 
 export type ReproLogin = Pick<LoginCreds, "loginUrl" | "emailSelector" | "passwordSelector" | "submitSelector" | "nextSelector">;
 
+export const STORED_LOGIN_DECLARATION = "test.use({ storageState: process.env.TEST_STORAGE_STATE });";
+
 export interface ReproSetup {
   baseUrl: string;
   login?: ReproLogin;
@@ -19,7 +21,7 @@ export interface ReproPreamble {
   visitLines: string[];
 }
 
-function loginLines(login: ReproLogin): string[] {
+export function loginLines(login: ReproLogin): string[] {
   const { loginUrl, emailSelector, passwordSelector, submitSelector, nextSelector } = login;
   return [
     `await page.goto(${literal(loginUrl)});`,
@@ -32,7 +34,7 @@ function loginLines(login: ReproLogin): string[] {
 
 export function reproPreamble(url: string, setup: ReproSetup | undefined): ReproPreamble {
   const login = setup?.login ? loginLines(setup.login) : [];
-  const storedLogin = setup?.usesStoredLogin ? ["test.use({ storageState: process.env.TEST_STORAGE_STATE });"] : [];
+  const storedLogin = setup?.usesStoredLogin ? [STORED_LOGIN_DECLARATION] : [];
   const replay = setup?.steps?.length ? sessionBody({ targetBaseUrl: setup.baseUrl, steps: setup.steps }, { assertOutcomes: false }) : undefined;
   const visitLines = replay?.body ?? [`await page.goto(${JSON.stringify(url)});`];
   return {

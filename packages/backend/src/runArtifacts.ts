@@ -34,7 +34,7 @@ export function buildScreens(observations: CapturedObservation[], source: Screen
     observation,
     ...deriveScreenId(observation),
     setup: {
-      baseUrl: run.targetBaseUrl,
+      baseUrl: redactSensitiveQueryValues(run.targetBaseUrl),
       login,
       usesStoredLogin: login === undefined && loginState !== undefined,
       steps: trail.steps.slice(0, trail.stepCounts[index] ?? 0),

@@ -1,6 +1,9 @@
 import type { NavMapRepo } from "./repos/navMapRepo.js";
 
-type NavMapEntryKey = { role: Parameters<NavMapRepo["updateEntryVerification"]>[1]; label: string };
+interface NavMapEntryKey {
+  role: Parameters<NavMapRepo["updateEntryVerification"]>[1];
+  label: string;
+}
 
 export function buildNavMapCallbacks(navMapRepo: NavMapRepo | undefined, baseUrl: string) {
   if (!navMapRepo) {

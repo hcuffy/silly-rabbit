@@ -28,6 +28,31 @@ export const installPageListeners = (bindingName: string): void => {
 
   let isImplicitSubmissionPending = false;
 
+  const shadowRoots = new Set<ShadowRoot>();
+
+  const watchShadowRoot = (root: ShadowRoot): void => {
+    if (!shadowRoots.has(root)) {
+      shadowRoots.add(root);
+      root.addEventListener("change", (domEvent) => reportChange(domEvent), true);
+    }
+  };
+
+  const scanForPasswordFields = (domEvent: Event): void => {
+    for (const node of domEvent.composedPath()) {
+      if (node instanceof ShadowRoot) {
+        watchShadowRoot(node);
+      }
+    }
+    dom.rememberPasswordFields(document);
+    for (const root of shadowRoots) {
+      dom.rememberPasswordFields(root);
+    }
+  };
+
+  for (const type of ["pointerdown", "mousedown", "keydown", "focusin", "click"]) {
+    window.addEventListener(type, scanForPasswordFields, true);
+  }
+
   window.addEventListener(
     "keydown",
     (domEvent) => {
@@ -56,15 +81,10 @@ export const installPageListeners = (bindingName: string): void => {
   window.addEventListener(
     "click",
     (domEvent) => {
-      dom.rememberPasswordFields(document);
       const target = dom.interactiveTargetFor(domEvent);
       const isImplicitSubmissionClick = isImplicitSubmissionPending && domEvent.detail === 0;
       if (!target || isImplicitSubmissionClick || dom.isChangeRecorded(target)) {
         return;
-      }
-      const root = target.getRootNode();
-      if (root instanceof ShadowRoot) {
-        dom.rememberPasswordFields(root);
       }
       const selector = dom.describeSelector(target);
       if (selector.selectorStrategy === "css" && editingHostFor(target)) {
@@ -123,26 +143,6 @@ export const installPageListeners = (bindingName: string): void => {
   };
 
   window.addEventListener("change", reportChange, true);
-
-  const watchedShadowRoots = new WeakSet<ShadowRoot>();
-  const watchShadowRoot = (root: ShadowRoot): void => {
-    if (!watchedShadowRoots.has(root)) {
-      watchedShadowRoots.add(root);
-      root.addEventListener("change", reportChange, true);
-    }
-  };
-
-  window.addEventListener(
-    "focusin",
-    (domEvent) => {
-      for (const node of domEvent.composedPath()) {
-        if (node instanceof ShadowRoot) {
-          watchShadowRoot(node);
-        }
-      }
-    },
-    true,
-  );
 
   const attachShadow: (this: Element, init: ShadowRootInit) => ShadowRoot = Reflect.get(Element.prototype, "attachShadow");
   Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit): ShadowRoot {

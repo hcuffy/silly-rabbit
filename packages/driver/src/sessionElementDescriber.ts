@@ -219,6 +219,7 @@ export const installElementDescriber = (sensitiveFieldPattern: string): void => 
   };
 
   (globalThis as unknown as { __sillyRabbitDom: unknown }).__sillyRabbitDom = {
+    accessibleNameFor,
     cssSelectorFor,
     deepTarget,
     describeSelector,

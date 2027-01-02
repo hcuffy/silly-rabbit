@@ -1,6 +1,7 @@
 export type ElementSelector = { selectorStrategy: "role"; role: string; accessibleName: string } | { selectorStrategy: "css"; cssSelector: string };
 
 export interface ElementDescriber {
+  accessibleNameFor: (element: Element) => string;
   cssSelectorFor: (element: Element) => string;
   deepTarget: (domEvent: Event) => Element | undefined;
   describeSelector: (element: Element) => ElementSelector;

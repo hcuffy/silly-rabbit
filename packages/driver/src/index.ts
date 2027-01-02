@@ -87,6 +87,7 @@ export { describeCapturedLoginProblem } from "./loginCaptureVerification.js";
 export { exactName, looseName } from "./exactLocator.js";
 export { captureConfirmed } from "./confirmCapture.js";
 export type { SuspectCheck } from "./confirmCapture.js";
+export { redactNavigationSteps, toRecordedLogin } from "./recordedRun.js";
 export { attachSessionCapture } from "./sessionCapture.js";
 export type { SessionCaptureHandle } from "./sessionCapture.js";
 export { exportRunToPlaywrightSpec, type ExportableRun } from "./playwrightExport/runSpec.js";

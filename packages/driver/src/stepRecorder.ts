@@ -1,5 +1,6 @@
 import type { SessionRecordingStep } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
+import { redactNavigationSteps } from "./recordedRun.js";
 import { attachSessionCapture, type SessionCaptureHandle } from "./sessionCapture.js";
 
 export interface StepRecorder {
@@ -30,7 +31,7 @@ export function createStepRecorder({ baseUrl, onRecordedSteps }: StepRecorderOpt
     flush,
     finish: async () => {
       await flush();
-      await onRecordedSteps?.(capture?.getSteps() ?? []);
+      await onRecordedSteps?.(redactNavigationSteps(capture?.getSteps() ?? []));
     },
   };
 }

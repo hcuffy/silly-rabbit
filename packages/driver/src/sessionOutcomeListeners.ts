@@ -9,22 +9,23 @@ export const installOutcomeListeners = (bindingName: string): void => {
   const isVisible = (element: Element): boolean =>
     element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && element.getClientRects().length > 0;
 
-  const stableText = (element: Element): string | undefined => {
-    const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
-    return text.length >= 3 && text.length <= 80 && !/\d/.test(text) && isVisible(element) ? text : undefined;
-  };
-
-  const collect = (selector: string, accept: (element: Element) => boolean): string[] => {
+  const stableTexts = (selector: string, accept: (element: Element) => boolean, read: (element: Element) => string): string[] => {
     const texts = Array.from(document.querySelectorAll(selector))
-      .filter(accept)
-      .flatMap((element) => stableText(element) ?? []);
+      .filter((element) => accept(element) && isVisible(element))
+      .map((element) => read(element).replace(/\s+/g, " ").trim())
+      .filter((text) => text.length >= 3 && text.length <= 80 && !/\d/.test(text));
     return [...new Set(texts)];
   };
 
-  const headingsNow = (): string[] => collect("h1, h2, h3, h4, h5, h6, [role='heading']", () => true);
+  const headingsNow = (): string[] =>
+    stableTexts("h1, h2, h3, h4, h5, h6, [role='heading']", (element) => !element.closest("[aria-hidden='true']"), dom.accessibleNameFor);
 
   const textsNow = (): string[] =>
-    collect("body *", (element) => element.children.length === 0 && !element.closest(IGNORED_CONTAINERS) && !element.closest("button, a, label"));
+    stableTexts(
+      "body *",
+      (element) => element.children.length === 0 && !element.closest(IGNORED_CONTAINERS) && !element.closest("button, a, label"),
+      (element) => element.textContent ?? "",
+    );
 
   let textsBeforeAction = new Set<string>();
   let pending: ReturnType<typeof setTimeout> | undefined;

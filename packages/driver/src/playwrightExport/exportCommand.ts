@@ -37,7 +37,9 @@ async function loadStoredSource(id: string, mongoUri: string): Promise<StoredSou
     if (!run) {
       throw new Error(`no session recording or run with id ${id}`);
     }
-    const failedChecks = await mongoConnection.db.collection("findings").countDocuments({ runId: id, type: "BEHAVIOR_CHECK_FAILED" });
+    const failedChecks = await mongoConnection.db
+      .collection("findings")
+      .countDocuments({ $or: [{ runId: id }, { runIds: id }], type: "BEHAVIOR_CHECK_FAILED" });
     return { run: { ...run, id, hasFailedChecks: failedChecks > 0 } };
   } finally {
     await closeMongo(mongoConnection);

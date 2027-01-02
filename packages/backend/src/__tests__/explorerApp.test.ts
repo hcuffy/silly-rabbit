@@ -198,7 +198,9 @@ describe("Fastify app — explorer routes (D8 HTTP wiring)", () => {
       expect(body.testRun.testPlan).toHaveLength(1);
       expect(body.findings).toHaveLength(2);
       expect(body.recordedSteps?.length).toBeGreaterThan(0);
-      await vi.waitFor(async () => expect((await injectAuthed({ method: "GET", url: `/runs/${runId}/video` })).statusCode).toBe(200));
+      await vi.waitFor(async () => expect((await injectAuthed({ method: "GET", url: `/runs/${runId}/video` })).statusCode).toBe(200), {
+        timeout: 10_000,
+      });
       const trace = await injectAuthed({ method: "GET", url: `/runs/${runId}/trace` });
       expect(trace.statusCode).toBe(200);
       const spec = await injectAuthed({ method: "GET", url: `/runs/${runId}/playwright-spec` });

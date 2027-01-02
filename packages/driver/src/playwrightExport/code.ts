@@ -79,11 +79,11 @@ export function helperBlocks(body: string[], baseOrigin: string): string[] {
 }
 
 export function renderSpec(source: SpecSource): string {
-  const { title, baseOrigin, fixtures, body } = source;
+  const { title, baseOrigin, fixtures, body, declarations = [] } = source;
   const helpers = helperBlocks(body, baseOrigin);
   const imports = [...helpers, ...body].join("\n").includes("expect") ? "expect, test" : "test";
   const indented = body.map((line) => `  ${line}`).join("\n");
-  const blocks = [`import { ${imports} } from "@playwright/test";`, ...helpers];
+  const blocks = [`import { ${imports} } from "@playwright/test";`, ...helpers, ...declarations];
   blocks.push(`test(${literal(title)}, async ({ ${fixtures.join(", ")} }) => {\n${indented}\n});`);
   return `${blocks.join("\n\n")}\n`;
 }

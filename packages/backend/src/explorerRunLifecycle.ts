@@ -5,6 +5,8 @@ import {
   attachSessionCapture,
   installNavigationGuard,
   launchChromium,
+  redactNavigationSteps,
+  toRecordedLogin,
   type LoginCreds,
 } from "@silly-rabbit/driver";
 import { locateSection, trackClientUsage, type UsageTotals } from "@silly-rabbit/explorer";
@@ -231,7 +233,8 @@ async function executeExplorerRun(run: Run, input: StartExplorerRunInput, deps: 
 
       await recorder.flush();
       await deps.runRepo.updateStatus(run.id, {
-        recordedSteps: recorder.getSteps(),
+        recordedSteps: redactNavigationSteps(recorder.getSteps()),
+        recordedLogin: toRecordedLogin(deps.loginCreds, loginState !== undefined),
         status: "COMPLETED",
         finishedAt: new Date(),
         stepsUsed: testRun.checkOutcomes.length,

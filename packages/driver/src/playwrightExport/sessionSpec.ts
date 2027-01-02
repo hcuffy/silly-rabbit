@@ -100,7 +100,8 @@ function navigationLine(steps: ExportableSessionStep[], index: number, baseOrigi
   }
   const next = steps[index + 1];
   const isIntermediateRedirect = next?.action === "navigate" && next.pageIndex === navigation.pageIndex && isCausedByAction(next, cause);
-  return isIntermediateRedirect ? [] : [`await expect(${page}).toHaveURL(${url});`];
+  const isRedacted = /(?:\[|%5B)REDACTED/i.test(navigation.value ?? "");
+  return isIntermediateRedirect || isRedacted ? [] : [`await expect(${page}).toHaveURL(${url});`];
 }
 
 export interface SessionBody {
