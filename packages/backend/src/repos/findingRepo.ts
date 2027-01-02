@@ -91,6 +91,9 @@ export class FindingRepo {
 
   async upsert(finding: Finding): Promise<Finding> {
     const { _id, runId, runIds, createdAt, status, dedupKey, ...mutable } = toDocument(FindingSchema.parse(finding));
+    const isReopening =
+      mutable.type === "ACCESSIBILITY" && status === "NEW" && mutable.verdict === "REGRESSION" && mutable.humanVerdict === undefined;
+    const supersedesTriage = { $and: [{ $literal: isReopening }, { $lt: ["$updatedAt", { $literal: mutable.updatedAt }] }] };
     const sightedRunId = { $literal: findingRunIds({ runId, runIds }).at(-1) };
     const storedRunIds = { $ifNull: ["$runIds", []] };
     const replacements = Object.fromEntries(Object.entries(mutable).map(([key, value]) => [key, { $literal: value }]));
@@ -104,7 +107,10 @@ export class FindingRepo {
             createdAt: { $ifNull: ["$createdAt", { $literal: createdAt }] },
             runId: { $ifNull: ["$runId", sightedRunId] },
             runIds: { $cond: [{ $in: [sightedRunId, storedRunIds] }, storedRunIds, { $concatArrays: [storedRunIds, [sightedRunId]] }] },
-            status: { $cond: [{ $eq: ["$status", "DISMISSED"] }, "DISMISSED", { $literal: status }] },
+            status: {
+              $cond: [{ $and: [{ $eq: ["$status", "DISMISSED"] }, { $not: [supersedesTriage] }] }, "DISMISSED", { $literal: status }],
+            },
+            ...(mutable.humanVerdict === undefined ? { humanVerdict: { $cond: [supersedesTriage, "$$REMOVE", "$humanVerdict"] } } : {}),
           },
         },
       ],

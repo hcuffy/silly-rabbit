@@ -1,9 +1,17 @@
 import axe from "axe-core";
 import dayjs, { type Dayjs } from "dayjs";
 import type { CDPSession, Frame, Page } from "playwright";
-import type { AccessibilityRule, AxeRuleElements, AxeViolations, CustomFindings, ScannedNode, ScannedRule } from "./accessibilityTypes.js";
+import type {
+  AccessibilityRule,
+  AxeRuleElements,
+  AxeViolations,
+  CustomFindings,
+  ElementContext,
+  ScannedNode,
+  ScannedRule,
+} from "./accessibilityTypes.js";
 import { canScanFrame } from "./frameScannability.js";
-import { describeScannedElement, IDENTIFYING_ATTRIBUTES } from "./elementDescription.js";
+import { describeScannedElement, ELEMENT_CONTEXT_READER, IDENTIFYING_ATTRIBUTES } from "./elementDescription.js";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 const LANDMARK_RULES = [
@@ -41,18 +49,29 @@ const CUSTOM_RULE_BY_AXE_RULE: Record<string, AccessibilityRule> = {
   "aria-command-name": "button-link-name-missing",
 };
 
-const MAX_ELEMENTS_PER_RULE = 50;
+const SEVERITY_BY_IMPACT: Record<string, AxeRuleElements["severity"]> = {
+  critical: "CRITICAL",
+  serious: "HIGH",
+  moderate: "MEDIUM",
+  minor: "LOW",
+};
 const MAX_FRAMES = 20;
 const MAIN_FRAME_TIMEOUT_MS = 10_000;
 const CHILD_FRAMES_BUDGET_MS = 10_000;
 
+interface InjectedScanner {
+  axe: typeof axe;
+  readContext: (element: Element) => ElementContext;
+}
+
 async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]> {
-  const engine = await frame.evaluateHandle<typeof axe>(
-    `(() => { const previous = window.axe; ${axe.source}\n; const injected = window.axe; window.axe = previous; return injected; })()`,
+  const scanner = await frame.evaluateHandle<InjectedScanner>(
+    `(() => { const previous = window.axe; ${axe.source}\n; const injected = window.axe; window.axe = previous;
+      return { axe: injected, readContext: ${ELEMENT_CONTEXT_READER} }; })()`,
   );
   try {
-    return await engine.evaluate(
-      async (injected, options) => {
+    return await scanner.evaluate(
+      async ({ axe: injected, readContext }, options) => {
         const { violations, incomplete } = await injected.run(document, {
           runOnly: { type: "rule", values: options.ruleIds },
           iframes: false,
@@ -66,18 +85,20 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
         return violations.map((violation) => ({
           id: violation.id,
           help: violation.help,
+          impact: violation.impact ?? "",
           tags: violation.tags.filter((tag) => tag.startsWith("wcag")),
           nodes: violation.nodes.map((node) => ({
             selectorPath: node.target.flat(),
             tag: node.element?.localName ?? "element",
             attributes: Object.fromEntries(options.attributes.map((name) => [name, node.element?.getAttribute(name) ?? ""])),
+            context: node.element ? readContext(node.element) : { text: "", labels: [], ancestry: "", position: node.target.join(">") },
           })),
         }));
       },
       { ruleIds, attributes: IDENTIFYING_ATTRIBUTES },
     );
   } finally {
-    await engine.dispose();
+    await scanner.dispose();
   }
 }
 
@@ -140,10 +161,11 @@ export async function collectAxeViolations(page: Page, session: CDPSession, cust
       isIncomplete ||= !frame.isDetached();
       return [];
     });
-    for (const { id, help, tags, nodes } of rules) {
+    for (const { id, help, impact, tags, nodes } of rules) {
+      const severity = SEVERITY_BY_IMPACT[impact] ?? "MEDIUM";
       for (const node of nodes) {
-        const entry = found.get(id) ?? { help, tags, elements: [] };
-        if (entry.elements.length >= MAX_ELEMENTS_PER_RULE || (isMainFrame && (await isAlreadyReported(session, custom, { ruleId: id, node })))) {
+        const entry = found.get(id) ?? { help, severity, tags, elements: [] };
+        if (isMainFrame && (await isAlreadyReported(session, custom, { ruleId: id, node }))) {
           continue;
         }
         const description = describeScannedElement(node);

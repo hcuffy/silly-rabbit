@@ -4,12 +4,13 @@ import {
   buildCheckExecutionErrorResult,
   buildRunContext,
   buildTestPlan,
+  executeAccessibilityCheck,
   executeBoundaryCheck,
   executeHappyPathCheck,
   refreshLearningConfirmations,
   researchSection,
 } from "@silly-rabbit/explorer";
-import { TestRunSchema, type CheckOutcome, type Finding, type TestRun } from "@silly-rabbit/shared";
+import { resolveAuditConfig, TestRunSchema, type CheckOutcome, type Finding, type TestRun } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -94,7 +95,13 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
   const recordFinding = async (finding: Finding, screenshotBuffer?: Buffer, beforeScreenshotBuffer?: Buffer): Promise<void> => {
     const [existing] = await deps.findingRepo.findByDedupKeys([finding.dedupKey]);
     let findingToPersist = existing
-      ? recurFinding(existing, { runId: finding.runId, seenAt: finding.updatedAt, evidence: finding.evidence })
+      ? recurFinding(existing, {
+          runId: finding.runId,
+          seenAt: finding.updatedAt,
+          evidence: finding.evidence,
+          audit: finding.audit,
+          severity: finding.type === "ACCESSIBILITY" ? finding.severity : undefined,
+        })
       : finding;
     if (findingToPersist.status === "DISMISSED") {
       await persistFinding(findingToPersist);
@@ -125,6 +132,13 @@ export async function runExplorerTestRun(input: RunExplorerTestRunInput, deps: E
       findingIds: findings.map((finding) => finding.id),
     });
   };
+
+  if (resolveAuditConfig(process.env).accessibilityEnabled) {
+    for (const finding of await executeAccessibilityCheck({ page, runId, featureId })) {
+      await recordFinding(finding);
+    }
+    await persistProgress();
+  }
 
   for (const hypothesis of testPlan) {
     if (isCancelled()) {

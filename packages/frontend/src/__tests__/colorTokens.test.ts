@@ -74,10 +74,10 @@ describe("light-theme token contrast (WCAG 2.1, real relative-luminance math)", 
     expect(readToken(css, "accent")).toBe("#0f766e");
     expect(readToken(css, "accent-hover")).toBe("#115e59");
     expect(readToken(css, "accent-soft")).toBe("#14b8a6");
-    expect(readToken(css, "tint-critical-text")).toBe("#dc2626");
+    expect(readToken(css, "tint-critical-text")).toBe("#b91c1c");
     expect(readToken(css, "tint-pass-text")).toBe("#15803d");
     expect(readToken(css, "tint-warning-text")).toBe("#b45309");
-    expect(readToken(css, "tint-neutral-text")).toBe("#64748b");
+    expect(readToken(css, "tint-neutral-text")).toBe("#526077");
   });
 
   it("locked radius scale is applied verbatim (docs/light-theme-redesign-spec.md §6)", () => {
@@ -94,6 +94,12 @@ describe("light-theme token contrast (WCAG 2.1, real relative-luminance math)", 
     expect(css).toContain("--space-4: 16px;");
     expect(css).toContain("--space-5: 24px;");
     expect(css).toContain("--space-6: 32px;");
+  });
+});
+
+describe("status badge contrast", () => {
+  it.each(["critical", "pass", "warning", "neutral"])("--tint-%s-text clears 4.5:1 on its own badge background", (tint) => {
+    expect(contrastRatio(readToken(css, `tint-${tint}-text`), readToken(css, `tint-${tint}-bg`))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

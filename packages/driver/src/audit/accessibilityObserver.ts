@@ -1,8 +1,8 @@
 import { normalizeUrl } from "@silly-rabbit/engine";
 import type { CDPSession, Page } from "playwright";
-import type { AccessibilityInspection, AccessibilityRule, CustomFindings, Violation } from "./accessibilityTypes.js";
+import type { AccessibilityInspection, AccessibilityRule, CustomFindings, ElementContext, Violation } from "./accessibilityTypes.js";
 import { collectAxeViolations } from "./axeScan.js";
-import { describeScannedElement } from "./elementDescription.js";
+import { describeScannedElement, ELEMENT_CONTEXT_READER, exampleElements } from "./elementDescription.js";
 
 interface AccessibilityNode {
   ignored: boolean;
@@ -22,7 +22,6 @@ export interface AccessibilityObserver {
 }
 
 const MAX_EXAMPLES = 3;
-const MAX_ELEMENTS_PER_RULE = 50;
 
 const RULE_BY_ROLE: Record<string, AccessibilityRule> = {
   image: "image-alt-missing",
@@ -44,6 +43,13 @@ const RULE_SUBJECTS: Record<Exclude<AccessibilityRule, "document-language-missin
   "image-alt-missing": "image(s) without alternative text",
   "control-name-missing": "form control(s) without an accessible name",
   "button-link-name-missing": "button(s) or link(s) without an accessible name",
+};
+
+const RULE_SEVERITIES: Record<AccessibilityRule, Violation["severity"]> = {
+  "image-alt-missing": "CRITICAL",
+  "control-name-missing": "CRITICAL",
+  "button-link-name-missing": "CRITICAL",
+  "document-language-missing": "HIGH",
 };
 
 function textOf(property: AccessibilityNode["name"]): string {
@@ -70,7 +76,18 @@ async function describeElement(session: CDPSession, element: UnnamedElement): Pr
   if (isImageRule && tag !== "img" && !["img", "image"].includes(attributes.get("role") ?? "")) {
     return undefined;
   }
-  return describeScannedElement({ tag, attributes: Object.fromEntries(attributes) });
+  const context = await readElementContext(session, element.backendNodeId);
+  return describeScannedElement({ tag, attributes: Object.fromEntries(attributes), context });
+}
+
+async function readElementContext(session: CDPSession, backendNodeId: number): Promise<ElementContext> {
+  const { object } = await session.send("DOM.resolveNode", { backendNodeId });
+  const { result } = await session.send("Runtime.callFunctionOn", {
+    objectId: object.objectId,
+    functionDeclaration: `function () { return (${ELEMENT_CONTEXT_READER})(this); }`,
+    returnByValue: true,
+  });
+  return result.value as ElementContext;
 }
 
 async function readUnnamed(session: CDPSession) {
@@ -80,10 +97,6 @@ async function readUnnamed(session: CDPSession) {
   for (const element of findUnnamed(nodes)) {
     const found = descriptions.get(element.rule) ?? [];
     const reported = reportedNodes.get(element.rule) ?? new Set<number>();
-    if (found.length >= MAX_ELEMENTS_PER_RULE) {
-      reported.add(element.backendNodeId);
-      continue;
-    }
     const description = await describeElement(session, element).catch(() => undefined);
     if (description) {
       descriptions.set(element.rule, [...found, description]);
@@ -98,11 +111,13 @@ async function collectCustomViolations(page: Page, session: CDPSession): Promise
   const { descriptions, reportedNodes } = await readUnnamed(session);
   for (const [rule, elements] of descriptions) {
     const subject = RULE_SUBJECTS[rule as keyof typeof RULE_SUBJECTS];
-    violations.set(rule, { summary: `${elements.length} ${subject}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
+    const severity = RULE_SEVERITIES[rule];
+    violations.set(rule, { summary: `${elements.length} ${subject}: ${exampleElements(elements, MAX_EXAMPLES)}`, severity, elements });
   }
   const language = await page.evaluate(() => document.documentElement.lang || document.documentElement.getAttribute("xml:lang") || "");
   if (language.trim().length === 0) {
-    violations.set("document-language-missing", { summary: "The page does not declare a document language" });
+    const severity = RULE_SEVERITIES["document-language-missing"];
+    violations.set("document-language-missing", { summary: "The page does not declare a document language", severity });
   }
   return { violations, reportedNodes };
 }
@@ -113,9 +128,10 @@ async function collectViolations(page: Page): Promise<{ violations: Map<string, 
     const custom = await collectCustomViolations(page, session);
     const violations = new Map(custom.violations);
     const scan = await collectAxeViolations(page, session, custom);
-    for (const [rule, { help, tags, elements }] of scan.violations) {
+    for (const [rule, { help, severity, tags, elements }] of scan.violations) {
       const criteria = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
-      violations.set(rule, { summary: `${elements.length} element(s): ${help}${criteria}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
+      const summary = `${elements.length} element(s): ${help}${criteria}: ${exampleElements(elements, MAX_EXAMPLES)}`;
+      violations.set(rule, { summary, severity, elements });
     }
     return { violations, isIncomplete: scan.isIncomplete };
   } finally {
@@ -143,7 +159,7 @@ export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
       const { origin } = new URL(url);
       const signals = [...violations].map(([rule, violation]) => {
         const signature = `${rule} ${normalizeUrl(url)}`;
-        return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, ...violation };
+        return { category: "ACCESSIBILITY" as const, rule, origin, signature, ...violation };
       });
       return { signals, isIncomplete };
     },

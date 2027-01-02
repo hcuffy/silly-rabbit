@@ -17,6 +17,11 @@ export interface AuditHandle {
   inspect?(): Promise<AccessibilityInspection>;
 }
 
+export function attachAccessibilityAudit(page: Page): AuditHandle {
+  const accessibility = attachAccessibilityObserver(page);
+  return { collect: () => Promise.resolve({ signals: [] }), inspect: () => accessibility.inspect() };
+}
+
 export async function attachAudit(page: Page, config: AuditConfig): Promise<AuditHandle | undefined> {
   if (!config.securityEnabled && !config.performanceEnabled && !config.accessibilityEnabled) {
     return undefined;

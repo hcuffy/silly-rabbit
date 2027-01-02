@@ -1,5 +1,17 @@
-import { settlePage } from "@silly-rabbit/driver";
+import { attachAccessibilityAudit, attachCapture, settlePage, type CaptureHandle } from "@silly-rabbit/driver";
 import type { BrowserContext, Page } from "playwright";
+
+const captureByPage = new WeakMap<Page, CaptureHandle>();
+
+export function captureFor(page: Page, accessibilityEnabled: boolean | undefined): CaptureHandle {
+  const existing = captureByPage.get(page);
+  if (existing) {
+    return existing;
+  }
+  const handle = attachCapture(page, accessibilityEnabled ? attachAccessibilityAudit(page) : undefined);
+  captureByPage.set(page, handle);
+  return handle;
+}
 
 const POPUP_TIMEOUT_MS = 5000;
 

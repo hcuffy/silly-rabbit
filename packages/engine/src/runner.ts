@@ -191,6 +191,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
             seenAt: now,
             evidence: draft.evidence,
             audit: draft.audit,
+            severity: draft.severity,
             isPartialRender: !isRendered || observation.loadFailed,
           })
         : await buildFinding({ draft, dedupKey, runId: input.runId, now, context });

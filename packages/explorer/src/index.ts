@@ -13,6 +13,7 @@ export { judgeOutcome } from "./outcomeJudge.js";
 export type { OutcomeJudgeInput, OutcomeJudgeOptions, OutcomeJudgeResult } from "./outcomeJudge.js";
 export { executeHappyPathCheck } from "./happyPathExecutor.js";
 export type { HappyPathCheckInput, HappyPathCheckResult } from "./happyPathExecutor.js";
+export { executeAccessibilityCheck } from "./accessibilityCheck.js";
 export { executeBoundaryCheck } from "./boundaryExecutor.js";
 export type { BoundaryCheckInput, BoundaryCheckResult } from "./boundaryExecutor.js";
 export { generateMarker, injectMarker, selectFreeTextFields, acceptsFreeText } from "./marker.js";

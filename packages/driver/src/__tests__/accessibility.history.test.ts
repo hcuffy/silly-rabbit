@@ -1,0 +1,91 @@
+import { runEngineLoop } from "@silly-rabbit/engine";
+import { DEFAULT_AUDIT_CONFIG, type AuditConfig, type Finding } from "@silly-rabbit/shared";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Browser } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { explore } from "../explore.js";
+import { launchChromium } from "../launchChromium.js";
+
+const FAINT = 'style="color:#bbb;background:#fff"';
+
+function buttons(count: number): string {
+  return Array.from({ length: count }, () => '<button style="width:40px;height:40px;margin:8px"></button>').join("");
+}
+
+describe("accessibility history (real chromium)", () => {
+  let browser: Browser;
+  let server: Server;
+  let baseUrl: string;
+  let body = "";
+
+  beforeAll(async () => {
+    browser = await launchChromium();
+    server = createServer((_request, response) => {
+      response
+        .writeHead(200, { "content-type": "text/html; charset=utf-8" })
+        .end(`<!doctype html><html lang="en"><head><title>Page</title></head><body><main><h1>Title</h1>${body}</main></body></html>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await browser.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const audit: AuditConfig = { ...DEFAULT_AUDIT_CONFIG, securityEnabled: false, performanceEnabled: false };
+
+  async function run(html: string, runId: string, existingFindings: Finding[] = []): Promise<Finding[]> {
+    body = html;
+    const observations = await explore({ charter: "a11y", mode: "smoke", baseUrl, browser, routes: { include: ["/"] }, audit });
+    const output = await runEngineLoop({
+      runId,
+      charter: "a11y",
+      mode: "smoke",
+      observations,
+      existingBaselines: [],
+      existingFindings,
+      audit,
+      judge: {
+        clientFactory: () => {
+          throw new Error("accessibility checks must not call a model");
+        },
+      },
+    });
+    return output.findings;
+  }
+
+  function ruleFinding(findings: Finding[], rule: string): Finding | undefined {
+    return findings.find((finding) => finding.audit?.rule === rule);
+  }
+
+  it("reports a contrast failure that moved to another element of the same tag", async () => {
+    const first = await run(`<p><span ${FAINT}>Alpha</span> <span>Beta</span></p>`, "run-1");
+
+    const second = await run(`<p><span>Alpha</span> <span ${FAINT}>Beta</span></p>`, "run-2", first);
+
+    expect(ruleFinding(second, "color-contrast")).toMatchObject({ status: "NEW", verdict: "REGRESSION", severity: "HIGH" });
+  });
+
+  it("reports five violations added to fifty-five", async () => {
+    const first = await run(buttons(55), "run-1");
+
+    const second = await run(buttons(60), "run-2", first);
+
+    const grown = ruleFinding(second, "button-link-name-missing");
+    expect(grown).toMatchObject({ status: "NEW", verdict: "REGRESSION", severity: "CRITICAL" });
+    expect(grown?.audit?.elements).toHaveLength(60);
+    expect(grown?.audit?.summary).toMatch(/^60 button/);
+  });
+
+  it("keeps a violation known when unrelated wrappers appear", async () => {
+    const faint = `<p><span ${FAINT}>Alpha</span></p>`;
+    const first = await run(faint, "run-1");
+
+    const second = await run(`<div>Banner</div><div><div>${faint}</div></div>`, "run-2", first);
+
+    expect(ruleFinding(second, "color-contrast")).toMatchObject({ status: "RECURRING", verdict: "KNOWN" });
+  });
+});
