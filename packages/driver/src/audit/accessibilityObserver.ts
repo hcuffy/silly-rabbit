@@ -1,18 +1,14 @@
-import { normalizeUrl, type AuditSignal } from "@silly-rabbit/engine";
+import { normalizeUrl } from "@silly-rabbit/engine";
 import type { CDPSession, Page } from "playwright";
-
-type AccessibilityRule = "image-alt-missing" | "control-name-missing" | "button-link-name-missing" | "document-language-missing";
+import type { AccessibilityInspection, AccessibilityRule, CustomFindings, Violation } from "./accessibilityTypes.js";
+import { collectAxeViolations } from "./axeScan.js";
+import { describeScannedElement } from "./elementDescription.js";
 
 interface AccessibilityNode {
   ignored: boolean;
   role?: { value?: unknown };
   name?: { value?: unknown };
   backendDOMNodeId?: number;
-}
-
-interface Violation {
-  summary: string;
-  elements?: string[];
 }
 
 interface UnnamedElement {
@@ -22,13 +18,11 @@ interface UnnamedElement {
 }
 
 export interface AccessibilityObserver {
-  inspect(): Promise<AuditSignal[]>;
+  inspect(): Promise<AccessibilityInspection>;
 }
 
 const MAX_EXAMPLES = 3;
 const MAX_ELEMENTS_PER_RULE = 50;
-const MAX_ATTRIBUTE_LENGTH = 60;
-const RELATIVE_URL_BASE = "http://relative.invalid";
 
 const RULE_BY_ROLE: Record<string, AccessibilityRule> = {
   image: "image-alt-missing",
@@ -65,25 +59,6 @@ function findUnnamed(nodes: readonly AccessibilityNode[]): UnnamedElement[] {
   });
 }
 
-function withoutCredentials(value: string): string {
-  try {
-    const url = new URL(value, RELATIVE_URL_BASE);
-    if (url.username === "" && url.password === "") {
-      return value;
-    }
-    url.username = "";
-    url.password = "";
-    return url.toString();
-  } catch {
-    return value.includes("@") ? "" : value;
-  }
-}
-
-function describeAttribute(name: string, value: string): string {
-  const withoutQuery = value.startsWith("data:") ? "data:" : (withoutCredentials(value).split(/[?#]/)[0] ?? "");
-  return `[${name}=${withoutQuery.slice(0, MAX_ATTRIBUTE_LENGTH)}]`;
-}
-
 async function describeElement(session: CDPSession, element: UnnamedElement): Promise<string | undefined> {
   const { node } = await session.send("DOM.describeNode", { backendNodeId: element.backendNodeId });
   const tag = node.nodeName.toLowerCase();
@@ -95,42 +70,54 @@ async function describeElement(session: CDPSession, element: UnnamedElement): Pr
   if (isImageRule && tag !== "img" && !["img", "image"].includes(attributes.get("role") ?? "")) {
     return undefined;
   }
-  const identifying = ["id", "name", "type", "src", "href"].flatMap((name) => {
-    const value = attributes.get(name);
-    return value ? [describeAttribute(name, value)] : [];
-  });
-  return `${tag}${identifying.join("")}`;
+  return describeScannedElement({ tag, attributes: Object.fromEntries(attributes) });
 }
 
-async function readUnnamedByRule(session: CDPSession): Promise<Map<AccessibilityRule, string[]>> {
+async function readUnnamed(session: CDPSession) {
   const { nodes } = await session.send("Accessibility.getFullAXTree");
   const descriptions = new Map<AccessibilityRule, string[]>();
+  const reportedNodes = new Map<AccessibilityRule, Set<number>>();
   for (const element of findUnnamed(nodes)) {
     const found = descriptions.get(element.rule) ?? [];
+    const reported = reportedNodes.get(element.rule) ?? new Set<number>();
     if (found.length >= MAX_ELEMENTS_PER_RULE) {
+      reported.add(element.backendNodeId);
       continue;
     }
     const description = await describeElement(session, element).catch(() => undefined);
     if (description) {
       descriptions.set(element.rule, [...found, description]);
+      reportedNodes.set(element.rule, reported.add(element.backendNodeId));
     }
   }
-  return descriptions;
+  return { descriptions, reportedNodes };
 }
 
-async function collectViolations(page: Page): Promise<Map<AccessibilityRule, Violation>> {
+async function collectCustomViolations(page: Page, session: CDPSession): Promise<CustomFindings> {
+  const violations = new Map<string, Violation>();
+  const { descriptions, reportedNodes } = await readUnnamed(session);
+  for (const [rule, elements] of descriptions) {
+    const subject = RULE_SUBJECTS[rule as keyof typeof RULE_SUBJECTS];
+    violations.set(rule, { summary: `${elements.length} ${subject}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
+  }
+  const language = await page.evaluate(() => document.documentElement.lang || document.documentElement.getAttribute("xml:lang") || "");
+  if (language.trim().length === 0) {
+    violations.set("document-language-missing", { summary: "The page does not declare a document language" });
+  }
+  return { violations, reportedNodes };
+}
+
+async function collectViolations(page: Page): Promise<{ violations: Map<string, Violation>; isIncomplete: boolean }> {
   const session = await page.context().newCDPSession(page);
   try {
-    const violations = new Map<AccessibilityRule, Violation>();
-    for (const [rule, elements] of await readUnnamedByRule(session)) {
-      const subject = RULE_SUBJECTS[rule as keyof typeof RULE_SUBJECTS];
-      violations.set(rule, { summary: `${elements.length} ${subject}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
+    const custom = await collectCustomViolations(page, session);
+    const violations = new Map(custom.violations);
+    const scan = await collectAxeViolations(page, session, custom);
+    for (const [rule, { help, tags, elements }] of scan.violations) {
+      const criteria = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
+      violations.set(rule, { summary: `${elements.length} element(s): ${help}${criteria}: ${elements.slice(0, MAX_EXAMPLES).join(", ")}`, elements });
     }
-    const language = await page.evaluate(() => document.documentElement.lang || document.documentElement.getAttribute("xml:lang") || "");
-    if (language.trim().length === 0) {
-      violations.set("document-language-missing", { summary: "The page does not declare a document language" });
-    }
-    return violations;
+    return { violations, isIncomplete: scan.isIncomplete };
   } finally {
     await session.detach();
   }
@@ -141,17 +128,24 @@ export function attachAccessibilityObserver(page: Page): AccessibilityObserver {
     async inspect() {
       const url = page.url();
       if (!/^https?:/.test(url)) {
-        return [];
+        return { signals: [], isIncomplete: false };
       }
-      const violations = await collectViolations(page).catch(() => new Map<AccessibilityRule, Violation>());
+      const { violations, isIncomplete } = await collectViolations(page).catch(() => ({
+        violations: new Map<string, Violation>(),
+        isIncomplete: true,
+      }));
       if (page.url() !== url) {
-        return [];
+        return { signals: [], isIncomplete: true };
+      }
+      if (isIncomplete) {
+        console.warn(`Accessibility scan incomplete for ${normalizeUrl(url)}; earlier accessibility findings stay open`);
       }
       const { origin } = new URL(url);
-      return [...violations].map(([rule, violation]) => {
+      const signals = [...violations].map(([rule, violation]) => {
         const signature = `${rule} ${normalizeUrl(url)}`;
         return { category: "ACCESSIBILITY" as const, rule, origin, severity: "LOW" as const, signature, ...violation };
       });
+      return { signals, isIncomplete };
     },
   };
 }

@@ -27,7 +27,7 @@ function seedFor(): MockSeed {
   return { recordId: randomUUID(), timestamp: new Date().toISOString(), count: 7 };
 }
 
-const SCRIPTED_GOAL = { reasoning: "done", goalReached: true, expectedEndState: { textVisible: "Never shown" } };
+const SCRIPTED_GOAL = { reasoning: "done", goalReached: true };
 
 describe("MCP trigger_charter_run — allowedActions", () => {
   let mongod: MongoMemoryServer;

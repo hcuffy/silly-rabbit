@@ -1,6 +1,7 @@
 import { redactUrlCredentials, type Finding } from "@silly-rabbit/shared";
 import { consoleSignature, consoleSignatureSource, httpSignature, httpSignatureSource } from "./reproSpecErrorSignature.js";
 import { snapshotMaskSource } from "./reproSpecSnapshotMask.js";
+import { textAssertions } from "./reproSpecText.js";
 
 export interface ReproSpecInput {
   finding: Finding;
@@ -53,7 +54,12 @@ function httpBody(signatures: string[]): ReproBody {
 
 function reproBody({ type, evidence }: Finding): ReproBody | undefined {
   if (type === "STATE_DIVERGENCE" && evidence.ariaSnapshotBefore !== undefined) {
-    return divergenceBody(evidence.ariaSnapshotBefore);
+    const { ariaSnapshot = "", ariaSnapshotBefore, structureSnapshotBefore } = evidence;
+    if (structureSnapshotBefore === undefined) {
+      return divergenceBody(ariaSnapshotBefore);
+    }
+    const structure = divergenceBody(structureSnapshotBefore);
+    return { ...structure, assertion: [structure.assertion, ...textAssertions(ariaSnapshotBefore, ariaSnapshot)].join("\n  ") };
   }
   if (type === "CONSOLE_ERROR" && evidence.consoleMessages?.length) {
     return consoleBody(evidence.consoleMessages);

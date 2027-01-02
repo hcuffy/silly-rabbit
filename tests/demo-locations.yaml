@@ -1,0 +1,10 @@
+fileType: silly-rabbit/test/v1
+name: demo locations list and detail
+url: /fleet/auth/platform/locations
+steps:
+  - assert: { visible: { role: heading, name: Locations } }
+  - assert: { count: { role: link, name: Main Warehouse, n: 1 } }
+  - module: open-record
+    with: { name: Main Warehouse }
+  - assert: { url: /fleet/auth/platform/locations/1 }
+  - assert: { notVisible: Add Location }

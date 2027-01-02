@@ -21,7 +21,6 @@ const OPENAI_KEY = "sk-openai-integration-secret";
 const GOAL_REACHED: AgentTurn = {
   reasoning: "the list is visible",
   goalReached: true,
-  expectedEndState: { urlContains: "/locations", textVisible: "Main Warehouse" },
 };
 const CLICK_LOCATIONS: AgentTurn = {
   reasoning: "open the locations list",
@@ -34,6 +33,17 @@ function completionFor(turn: AgentTurn): Response {
   return new Response(
     JSON.stringify({
       choices: [{ message: { content: null, tool_calls: [{ function: { name: "submit_turn", arguments: JSON.stringify(turn) } }] } }],
+      usage: { prompt_tokens: 800, completion_tokens: 80 },
+    }),
+    { status: 200 },
+  );
+}
+
+function criteriaCompletion(): Response {
+  const call = { name: "lock_success_criteria", arguments: JSON.stringify({ urlContains: "/locations", textVisible: "Main Warehouse" }) };
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content: null, tool_calls: [{ function: call }] } }],
       usage: { prompt_tokens: 800, completion_tokens: 80 },
     }),
     { status: 200 },
@@ -110,6 +120,7 @@ describe("orchestrator — provider safety checks in agent mode", { timeout: 30_
     const fetchImplementation = vi
       .fn()
       .mockResolvedValueOnce(safetyCheckResponse())
+      .mockResolvedValueOnce(criteriaCompletion())
       .mockResolvedValueOnce(completionFor(CLICK_LOCATIONS))
       .mockResolvedValueOnce(completionFor(GOAL_REACHED));
     const started = await startAgent(deps(fetchImplementation));

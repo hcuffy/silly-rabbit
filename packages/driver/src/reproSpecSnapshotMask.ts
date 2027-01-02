@@ -1,4 +1,4 @@
-import { ID_PATTERNS, NUMBER_TOKEN, TIME_PATTERNS, TRANSIENT_ROLES } from "@silly-rabbit/engine";
+import { ID_PATTERNS, NUMBER_TOKEN, TIME_PATTERNS, TRANSIENT_ROLES, VOLATILE_VALUE_PATTERNS } from "@silly-rabbit/engine";
 
 function patternList(patterns: RegExp[]): string {
   return `[${patterns.map(String).join(", ")}]`;
@@ -16,6 +16,7 @@ function replacePatterns(text: string, patterns: RegExp[], token: string): strin
 
 export function snapshotMaskSource(): string {
   return `${maskPatternSource()}
+const volatileIdPatterns = [...idPatterns, ...${patternList(VOLATILE_VALUE_PATTERNS)}];
 const numberToken = ${String(NUMBER_TOKEN)};
 const transientRoles = new Set(${JSON.stringify([...TRANSIENT_ROLES])});
 
@@ -37,11 +38,11 @@ function maskName(name: string): string {
   if (matchesWhole(trimmed, timePatterns)) {
     return "<TIME>";
   }
-  if (matchesWhole(trimmed, idPatterns)) {
+  if (matchesWhole(trimmed, volatileIdPatterns)) {
     return "<ID>";
   }
   const numbers: string[] = [];
-  const words = replacePatterns(replacePatterns(trimmed, timePatterns, "<TIME>"), idPatterns, "<ID>").replace(numberToken, (match) => {
+  const words = replacePatterns(replacePatterns(trimmed, timePatterns, "<TIME>"), volatileIdPatterns, "<ID>").replace(numberToken, (match) => {
     numbers.push(canonicalNumber(match));
     return "";
   });

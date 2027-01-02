@@ -1,6 +1,7 @@
 export * from "./ariaDiff.js";
 export * from "./ariaTree.js";
 export * from "./baselineStates.js";
+export * from "./baselineComparison.js";
 export * from "./budget.js";
 export * from "./budgetedClient.js";
 export * from "./dedup.js";
@@ -13,7 +14,8 @@ export * from "./oracle.js";
 export * from "./payloadCeiling.js";
 export * from "./preflight.js";
 export * from "./redactReadableSnapshot.js";
-export * from "./runner.js";
+export { runEngineLoop } from "./audit/incompleteScans.js";
+export { buildAcceptedBaseline } from "./runner.js";
 export * from "./screenId.js";
 export * from "./types.js";
 export * from "./llm/index.js";

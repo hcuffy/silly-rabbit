@@ -45,7 +45,7 @@ function run(runId: string, snapshots: string[], { previous, url = URL }: RunOpt
 
 function accept(existing: Baseline, finding: Finding): Baseline {
   const accepted = buildAcceptedBaseline(finding, existing.capturedAt)!;
-  return acceptIntoBaseline({ existing, accepted, replacedAriaSnapshot: finding.evidence.ariaSnapshotBefore });
+  return acceptIntoBaseline({ existing, accepted, replacedEvidence: finding.evidence });
 }
 
 describe("runEngineLoop screen identity", () => {
@@ -70,7 +70,7 @@ describe("runEngineLoop screen identity", () => {
     const second = await run("run-2", [LIST, BROKEN_DIALOG], { previous: first });
 
     expect(second.findings).toHaveLength(1);
-    expect(second.findings[0]?.evidence.ariaSnapshotBefore).toBe(
+    expect(second.findings[0]?.evidence.structureSnapshotBefore).toBe(
       first.baselines.find((baseline) => baseline.ariaSnapshotMasked.includes("dialog"))?.ariaSnapshotMasked,
     );
   });
@@ -80,7 +80,7 @@ describe("runEngineLoop screen identity", () => {
     const second = await run("run-2", [CHANGED_WIZARD], { previous: first });
 
     expect(second.findings).toHaveLength(1);
-    expect(second.findings[0]?.evidence.ariaSnapshotBefore).toBe(first.baselines[0]?.alternateStates?.[0]?.ariaSnapshotMasked);
+    expect(second.findings[0]?.evidence.structureSnapshotBefore).toBe(first.baselines[0]?.alternateStates?.[0]?.ariaSnapshotMasked);
   });
 
   it("keeps the other views approved when one changed view is accepted", async () => {

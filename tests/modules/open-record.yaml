@@ -1,0 +1,5 @@
+fileType: silly-rabbit/module/v1
+name: open-record
+steps:
+  - click: "{{ params.name }}"
+  - assert: { visible: { role: heading, name: "{{ params.name }}" } }

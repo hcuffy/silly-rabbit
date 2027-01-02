@@ -1,4 +1,4 @@
-import { deriveFingerprint } from "@silly-rabbit/engine";
+import { deriveFingerprint, type FingerprintResult } from "@silly-rabbit/engine";
 import type { Finding } from "@silly-rabbit/shared";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -41,8 +41,30 @@ const divergence: ReproCase = {
   evidence: async () => ({ ariaSnapshotBefore: await baselineOf(healthyPage), ariaSnapshot: "- heading" }),
 };
 
+function textDivergence(name: string, healthy: string, broken: string): ReproCase {
+  return {
+    ...divergence,
+    name,
+    healthy,
+    broken,
+    evidence: async () => {
+      const before = await fingerprintOf(healthy);
+      const after = await fingerprintOf(broken);
+      return {
+        ariaSnapshotBefore: before.textSnapshot,
+        ariaSnapshot: after.textSnapshot,
+        structureSnapshotBefore: before.ariaSnapshotMasked,
+      };
+    },
+  };
+}
+
+const saveChangesPage = `${healthyPage}<button>Save changes</button>`;
+
 const reproCases: ReproCase[] = [
   divergence,
+  textDivergence("divergence in copy only", healthyPage, healthyPage.replace("<h1>Locations</h1>", "<h1>Payment failed</h1>")),
+  textDivergence("divergence adding a shorter label", saveChangesPage, `${saveChangesPage}<button>Save</button>`),
   { ...divergence, name: "divergence on a polling page", healthy: healthyPage + polling },
   {
     name: "console error beside an unrelated one",
@@ -62,11 +84,15 @@ const reproCases: ReproCase[] = [
 ];
 
 async function baselineOf(pageBody: string): Promise<string> {
+  return (await fingerprintOf(pageBody)).ariaSnapshotMasked;
+}
+
+async function fingerprintOf(pageBody: string): Promise<FingerprintResult> {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
     await page.setContent(pageBody);
-    return deriveFingerprint(await page.ariaSnapshot({ boxes: true })).ariaSnapshotMasked;
+    return deriveFingerprint(await page.ariaSnapshot({ boxes: true }));
   } finally {
     await browser.close();
   }

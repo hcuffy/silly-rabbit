@@ -2,9 +2,7 @@ import {
   computeDedupKey,
   deriveFingerprint,
   deriveScreenId,
-  isApprovedState,
-  learnBaselineState,
-  selectComparisonState,
+  evaluateBaseline,
   recurFinding,
   runJudge,
   runOracle,
@@ -16,8 +14,13 @@ import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecor
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
+import { pressRecordedKey } from "./replayKeyPress.js";
+import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
+import { observeStepPage, resolveReplayPage, trackReplayPages } from "./replayPages.js";
 import { escapeRegExp, normalizeLabelForLlmMatchComparison } from "./sectionLocateLlmFallback.js";
 import { settlePage } from "@silly-rabbit/driver";
+
+export { buildStepFailureFinding, reconcileReplayFinding };
 
 export interface SessionReplayStepInput {
   page: Page;
@@ -35,44 +38,6 @@ export interface SessionReplayStepResult {
   status: "executed" | "drift" | "error" | "skipped";
   newBaseline?: Baseline;
   findings: Finding[];
-}
-
-function describeStepSelector(step: Pick<SessionRecordingStep, "selectorStrategy" | "role" | "accessibleName" | "cssSelector">): string {
-  if (step.selectorStrategy === "role") {
-    return `role=${step.role ?? "?"} name="${step.accessibleName ?? "?"}"`;
-  }
-  return `css=${step.cssSelector ?? "?"}`;
-}
-
-export function buildStepFailureFinding(input: SessionReplayStepInput, reason: string): Finding {
-  const { screenId } = deriveScreenId({ url: input.page.url(), ariaSnapshot: "" });
-  const maskedSignature = `session-replay-step-failed:${describeStepSelector(input.step)}`;
-  const dedupKey = computeDedupKey({ screenId, type: "BEHAVIOR_CHECK_FAILED", evidence: {}, maskedSignature });
-  const now = new Date();
-
-  return {
-    id: randomUUID(),
-    runId: input.runId,
-    screenId,
-    type: "BEHAVIOR_CHECK_FAILED",
-    origin: "session-replay",
-    verdict: "NEEDS_HUMAN",
-    severity: "LOW",
-    reasoning: `Recorded step (${input.step.action}) could not be replayed: ${reason}`,
-    confidence: 0,
-    evidence: {},
-    dedupKey,
-    status: "NEW",
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
-export function reconcileReplayFinding(observed: Finding, existing: Finding | undefined): Finding {
-  if (!existing) {
-    return observed;
-  }
-  return recurFinding(existing, { runId: observed.runId, seenAt: observed.updatedAt, evidence: observed.evidence });
 }
 
 async function resolveReplayLocator(page: Page, step: SessionRecordingStep): Promise<Locator | undefined> {
@@ -106,6 +71,8 @@ async function applyElementAction(locator: Locator, input: SessionReplayStepInpu
       await input.onBeforeAction?.({ role: "option", accessibleName: value });
     }
     await locator.selectOption(values);
+  } else if (step.action === "press") {
+    await pressRecordedKey(locator, step.value, input.onBeforeAction);
   }
 }
 
@@ -130,6 +97,11 @@ async function performStepAction(input: SessionReplayStepInput): Promise<Session
 
   if (step.action === "fill" && step.value === REDACTED_PASSWORD_VALUE) {
     return { status: "skipped", findings: [] };
+  }
+
+  if (step.action === "press" && step.value === "Escape") {
+    await page.keyboard.press("Escape");
+    return undefined;
   }
 
   const locator = await resolveReplayLocator(page, step);
@@ -167,24 +139,22 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const { page, runId, charter, judge } = input;
   const observation = await captureObservation(page, handle);
   const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
-  const { ariaSnapshotMasked, fingerprint } = deriveFingerprint(observation.ariaSnapshot);
+  const current = deriveFingerprint(observation.ariaSnapshot);
 
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await input.getBaseline(screenId);
 
   const isFullyRendered = !observation.isBlank && !observation.renderPending && !observation.loadFailed;
-  const newBaseline = isFullyRendered
-    ? learnBaselineState({ existing: existingBaseline, screenId, current: { ariaSnapshotMasked, fingerprint }, runId, now: new Date() })
-    : undefined;
-  const isFromEarlierRun = existingBaseline !== undefined && existingBaseline.runId !== runId;
-  const comparison = isFromEarlierRun ? selectComparisonState(existingBaseline, ariaSnapshotMasked) : undefined;
-  if (comparison && !isApprovedState(existingBaseline!, fingerprint)) {
-    drafts.push({
-      screenId,
-      type: "STATE_DIVERGENCE",
-      evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: comparison.ariaSnapshotMasked, fingerprint },
-      maskedSignature: fingerprint,
-    });
+  const { draft: divergence, updatedBaseline } = evaluateBaseline({
+    existing: existingBaseline,
+    screenId,
+    current,
+    runId,
+    now: new Date(),
+    isFullyRendered,
+  });
+  if (divergence) {
+    drafts.push(divergence);
   }
 
   const now = new Date();
@@ -203,7 +173,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
           {
             charter,
             screenId,
-            baselineAriaSnapshotMasked: comparison?.ariaSnapshotMasked ?? "",
+            baselineAriaSnapshotMasked: draft.evidence.ariaSnapshotBefore ?? "",
             currentAriaSnapshotMasked: draft.evidence.ariaSnapshot ?? "",
           },
           judge,
@@ -230,7 +200,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     });
   }
 
-  return { status: "executed", newBaseline, findings };
+  return { status: "executed", newBaseline: updatedBaseline, findings };
 }
 
 async function reconcileStepFailure(input: SessionReplayStepInput, result: SessionReplayStepResult): Promise<SessionReplayStepResult> {
@@ -252,23 +222,44 @@ function captureFor(page: Page): CaptureHandle {
   return handle;
 }
 
+const targetedPages = new WeakSet<Page>();
+
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
-  const handle = captureFor(input.page);
-  handle.reset();
+  const pages = trackReplayPages(input.page, captureFor);
+  const pageIndex = input.step.pageIndex ?? 0;
+  const page = pageIndex === 0 ? input.page : await resolveReplayPage(pages, pageIndex);
+  if (!page) {
+    const finding = buildStepFailureFinding(input, `recorded popup window ${pageIndex} is not open`);
+    return reconcileStepFailure(input, { status: "drift", findings: [finding] });
+  }
+
+  const pageInput = { ...input, page };
+  const handle = captureFor(page);
+  if (targetedPages.has(page)) {
+    handle.reset();
+  }
+  targetedPages.add(page);
 
   try {
-    const driftOrError = await performStepAction(input);
+    if (pageIndex > 0) {
+      await settlePage(page);
+    }
+    const driftOrError = await performStepAction(pageInput);
     if (driftOrError?.status === "skipped") {
       return driftOrError;
     }
     if (driftOrError) {
-      return reconcileStepFailure(input, driftOrError);
+      return reconcileStepFailure(pageInput, driftOrError);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return reconcileStepFailure(input, { status: "error", findings: [buildStepFailureFinding(input, `execution error: ${message}`)] });
+    return reconcileStepFailure(pageInput, { status: "error", findings: [buildStepFailureFinding(pageInput, `execution error: ${message}`)] });
   }
 
-  await settlePage(input.page);
-  return captureAndCompare(input, handle);
+  return observeStepPage({
+    page,
+    mainPage: input.page,
+    observe: () => captureAndCompare(pageInput, handle),
+    observeMain: () => captureAndCompare(input, captureFor(input.page)),
+  });
 }

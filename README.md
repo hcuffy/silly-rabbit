@@ -141,6 +141,25 @@ allowedActions: # optional, agent mode only: tighten what the agent may do in th
 - `routes.exclude` aborts direct navigations into an excluded route and drops any observation whose final URL is excluded (redirects, `pushState`, hash changes). Percent-encoded, doubled-slash and `#!/` spellings are matched too, and in agent mode an action that lands on an excluded route is reported as blocked and the agent is sent back. Chromium still fetches a server-redirect hop before the landing page is discarded, because Playwright does not route redirect hops.
 - A run file can only tighten things: budgets can lower `MAX_LLM_CALLS`, `MAX_USD_PER_RUN` and `MAX_STEPS` but never raise them, and the file has no way to widen `ALLOWED_DOMAINS` or switch off a safety guard. Unknown keys, a missing `mode`, a wrong-shaped route or an API-key-looking value are rejected with `file:line:column`.
 
+### Authored tests
+
+Write flows as YAML under `tests/` and run them with Playwright's retrying assertions:
+
+```bash
+pnpm --filter driver explore --test            # every test under ./tests
+pnpm --filter driver explore --test tests/demo-locations.yaml
+```
+
+- Test files are `fileType: silly-rabbit/test/v1`; reusable modules are `silly-rabbit/module/v1`, take `with:` parameters as `"{{ params.name }}"`, and may include other modules.
+- Steps: `navigate`, `click`, `type`, `select`, `hover`, `press`, `wait`, `assert` (`visible`, `notVisible`, `url`, `count`, `ai`).
+- Targets and text match exactly, against visible elements only. A target matching more than one element fails.
+- The first failed step fails the test. The command exits 1 on any failure, load error or empty test set.
+- The domain allowlist, production-URL refusal and destructive-action guard apply. `assert: { ai: ... }` fails from the CLI, which configures no AI verifier.
+- A test without `url` opens the base URL first, unless its first step is `navigate`.
+- `press` accepts one key without modifiers: a letter, a digit, `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `Home`, `End`, `PageUp`, `PageDown` or an arrow key.
+- `{{ env.NAME }}` values are replaced by their placeholder in the report. Values shorter than 3 characters are not redacted.
+- Without `TARGET_BASE_URL`, tests run against the bundled mock target.
+
 ## Passive security and performance audit
 
 Every smoke, charter and agent run also watches the browser it already drives, at no extra LLM cost and with no attack payloads. Findings use the types `SECURITY` and `PERFORMANCE`, appear in the Run Detail category filter, and show up in `get_charter_run` / `GET /runs/:id/findings`. Each run also stores a compact `performanceSummary` (pages measured, worst TTFB/FCP/LCP/CLS, slow-request, oversized-asset and failed-subresource counts).
@@ -149,7 +168,7 @@ Every smoke, charter and agent run also watches the browser it already drives, a
 - **Redaction:** cookie values, query-parameter values and response bodies are never read into a finding. Findings carry the cookie name and flags, the parameter name and pathname, and the stack-trace language only. Run step URLs and generated repro-spec URLs have sensitive query and fragment values replaced with `[redacted]` before they are stored.
 - **Performance checks:** TTFB, FCP, LCP, CLS, DOMContentLoaded and load time per document (measured once per page load, LCP and CLS through `PerformanceObserver`), plus per-request duration and encoded body size. Failed same-origin or script/stylesheet/font subresources are counted in the summary only, because the existing HTTP error check already reports them.
 - **Tuning:** `AUDIT_SECURITY_ENABLED` and `AUDIT_PERFORMANCE_ENABLED` (both default on), `PERF_SLOW_REQUEST_MS` (2000), `PERF_MAX_ASSET_BYTES` (1048576), `PERF_SLOW_TTFB_MS` (800), `PERF_POOR_LCP_MS` (2500) and `PERF_POOR_CLS` (0.1). See `.env.example`.
-- **Accessibility checks:** images without alternative text, form controls, buttons and links without an accessible name (read from Chromium's accessibility tree, hidden elements ignored) and pages without a document language. At most one finding per rule per page, with a count and up to three examples; no model is involved. `AUDIT_ACCESSIBILITY_ENABLED=false` turns them off; in quick launch they belong to the UI/UX pillar. This is not a full accessibility audit.
+- **Accessibility checks:** images without alternative text, form controls, buttons and links without an accessible name (read from Chromium's accessibility tree, hidden elements ignored) and pages without a document language. [axe-core](https://github.com/dequelabs/axe-core) adds its WCAG 2.0/2.1/2.2 A and AA rules (including colour contrast) and landmark rules, also inside visible iframes (landmark rules apply to the top page only); elements already reported by the checks above are not repeated. At most one finding per rule per page, with a count and up to three examples; no model is involved. `AUDIT_ACCESSIBILITY_ENABLED=false` turns them off; in quick launch they belong to the UI/UX pillar. Automated rules cover only part of WCAG, so this is not a full accessibility audit.
 - **Limits:** this is a passive observer of the pages a run visits, not a scanner. A clean result is not a security assessment. Header findings stay one per rule and origin: when routes differ, the summary names the affected routes, and the finding resolves only after each of them was loaded again (a client-side navigation loads no headers and does not count). A request or error response from another origin is attributed to the page that was visited, so it resolves with that page's origin. Security findings and slow-request / oversized-asset findings are keyed by rule and URL, not by which screen happened to be visited first; they resolve only when their origin is visited again, that auditor is enabled, and the signal did not recur. Page metrics findings are keyed per page. Exploratory (D8) and session-replay runs are unchanged.
 
 ## Quick launch, saved logins and audit reports
@@ -178,7 +197,7 @@ Agent mode (`mode: agent`) lets a model drive the browser toward a charter. It i
 - **ARIA-first observation.** Each turn the model sees a compact `page.locator("body").ariaSnapshot()`, bounded to a token budget, not raw HTML. A screenshot is attached only when the snapshot is empty or has nothing interactive, or the model asks for vision, and only vision-capable models are chosen for that turn.
 - **No `data-testid` needed.** Targets are `getByRole`, `getByLabel`, `getByPlaceholder` or `getByText`, with an `nth` index to disambiguate. Coordinate clicks exist only on a turn that included a screenshot.
 - **Batched actions.** The model emits 1 to 5 actions per turn (for example fill email, fill password, click submit). They run in order and stop at the first failure or navigation, then one verification observation is recorded.
-- **Script-verified end states and guardrails.** Every batch is compared before and after on URL, ARIA content, console and page errors, and HTTP responses of 400 or above. When the model reports the goal, a script checks the `urlContains` and `textVisible` it declared against the real page, and the run records `goalClaimed` and `endStateVerified` separately. A hard turn cap (`MAX_AGENT_TURNS`, default 15, lowered by a run's `maxSteps`) and the LLM-call and USD budgets apply. The destructive-action guard, domain allowlist and production-URL guard apply to every click, key press and navigation.
+- **Script-verified end states and guardrails.** Every batch is compared before and after on URL, ARIA content, console and page errors, and HTTP responses of 400 or above. Before the first action, a separate model call turns the goal and start page into `urlContains` and `textVisible` success criteria that stay fixed for the run (one extra LLM call, counted against the budget). When the model reports the goal, a script checks those criteria against the real page (`textVisible` must equal the whole text or accessible name of an element, not a field value or unselected option; `urlContains` must match whole path segments or query pairs, never the scheme or host, so `/checkout` also matches `/checkout/failed`), and the run records `goalClaimed` and `endStateVerified` separately. A hard turn cap (`MAX_AGENT_TURNS`, default 15, lowered by a run's `maxSteps`) and the LLM-call and USD budgets apply. The destructive-action guard, domain allowlist and production-URL guard apply to every click, key press and navigation.
 
 Providers are configured on the server, never in the dashboard. Set any of these in `.env`; `GET /providers/status` reports only which are configured (never a key):
 

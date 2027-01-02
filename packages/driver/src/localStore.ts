@@ -18,10 +18,8 @@ export function applyEngineOutput(store: LocalStore, output: EngineLoopOutput): 
     findingsByDedupKey.set(finding.dedupKey, finding);
   }
 
-  const baselinesByScreenId = new Map([...store.baselines, ...output.baselines].map((baseline) => [baseline.screenId, baseline]));
-
   return {
-    baselines: [...baselinesByScreenId.values()],
+    baselines: [...new Map([...store.baselines, ...output.baselines].map((baseline) => [baseline.screenId, baseline])).values()],
     findings: [...findingsByDedupKey.values()],
   };
 }

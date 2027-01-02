@@ -1,4 +1,4 @@
-import type { Baseline, BaselineState } from "@silly-rabbit/shared";
+import type { Baseline, BaselineState, Finding } from "@silly-rabbit/shared";
 import type { FingerprintResult } from "./fingerprint.js";
 
 export interface LearnBaselineStateInput {
@@ -12,23 +12,34 @@ export interface LearnBaselineStateInput {
 export interface AcceptIntoBaselineInput {
   existing: Baseline | undefined;
   accepted: Baseline;
-  replacedAriaSnapshot?: string;
+  replacedEvidence: Finding["evidence"];
 }
 
 export interface ComparisonState {
   ariaSnapshotMasked: string;
+  textSnapshot?: string;
   baselineScreenshotPath?: string;
 }
 
-function listStates(baseline: Baseline): BaselineState[] {
-  const { fingerprint, ariaSnapshotMasked, alternateStates = [] } = baseline;
-  return [{ fingerprint, ariaSnapshotMasked }, ...alternateStates];
+function toState({ fingerprint, ariaSnapshotMasked, textSnapshot }: BaselineState): BaselineState {
+  return { fingerprint, ariaSnapshotMasked, ...(textSnapshot === undefined ? {} : { textSnapshot }) };
 }
 
-function countSharedLines(first: string, second: string): number {
-  const remaining = first.split("\n");
-  return second.split("\n").filter((line) => {
-    const index = remaining.indexOf(line);
+function listStates(baseline: Baseline): BaselineState[] {
+  return [toState(baseline), ...(baseline.alternateStates ?? [])];
+}
+
+function replaceState(baseline: Baseline, index: number, state: BaselineState): Baseline {
+  if (index === 0) {
+    return { ...baseline, ...state };
+  }
+  return { ...baseline, alternateStates: (baseline.alternateStates ?? []).with(index - 1, state) };
+}
+
+function countShared(first: string[], second: string[]): number {
+  const remaining = [...first];
+  return second.filter((part) => {
+    const index = remaining.indexOf(part);
     if (index === -1) {
       return false;
     }
@@ -37,48 +48,75 @@ function countSharedLines(first: string, second: string): number {
   }).length;
 }
 
-function similarity(first: string, second: string): number {
-  return countSharedLines(first, second) / Math.max(first.split("\n").length, second.split("\n").length);
+function similarity(first: string, second: string, separator: string | RegExp): number {
+  const firstParts = first.split(separator);
+  const secondParts = second.split(separator);
+  return countShared(firstParts, secondParts) / Math.max(firstParts.length, secondParts.length);
 }
 
-export function isApprovedState(baseline: Baseline, fingerprint: string): boolean {
-  return listStates(baseline).some((state) => state.fingerprint === fingerprint);
+export function isSameState(stored: BaselineState, candidate: BaselineState): boolean {
+  const isSameText = candidate.textSnapshot === undefined || stored.textSnapshot === candidate.textSnapshot;
+  return stored.fingerprint === candidate.fingerprint && isSameText;
+}
+
+export function isApprovedState(baseline: Baseline, candidate: BaselineState): boolean {
+  return listStates(baseline).some((state) => isSameState(state, candidate));
+}
+
+export function addMissingText(baseline: Baseline, current: FingerprintResult): Baseline | undefined {
+  const states = listStates(baseline);
+  const index = states.findIndex((state) => state.fingerprint === current.fingerprint && state.textSnapshot === undefined);
+  if (index === -1) {
+    return undefined;
+  }
+  return replaceState(baseline, index, { ...states[index]!, textSnapshot: current.textSnapshot });
 }
 
 export function learnBaselineState({ existing, screenId, current, runId, now }: LearnBaselineStateInput): Baseline | undefined {
   if (!existing) {
-    return { screenId, ...current, capturedAt: now, runId };
+    return { screenId, ...toState(current), capturedAt: now, runId };
   }
-  if (existing.runId !== runId || isApprovedState(existing, current.fingerprint)) {
+  if (existing.runId !== runId || isApprovedState(existing, current)) {
     return undefined;
   }
-  return { ...existing, alternateStates: [...(existing.alternateStates ?? []), current] };
+  return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(current)] };
 }
 
-export function selectComparisonState(baseline: Baseline, currentAriaSnapshotMasked: string): ComparisonState {
-  const score = (state: BaselineState) => similarity(state.ariaSnapshotMasked, currentAriaSnapshotMasked);
-  const [primary, ...alternates] = listStates(baseline);
-  const closest = alternates.reduce((best, state) => (score(state) > score(best) ? state : best), primary!);
-  return closest === primary
-    ? { ariaSnapshotMasked: closest.ariaSnapshotMasked, baselineScreenshotPath: baseline.baselineScreenshotPath }
-    : { ariaSnapshotMasked: closest.ariaSnapshotMasked };
+export function selectComparisonState(baseline: Baseline, current: FingerprintResult): ComparisonState {
+  const states = listStates(baseline);
+  const sameStructure = states.filter((state) => state.fingerprint === current.fingerprint);
+  const structureScore = (state: BaselineState) => similarity(state.ariaSnapshotMasked, current.ariaSnapshotMasked, "\n");
+  const textScore = (state: BaselineState) => similarity(state.textSnapshot ?? "", current.textSnapshot, /\s+/);
+  const [first, ...rest] = sameStructure.length > 0 ? sameStructure : states;
+  const closest = rest.reduce(
+    (best, state) => ((structureScore(state) - structureScore(best) || textScore(state) - textScore(best)) > 0 ? state : best),
+    first!,
+  );
+  const { ariaSnapshotMasked, textSnapshot } = closest;
+  const isPrimary = closest === states[0];
+  return { ariaSnapshotMasked, textSnapshot, ...(isPrimary ? { baselineScreenshotPath: baseline.baselineScreenshotPath } : {}) };
 }
 
-export function acceptIntoBaseline({ existing, accepted, replacedAriaSnapshot }: AcceptIntoBaselineInput): Baseline {
+export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: AcceptIntoBaselineInput): Baseline {
   if (!existing) {
     return accepted;
   }
-  if (isApprovedState(existing, accepted.fingerprint)) {
+  if (isApprovedState(existing, accepted)) {
     return existing;
   }
-  const { fingerprint, ariaSnapshotMasked } = accepted;
-  const alternateStates = existing.alternateStates ?? [];
-  const replacedIndex = alternateStates.findIndex((state) => state.ariaSnapshotMasked === replacedAriaSnapshot);
-  if (replacedIndex !== -1) {
-    return { ...existing, alternateStates: alternateStates.with(replacedIndex, { fingerprint, ariaSnapshotMasked }) };
+  const { ariaSnapshotBefore, structureSnapshotBefore } = replacedEvidence;
+  const replacedStructure = structureSnapshotBefore ?? ariaSnapshotBefore;
+  const replacedText = structureSnapshotBefore === undefined ? undefined : ariaSnapshotBefore;
+  const states = listStates(existing);
+  const index = states.findIndex(
+    (state) => state.ariaSnapshotMasked === replacedStructure && (replacedText === undefined || state.textSnapshot === replacedText),
+  );
+  if (index === -1) {
+    return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(accepted)] };
   }
-  if (existing.ariaSnapshotMasked === replacedAriaSnapshot) {
-    return { ...accepted, alternateStates: existing.alternateStates };
+  const replacement = toState({ ...accepted, textSnapshot: accepted.textSnapshot ?? states[index]!.textSnapshot });
+  if (index === 0) {
+    return { ...accepted, ...replacement, ...(existing.alternateStates ? { alternateStates: existing.alternateStates } : {}) };
   }
-  return { ...existing, alternateStates: [...alternateStates, { fingerprint, ariaSnapshotMasked }] };
+  return replaceState(existing, index, replacement);
 }

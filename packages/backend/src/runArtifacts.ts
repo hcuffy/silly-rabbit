@@ -1,5 +1,5 @@
 import { generateReproSpec } from "@silly-rabbit/driver";
-import { deriveFingerprint, redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
+import { deriveFingerprint, isSameState, redactSensitiveQueryValues, type CapturedObservation } from "@silly-rabbit/engine";
 import type { Baseline, Finding } from "@silly-rabbit/shared";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -87,7 +87,7 @@ export async function attachBaselineScreenshots(
   const result: Baseline[] = [];
   for (const baseline of baselines) {
     const buffer = screens.find(
-      (screen) => screen.screenId === baseline.screenId && deriveFingerprint(screen.observation.ariaSnapshot).fingerprint === baseline.fingerprint,
+      (screen) => screen.screenId === baseline.screenId && isSameState(deriveFingerprint(screen.observation.ariaSnapshot), baseline),
     )?.observation.screenshotBuffer;
     if (!buffer) {
       result.push(baseline);

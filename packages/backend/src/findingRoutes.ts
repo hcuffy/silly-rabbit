@@ -119,9 +119,7 @@ export function registerFindingRoutes(app: FastifyInstance, deps: AppDeps): void
     const baselineScreenshotPath = await copyBaselineScreenshot(finding, deps.screenshotDirectory);
     const [existingBaseline] = await deps.baselineRepo.getByScreenIds([finding.screenId]);
     const accepted = { ...baseline, ...(baselineScreenshotPath ? { baselineScreenshotPath } : {}) };
-    await deps.baselineRepo.upsert(
-      acceptIntoBaseline({ existing: existingBaseline, accepted, replacedAriaSnapshot: finding.evidence.ariaSnapshotBefore }),
-    );
+    await deps.baselineRepo.upsert(acceptIntoBaseline({ existing: existingBaseline, accepted, replacedEvidence: finding.evidence }));
     await deps.findingRepo.upsert({ ...finding, status: "RESOLVED", humanVerdict: "intended_behavior", updatedAt: new Date() });
     return reply.status(204).send();
   });

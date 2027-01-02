@@ -15,6 +15,9 @@ function describeStep(step: SessionRecordingStep): string {
   if (step.action === "navigate") {
     return `Navigate to ${step.value}`;
   }
+  if (step.action === "press") {
+    return `Press ${step.value} on "${target}"`;
+  }
   if (step.action === "check") {
     return `${step.value === "true" ? "Check" : "Uncheck"} "${target}"`;
   }

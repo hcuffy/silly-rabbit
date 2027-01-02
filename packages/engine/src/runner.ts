@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
-import { isApprovedState, learnBaselineState, selectComparisonState } from "./baselineStates.js";
+import { evaluateBaseline } from "./baselineComparison.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
@@ -19,7 +19,6 @@ import type { EngineLoopInput, EngineLoopOutput, FindingDraft } from "./types.js
 
 interface BuildFindingContext {
   charter: string;
-  baselineAriaSnapshotMasked: string;
   judge: JudgeRunOptions;
   budget: BudgetTracker;
   endStateScreenshotBase64?: string;
@@ -27,14 +26,15 @@ interface BuildFindingContext {
 }
 
 export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Baseline | undefined {
-  const { ariaSnapshot, fingerprint } = finding.evidence;
+  const { ariaSnapshot, structureSnapshot, fingerprint } = finding.evidence;
   if (finding.type !== "STATE_DIVERGENCE" || ariaSnapshot === undefined) {
     return undefined;
   }
   return {
     screenId: finding.screenId,
-    fingerprint: fingerprint ?? deriveFingerprint(ariaSnapshot).fingerprint,
-    ariaSnapshotMasked: ariaSnapshot,
+    fingerprint: fingerprint ?? deriveFingerprint(structureSnapshot ?? ariaSnapshot).fingerprint,
+    ariaSnapshotMasked: structureSnapshot ?? ariaSnapshot,
+    ...(structureSnapshot === undefined ? {} : { textSnapshot: ariaSnapshot }),
     capturedAt: acceptedAt,
     runId: finding.runId,
   };
@@ -57,7 +57,7 @@ async function judgeDivergence(draft: FindingDraft, context: BuildFindingContext
     {
       charter: context.charter,
       screenId: draft.screenId,
-      baselineAriaSnapshotMasked: context.baselineAriaSnapshotMasked,
+      baselineAriaSnapshotMasked: draft.evidence.ariaSnapshotBefore ?? "",
       currentAriaSnapshotMasked: draft.evidence.ariaSnapshot ?? "",
       endStateScreenshotBase64: context.endStateScreenshotBase64,
     },
@@ -114,7 +114,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   };
 
   const isSmokeRun = input.mode === "smoke";
-  const learnedByScreen = new Map<string, Baseline>();
+  const updatedByScreen = new Map<string, Baseline>();
   const findings: Finding[] = [];
   const judgeEvidences: JudgeEvidence[] = [];
   const dedupKeysByScreen = new Map<string, Set<string>>();
@@ -125,7 +125,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
 
   for (const observation of input.observations) {
     const { screenId } = deriveScreenId(observation);
-    const { ariaSnapshotMasked, fingerprint } = deriveFingerprint(observation.ariaSnapshot);
+    const current = deriveFingerprint(observation.ariaSnapshot);
 
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
@@ -138,35 +138,26 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
         comparedScreenIds.add(screenId);
       }
     }
-    const learned =
-      isComparable && isFullyRendered
-        ? learnBaselineState({
-            existing: existingBaseline,
-            screenId,
-            current: { ariaSnapshotMasked, fingerprint },
-            runId: input.runId,
-            now,
-          })
-        : undefined;
-    if (learned) {
-      learnedByScreen.set(screenId, learned);
-      baselineByScreen.set(screenId, learned);
-    }
-    const isFromEarlierRun = existingBaseline !== undefined && existingBaseline.runId !== input.runId;
-    const comparison = isFromEarlierRun ? selectComparisonState(existingBaseline, ariaSnapshotMasked) : undefined;
-    if (isComparable && comparison && !isApprovedState(existingBaseline!, fingerprint)) {
-      drafts.push({
+    if (isComparable) {
+      const { draft, updatedBaseline } = evaluateBaseline({
+        existing: existingBaseline,
         screenId,
-        type: "STATE_DIVERGENCE",
-        evidence: { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: comparison.ariaSnapshotMasked, fingerprint },
-        maskedSignature: fingerprint,
-        beforeScreenshotPath: comparison.baselineScreenshotPath,
+        current,
+        runId: input.runId,
+        now,
+        isFullyRendered,
       });
+      if (draft) {
+        drafts.push(draft);
+      }
+      if (updatedBaseline) {
+        updatedByScreen.set(screenId, updatedBaseline);
+        baselineByScreen.set(screenId, updatedBaseline);
+      }
     }
 
     const context: BuildFindingContext = {
       charter: input.charter,
-      baselineAriaSnapshotMasked: comparison?.ariaSnapshotMasked ?? "",
       judge: budgetedJudge,
       budget,
       endStateScreenshotBase64: observation.screenshotBuffer?.toString("base64"),
@@ -225,7 +216,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   );
 
   return {
-    baselines: [...learnedByScreen.values()],
+    baselines: [...updatedByScreen.values()],
     findings,
     llmCallsUsed: budget.llmCallsUsed,
     costUsd: budget.costUsd,

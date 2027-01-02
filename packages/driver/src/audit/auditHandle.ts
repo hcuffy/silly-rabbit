@@ -2,6 +2,7 @@ import type { AuditSignal, PagePerformanceSample } from "@silly-rabbit/engine";
 import type { AuditConfig } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import { attachAccessibilityObserver } from "./accessibilityObserver.js";
+import type { AccessibilityInspection } from "./accessibilityTypes.js";
 import { attachPerformanceObserver, type PerformanceObserverHandle } from "./performanceObserver.js";
 import { attachSecurityObserver, type SecurityObserver } from "./securityObserver.js";
 
@@ -13,7 +14,7 @@ export interface AuditCollection {
 
 export interface AuditHandle {
   collect(): Promise<AuditCollection>;
-  inspect?(): Promise<AuditSignal[]>;
+  inspect?(): Promise<AccessibilityInspection>;
 }
 
 export async function attachAudit(page: Page, config: AuditConfig): Promise<AuditHandle | undefined> {
@@ -26,7 +27,7 @@ export async function attachAudit(page: Page, config: AuditConfig): Promise<Audi
   const accessibility = config.accessibilityEnabled ? attachAccessibilityObserver(page) : undefined;
 
   return {
-    inspect: async () => (await accessibility?.inspect()) ?? [],
+    inspect: async () => (await accessibility?.inspect()) ?? { signals: [], isIncomplete: false },
     async collect() {
       const [securityCollection, performanceCollection] = await Promise.all([security?.collect(), performance?.collect()]);
       return {
