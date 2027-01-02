@@ -21,6 +21,7 @@ export interface CapturedObservation {
   flaky?: boolean;
   screenshotBuffer?: Buffer;
   auditSignals?: AuditSignal[];
+  isAccessibilityScanIncomplete?: boolean;
   headerCheckedRoutes?: string[];
   performanceSample?: PagePerformanceSample;
 }

@@ -1,4 +1,5 @@
 import type { Baseline } from "@silly-rabbit/shared";
+import { compareWithBaseline } from "./baselineComparison.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { originOf } from "./audit/urlRedaction.js";
 import type { CapturedObservation, FindingDraft } from "./types.js";
@@ -13,7 +14,11 @@ export function needsConfirmation(observation: CapturedObservation, baseline: Ba
   if (observation.loadFailed || baseline === undefined) {
     return false;
   }
-  return observation.renderPending === true || baseline.fingerprint !== deriveFingerprint(observation.ariaSnapshot).fingerprint;
+  if (observation.renderPending === true) {
+    return true;
+  }
+  const current = deriveFingerprint(observation.ariaSnapshot);
+  return compareWithBaseline({ screenId: baseline.screenId, current, baseline }).draft !== undefined;
 }
 
 export function buildRenderStallDraft(observation: CapturedObservation, screenId: string): FindingDraft {

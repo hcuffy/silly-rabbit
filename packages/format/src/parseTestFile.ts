@@ -1,7 +1,7 @@
 import { failure, type ParseResult } from "./errors.js";
 import { ModuleFileSchema, ModuleFileShapeSchema, TestFileSchema, TestFileShapeSchema, type RabbitModule, type RabbitTest } from "./fileSchemas.js";
 import { runPipeline, type ParseFileInput } from "./parseFile.js";
-import { ACTION_STEP_SHAPES, BEFORE_STEP_SHAPES, TEST_STEP_SHAPES } from "./stepSchemas.js";
+import { BEFORE_STEP_SHAPES, TEST_STEP_SHAPES } from "./stepSchemas.js";
 
 export interface ParsedRabbitTest {
   test: RabbitTest;
@@ -29,7 +29,8 @@ export function parseRabbitModule(input: ParseFileInput): ParseResult<ParsedRabb
   const result = runPipeline(input, {
     shapeSchema: ModuleFileShapeSchema,
     fullSchema: ModuleFileSchema,
-    stepSections: [{ key: "steps", shapes: ACTION_STEP_SHAPES }],
+    stepSections: [{ key: "steps", shapes: TEST_STEP_SHAPES }],
+    allowParameters: true,
   });
   return result.ok ? { ok: true, value: { module: result.value.value, variableNames: result.value.variableNames } } : failure(result.errors);
 }

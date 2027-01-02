@@ -80,8 +80,8 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   const renderPending = (await readRenderedState(page)) === undefined;
   const { consoleErrors, httpErrors } = handle.read();
   const auditCollection = await handle.audit?.collect().catch(() => undefined);
-  const accessibilitySignals = (await handle.audit?.inspect?.().catch(() => [])) ?? [];
-  const auditSignals = [...(auditCollection?.signals ?? []), ...accessibilitySignals];
+  const accessibility = await handle.audit?.inspect?.().catch(() => ({ signals: [], isIncomplete: true }));
+  const auditSignals = [...(auditCollection?.signals ?? []), ...(accessibility?.signals ?? [])];
 
   const observation: CapturedObservation = {
     url,
@@ -91,6 +91,9 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
   };
   if (renderPending) {
     observation.renderPending = true;
+  }
+  if (accessibility?.isIncomplete) {
+    observation.isAccessibilityScanIncomplete = true;
   }
   if (consoleErrors.length > 0) {
     observation.consoleErrors = consoleErrors;

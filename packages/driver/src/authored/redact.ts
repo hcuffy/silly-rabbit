@@ -1,0 +1,62 @@
+import type { ExecutedTest, ExecutedTestStep } from "./types.js";
+
+const MINIMUM_REDACTED_LENGTH = 3;
+
+type TextRedactor = (text: string) => string;
+
+function encodedForms(secret: string): string[] {
+  const jsonEscaped = JSON.stringify(secret).slice(1, -1);
+  const url = new URL("http://redaction.invalid/");
+  url.search = secret;
+  url.hash = secret;
+  return [
+    secret,
+    encodeURIComponent(secret),
+    encodeURI(secret),
+    new URLSearchParams({ value: secret }).toString().slice("value=".length),
+    url.search.slice(1),
+    url.hash.slice(1),
+    jsonEscaped,
+    jsonEscaped.replaceAll(String.raw`\"`, '"').replaceAll("'", String.raw`\'`),
+  ];
+}
+
+function createTextRedactor(secrets: ReadonlyMap<string, string>): TextRedactor {
+  const replacements = [...secrets]
+    .filter(([, secret]) => secret.length >= MINIMUM_REDACTED_LENGTH)
+    .flatMap(([name, secret]) => [...new Set(encodedForms(secret))].map((needle) => ({ needle, name })))
+    .sort((left, right) => right.needle.length - left.needle.length);
+  return (text) => replacements.reduce((redacted, { needle, name }) => redacted.replaceAll(needle, `{{ env.${name} }}`), text);
+}
+
+function redactValues(value: unknown, redact: TextRedactor): unknown {
+  if (typeof value === "string") {
+    return redact(value);
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redactValues(entry, redact)]));
+  }
+  return value;
+}
+
+function redactStep(step: ExecutedTestStep, redact: TextRedactor): ExecutedTestStep {
+  const { action, locator, url, error } = step;
+  return {
+    ...step,
+    action: redactValues(action, redact) as ExecutedTestStep["action"],
+    locator: locator && { ...locator, name: locator.name === undefined ? undefined : redact(locator.name) },
+    url: url === undefined ? undefined : redact(url),
+    error: error === undefined ? undefined : redact(error),
+  };
+}
+
+export function createResultRedactor(secrets: ReadonlyMap<string, string>): (result: ExecutedTest) => ExecutedTest {
+  const redact = createTextRedactor(secrets);
+  return (result) => ({
+    ...result,
+    name: redact(result.name),
+    startUrl: redact(result.startUrl),
+    error: result.error === undefined ? undefined : redact(result.error),
+    steps: result.steps.map((step) => redactStep(step, redact)),
+  });
+}

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { needsConfirmation } from "../baselineReadiness.js";
+import { deriveFingerprint } from "../fingerprint.js";
 import { runEngineLoop } from "../runner.js";
 import type { CapturedObservation, EngineLoopInput } from "../types.js";
 
@@ -51,6 +53,15 @@ describe("runEngineLoop — readiness against a baseline", () => {
     const output = await run({ runId: "run-3", observations: [observation()], existingBaselines, existingFindings: stalled.findings });
 
     expect(output.findings).toMatchObject([{ type: "OTHER", status: "RESOLVED" }]);
+  });
+
+  it("asks for a second capture when only the visible text changed", async () => {
+    const [baseline] = await learnBaselines();
+    const changed = LOADED.replace("Orders", "Payment failed");
+
+    expect(deriveFingerprint(changed).fingerprint).toBe(baseline?.fingerprint);
+    expect(needsConfirmation(observation({ ariaSnapshot: changed }), baseline)).toBe(true);
+    expect(needsConfirmation(observation(), baseline)).toBe(false);
   });
 
   it("lists screens that only passed on retry as flaky, without a finding", async () => {

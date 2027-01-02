@@ -61,6 +61,12 @@ describe("agent session (real chromium): script-verified end states", () => {
     expect(verification.notes.join(" ")).toContain('"Welcome back" to be visible');
   });
 
+  it("does not verify a word that only appears inside a longer message", async () => {
+    await page.setContent("<h1>Checkout</h1><p>Order could not be placed</p>");
+    const verification = await session.verifyEndState({ textVisible: "Order" });
+    expect(verification.verified).toBe(false);
+  });
+
   it("cannot verify a claim that declares no checkable end state", async () => {
     const verification = await session.verifyEndState(undefined);
     expect(verification.verified).toBe(false);

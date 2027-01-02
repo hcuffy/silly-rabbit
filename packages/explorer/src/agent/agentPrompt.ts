@@ -40,8 +40,8 @@ export function buildAgentPrompt(input: AgentPromptInput): AnthropicContentBlock
     "- Put every field fill before the click that submits them in the same batch.",
     "- If several elements share a name, set nth (0-based).",
     "- Never invent credentials or personal data. " + "Do not repeat an action that already failed or changed nothing; try a different approach.",
-    "- Set goalReached only when the snapshot already shows the goal is satisfied, " +
-      "and declare expectedEndState (urlContains and/or textVisible) so a script can verify the claim.",
+    "- Set goalReached only when the snapshot already shows the goal is satisfied. " +
+      "A script verifies the claim against success criteria that were locked before your first action.",
     "- Set needsVision if the snapshot is not enough to decide; " + "click_at coordinates are only valid on a turn that includes a screenshot.",
     ...describeAllowedActions(input.allowedActions).map((line) => `- ${line}`),
     `Turn ${turn} of ${maxTurns}.`,

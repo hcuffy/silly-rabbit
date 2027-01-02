@@ -1,124 +1,14 @@
 import {
   BudgetExhaustedError,
-  createModelRouter,
   NoProviderConfiguredError,
   type AgentObservation,
-  type AgentPageSession,
   type AnthropicCreateParameters,
-  type AnthropicVisionLike,
   type BatchResult,
-  type CapturedObservation,
-  type StateTransition,
 } from "@silly-rabbit/engine";
-import type { AgentEndStateExpectation, AgentTurn } from "@silly-rabbit/shared";
 import { describe, expect, it } from "vitest";
 import { MAX_CONSECUTIVE_INFRA_FAILURES, runAgentLoop, STUCK_ABORT_THRESHOLD } from "../agent/agentLoop.js";
 import { AGENT_TURN_TOOL_NAME } from "../agent/agentTurnTool.js";
-
-type ScriptedReply = AgentTurn | Error | { invalid: true };
-
-interface FakeClient {
-  client: AnthropicVisionLike;
-  calls: Array<Parameters<AnthropicVisionLike["messages"]["create"]>[0]>;
-}
-
-function fakeClient(replies: ScriptedReply[]): FakeClient {
-  const queue = [...replies];
-  const calls: FakeClient["calls"] = [];
-  return {
-    calls,
-    client: {
-      messages: {
-        create: (parameters) => {
-          calls.push(parameters);
-          const reply = queue.shift();
-          if (!reply) {
-            return Promise.reject(new Error("fakeClient: no more scripted replies"));
-          }
-          if (reply instanceof Error) {
-            return Promise.reject(reply);
-          }
-          const input = "invalid" in reply ? { reasoning: "x", actions: [] } : reply;
-          return Promise.resolve({
-            content: [{ type: "tool_use", name: AGENT_TURN_TOOL_NAME, input }],
-            usage: { input_tokens: 1, output_tokens: 1 },
-          });
-        },
-      },
-    },
-  };
-}
-
-const PROGRESS: StateTransition = {
-  urlBefore: "http://t/a",
-  urlAfter: "http://t/b",
-  urlChanged: true,
-  ariaChanged: true,
-  newConsoleErrors: [],
-  newHttpErrors: [],
-  blank: false,
-};
-const NO_PROGRESS: StateTransition = { ...PROGRESS, urlAfter: "http://t/a", urlChanged: false, ariaChanged: false };
-
-function okBatch(transition: StateTransition): BatchResult {
-  return { outcomes: [{ index: 0, kind: "click", description: 'click button "Go"', status: "ok" }], transition, stoppedEarly: false };
-}
-
-interface FakeSessionOptions {
-  batches?: BatchResult[];
-  observations?: AgentObservation[];
-  verification?: { verified: boolean; notes: string[] };
-}
-
-function fakeSession(
-  options: FakeSessionOptions = {},
-): AgentPageSession & { observeCalls: boolean[]; recorded: number; expectations: Array<AgentEndStateExpectation | undefined> } {
-  const batches = [...(options.batches ?? [])];
-  const observations = [...(options.observations ?? [])];
-  const state = { observeCalls: [] as boolean[], recorded: 0, expectations: [] as Array<AgentEndStateExpectation | undefined> };
-  const defaultObservation: AgentObservation = {
-    url: "http://t/a",
-    aria: { text: '- button "Go"', truncated: false, estimatedTokens: 4, ambiguous: false },
-  };
-  return {
-    get observeCalls() {
-      return state.observeCalls;
-    },
-    get recorded() {
-      return state.recorded;
-    },
-    get expectations() {
-      return state.expectations;
-    },
-    observe: (observeOptions) => {
-      state.observeCalls.push(observeOptions.includeScreenshot);
-      const next = observations.shift() ?? defaultObservation;
-      return Promise.resolve(observeOptions.includeScreenshot && !next.screenshotBase64 ? { ...next, screenshotBase64: "AAAA" } : next);
-    },
-    executeBatch: () => Promise.resolve(batches.shift() ?? okBatch(PROGRESS)),
-    recordObservation: () => {
-      state.recorded += 1;
-      return Promise.resolve({ url: "http://t/b", ariaSnapshot: "- main" } satisfies CapturedObservation);
-    },
-    verifyEndState: (expectation) => {
-      state.expectations.push(expectation);
-      return Promise.resolve(options.verification ?? { verified: true, notes: [] });
-    },
-  };
-}
-
-const CLICK_TURN: AgentTurn = { reasoning: "go", actions: [{ kind: "click", target: { by: "role", role: "button", value: "Go" } }] };
-const GOAL_TURN: AgentTurn = { reasoning: "done", goalReached: true, expectedEndState: { urlContains: "/b" } };
-
-function loopOptions(client: AnthropicVisionLike, overrides: { maxTurns?: number; providers?: Parameters<typeof createModelRouter>[0] } = {}) {
-  const router = createModelRouter(overrides.providers ?? ["anthropic"]);
-  return {
-    charter: "reach b",
-    maxTurns: overrides.maxTurns ?? 10,
-    clientFactory: () => client,
-    selectModel: (request: Parameters<typeof router.select>[0]) => router.select(request),
-  };
-}
+import { CLICK_TURN, fakeClient, fakeSession, GOAL_TURN, loopOptions, NO_PROGRESS, okBatch, PROGRESS } from "./agentLoopFakes.js";
 
 describe("runAgentLoop (mocked LLM, scripted session)", () => {
   it("batches actions, records one verification observation per turn and stops with a verified goal", async () => {

@@ -90,7 +90,7 @@ describe("runEngineLoop — run-1-learns / run-2-flags (engine-spec §5 C.3, §8
     expect(run2.llmCallsUsed).toBe(1);
     expect(run2.costUsd).toBeGreaterThan(0);
     expect(divergence?.explanation).toBeUndefined();
-    expect(divergence?.evidence.ariaSnapshotBefore).toBe(run1.baselines[0]?.ariaSnapshotMasked);
+    expect(divergence?.evidence.ariaSnapshotBefore).toBe(run1.baselines[0]?.textSnapshot);
     expect(divergence?.evidence.ariaSnapshot).not.toBe(divergence?.evidence.ariaSnapshotBefore);
     expect(divergence?.escalatedToOpus).toBe(false);
   });
