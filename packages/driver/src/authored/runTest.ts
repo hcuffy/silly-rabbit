@@ -1,9 +1,13 @@
 import { buildNavigationAllowedCheck } from "@silly-rabbit/shared";
-import type { Browser, BrowserContext } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { stripVTControlCharacters } from "node:util";
 import { installNavigationGuard } from "../navigationGuard.js";
+import { resolveStorageStateDirectory } from "../storageStateStore.js";
+import { startAttemptRecorder, type ArtifactOptions, type AttemptRecorder } from "./artifacts.js";
+import { loadAuthProfileState } from "./authProfile.js";
 import { expandTestSteps } from "./expandSteps.js";
 import { performStep, type StepContext } from "./performStep.js";
+import { describeStepFailure } from "./stepFailure.js";
 import type { ExecutedTest, ExecutedTestStep, LoadedModule, LoadedTest, PlannedStep, StepKind } from "./types.js";
 
 const FUNCTION_NAME_SHIM = "globalThis.__name ??= (target) => target;";
@@ -12,6 +16,8 @@ export interface RunTestOptions extends Omit<StepContext, "page"> {
   browser: Browser;
   modules: Map<string, LoadedModule>;
   prepareContext?: (context: BrowserContext) => Promise<void>;
+  artifacts?: ArtifactOptions;
+  storageStateDirectory?: string;
 }
 
 interface StepRunner {
@@ -36,6 +42,9 @@ async function runStep(runner: StepRunner, planned: PlannedStep, index: number):
   if (runner.blockedNavigations.length > 0) {
     record.status = "failed";
     record.error = `navigation blocked: ${runner.blockedNavigations.join("; ")}`;
+  }
+  if (record.status === "failed") {
+    record.failure = describeStepFailure(planned.action, record.error ?? "");
   }
   record.durationMs = Math.round(performance.now() - startedAt);
   return record;
@@ -69,7 +78,7 @@ function planSteps(loaded: LoadedTest, modules: Map<string, LoadedModule>, baseU
 
 export async function runTest(loaded: LoadedTest, options: RunTestOptions): Promise<ExecutedTest> {
   const { file, test } = loaded;
-  const { browser, modules, prepareContext, ...settings } = options;
+  const { browser, modules, prepareContext, artifacts, storageStateDirectory, ...settings } = options;
   let startUrl = settings.baseUrl;
   const failed = (error: unknown): ExecutedTest => ({
     name: test.name,
@@ -81,13 +90,26 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
   });
 
   let browserContext: BrowserContext | undefined;
+  let recorder: AttemptRecorder | undefined;
+  let page: Page | undefined;
+  let result: ExecutedTest | undefined;
   try {
     startUrl = test.url ? new URL(test.url, settings.baseUrl).href : settings.baseUrl;
     const plan = planSteps(loaded, modules, settings.baseUrl);
-    browserContext = await browser.newContext();
+    const storageState = test.authProfile
+      ? await loadAuthProfileState({
+          name: test.authProfile,
+          directory: storageStateDirectory ?? resolveStorageStateDirectory(),
+          allowedHosts: settings.allowedHosts,
+        })
+      : undefined;
+    recorder = artifacts ? await startAttemptRecorder(artifacts) : undefined;
+    browserContext = await browser.newContext({ ...recorder?.contextOptions, storageState });
+    await recorder?.start(browserContext);
     await browserContext.addInitScript({ content: FUNCTION_NAME_SHIM });
     await prepareContext?.(browserContext);
-    const page = await browserContext.newPage();
+    page = await browserContext.newPage();
+    recorder?.trackPage(page);
     const blockedNavigations: string[] = [];
     const isNavigationAllowed = buildNavigationAllowedCheck(settings.allowedHosts, settings.productionUrlPatterns);
     await installNavigationGuard(page, {
@@ -99,14 +121,23 @@ export async function runTest(loaded: LoadedTest, options: RunTestOptions): Prom
         return decision;
       },
     });
-    const steps = await runSteps({ context: { ...settings, baseUrl: startUrl, page }, blockedNavigations }, plan);
-    const passed = steps.every((step) => step.status === "passed");
-    const status = passed ? "passed" : "failed";
+    const context = { ...settings, allowDestructive: test.allowDestructive, baseUrl: startUrl, page };
+    const steps = await runSteps({ context, blockedNavigations }, plan);
+    const status = steps.every((step) => step.status === "passed") ? "passed" : "failed";
     const templates = { nameTemplate: loaded.template?.name, urlTemplate: loaded.template?.url };
-    return { name: test.name, file, status, startUrl, baseUrl: settings.baseUrl, ...templates, steps };
+    result = { name: test.name, file, status, startUrl, baseUrl: settings.baseUrl, authProfile: test.authProfile, ...templates, steps };
   } catch (error) {
-    return failed(error);
+    result = failed(error);
   } finally {
-    await browserContext?.close();
+    if (browserContext && recorder) {
+      const outcome = { context: browserContext, page, failed: result?.status !== "passed" };
+      const saved = await recorder.finish(outcome);
+      if (result) {
+        result.artifacts = saved;
+      }
+    } else {
+      await browserContext?.close();
+    }
   }
+  return result;
 }

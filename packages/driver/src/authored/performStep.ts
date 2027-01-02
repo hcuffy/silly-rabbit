@@ -1,65 +1,107 @@
 import type { ActionStep } from "@silly-rabbit/format";
-import { assertAllowedUrl, assertNotProductionUrl } from "@silly-rabbit/shared";
+import type { Locator } from "playwright";
+import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "@silly-rabbit/shared";
 import { runAssertion, type AssertionContext, type StepEvidence } from "./assertions.js";
 import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, isActivationKey } from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
+import { modifiersOf } from "./modifiers.js";
+import type { TargetModifiers } from "./types.js";
 
 export interface StepContext extends AssertionContext {
   navigationTimeoutMs: number;
   allowedHosts: readonly string[];
   productionUrlPatterns: readonly RegExp[];
+  allowDestructive?: boolean;
 }
 
-async function locate(context: StepContext, query: { kind: TargetKind; name: string }, evidence: StepEvidence): Promise<ResolvedTarget> {
-  const target = await resolveTarget(context.page, { ...query, timeoutMs: context.timeoutMs });
+interface TargetRequest {
+  kind: TargetKind;
+  name: string;
+  modifiers: TargetModifiers;
+}
+
+function assertDestinationIsAllowed(context: StepContext, url: string): void {
+  assertAllowedUrl(url, context.allowedHosts);
+  assertNotProductionUrl(url, context.productionUrlPatterns);
+}
+
+async function assertFrameIsAllowed(context: StepContext, locator: Locator): Promise<void> {
+  const element = await locator.elementHandle({ timeout: context.timeoutMs });
+  const url = (await element?.ownerFrame())?.url() ?? "";
+  await element?.dispose();
+  if (/^https?:/.test(url)) {
+    assertDestinationIsAllowed(context, url);
+  }
+}
+
+async function locate(context: StepContext, request: TargetRequest, evidence: StepEvidence): Promise<ResolvedTarget> {
+  const target = await resolveTarget(context.page, { ...request, timeoutMs: context.timeoutMs });
   evidence.locator = target.descriptor;
+  if (request.modifiers.frame !== undefined) {
+    await assertFrameIsAllowed(context, target.locator);
+  }
   return target;
+}
+
+async function guardDestructive(isAllowed: boolean, guard: () => Promise<void>): Promise<void> {
+  if (isAllowed) {
+    return;
+  }
+  try {
+    await guard();
+  } catch (error) {
+    if (error instanceof SafetyViolation && error.guard === "DESTRUCTIVE_ACTION") {
+      throw new SafetyViolation(error.guard, `${error.message}. Set allowDestructive: true on this step or test to permit it`);
+    }
+    throw error;
+  }
 }
 
 async function navigate(context: StepContext, path: string, evidence: StepEvidence): Promise<void> {
   const destination = new URL(path, context.baseUrl).href;
   evidence.url = destination;
-  assertAllowedUrl(destination, context.allowedHosts);
-  assertNotProductionUrl(destination, context.productionUrlPatterns);
+  assertDestinationIsAllowed(context, destination);
   await context.page.goto(destination, { waitUntil: "load", timeout: context.navigationTimeoutMs });
 }
 
 async function press(context: StepContext, step: Extract<ActionStep, { press: unknown }>, evidence: StepEvidence): Promise<void> {
   const { key, target } = typeof step.press === "string" ? { key: step.press, target: undefined } : step.press;
+  const isAllowed = step.allowDestructive ?? context.allowDestructive ?? false;
   assertKeyIsPermitted(key);
   if (target !== undefined) {
-    const { locator } = await locate(context, { kind: "press", name: target }, evidence);
+    const { locator } = await locate(context, { kind: "press", name: target, modifiers: modifiersOf(step) }, evidence);
     if (isActivationKey(key)) {
-      await assertActivationIsSafe(locator, target);
+      await guardDestructive(isAllowed, () => assertActivationIsSafe(locator, target));
     }
     await locator.focus({ timeout: context.timeoutMs });
   }
-  await assertKeyPressIsSafe(context.page, key);
+  await guardDestructive(isAllowed, () => assertKeyPressIsSafe(context.page, key));
   await context.page.keyboard.press(key);
 }
 
 export async function performStep(context: StepContext, step: ActionStep, evidence: StepEvidence): Promise<void> {
   const options = { timeout: context.timeoutMs };
+  const modifiers = modifiersOf(step);
   if ("navigate" in step) {
     await navigate(context, step.navigate, evidence);
   } else if ("click" in step) {
-    const { locator } = await locate(context, { kind: "click", name: step.click }, evidence);
-    await assertClickIsSafe(locator, step.click);
+    const { locator } = await locate(context, { kind: "click", name: step.click, modifiers }, evidence);
+    await guardDestructive(step.allowDestructive ?? context.allowDestructive ?? false, () => assertClickIsSafe(locator, step.click));
     await locator.click(options);
   } else if ("hover" in step) {
-    const { locator } = await locate(context, { kind: "click", name: step.hover }, evidence);
+    const { locator } = await locate(context, { kind: "click", name: step.hover, modifiers }, evidence);
     await locator.hover(options);
   } else if ("type" in step) {
-    const { locator } = await locate(context, { kind: "type", name: step.type.target }, evidence);
+    const { locator } = await locate(context, { kind: "type", name: step.type.target, modifiers }, evidence);
     await locator.fill(step.type.value, options);
   } else if ("select" in step) {
-    const { locator } = await locate(context, { kind: "select", name: step.select.target }, evidence);
+    const { locator } = await locate(context, { kind: "select", name: step.select.target, modifiers }, evidence);
     await locator.selectOption({ label: step.select.option }, options);
   } else if ("press" in step) {
     await press(context, step, evidence);
   } else if ("wait" in step) {
     await context.page.waitForTimeout(step.wait);
   } else {
-    await runAssertion(context, step.assert, evidence);
+    await runAssertion(context, { assertion: step.assert, modifiers }, evidence);
   }
 }

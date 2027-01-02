@@ -30,6 +30,9 @@ function createTextRedactor(secrets: ReadonlyMap<string, string>): TextRedactor 
 }
 
 function redactValues(value: unknown, redact: TextRedactor): unknown {
+  if (Array.isArray(value)) {
+    return value.map((entry) => redactValues(entry, redact));
+  }
   if (typeof value === "string") {
     return redact(value);
   }
@@ -40,11 +43,12 @@ function redactValues(value: unknown, redact: TextRedactor): unknown {
 }
 
 function redactStep(step: ExecutedTestStep, redact: TextRedactor): ExecutedTestStep {
-  const { action, locator, url, error } = step;
+  const { action, locator, url, error, failure } = step;
   return {
     ...step,
     action: redactValues(action, redact) as ExecutedTestStep["action"],
-    locator: locator && { ...locator, name: locator.name === undefined ? undefined : redact(locator.name) },
+    locator: locator && (redactValues(locator, redact) as ExecutedTestStep["locator"]),
+    failure: failure && (redactValues(failure, redact) as ExecutedTestStep["failure"]),
     url: url === undefined ? undefined : redact(url),
     error: error === undefined ? undefined : redact(error),
   };
@@ -58,6 +62,7 @@ export function createResultRedactor(secrets: ReadonlyMap<string, string>): (res
     startUrl: redact(result.startUrl),
     baseUrl: result.baseUrl === undefined ? undefined : redact(result.baseUrl),
     error: result.error === undefined ? undefined : redact(result.error),
+    failedAttempts: result.failedAttempts?.map((entry) => ({ ...entry, error: redact(entry.error) })),
     steps: result.steps.map((step) => redactStep(step, redact)),
   });
 }

@@ -18,18 +18,43 @@ export const ASSERT_KINDS = {
 
 export const AssertSchema = z.union([ASSERT_KINDS.visible, ASSERT_KINDS.notVisible, ASSERT_KINDS.url, ASSERT_KINDS.count, ASSERT_KINDS.ai]);
 
+const TargetScopeSchema = z
+  .strictObject({ role: NonEmptyText.optional(), name: NonEmptyText.optional(), text: NonEmptyText.optional(), selector: NonEmptyText.optional() })
+  .refine((scope) => (scope.role === undefined) !== (scope.selector === undefined), { error: "within needs exactly one of role or selector" })
+  .refine((scope) => scope.name === undefined || scope.role !== undefined, { error: "within.name needs within.role" });
+
+const Scoping = { within: TargetScopeSchema.optional(), frame: NonEmptyText.optional() };
+const Targeting = { nth: z.number().int().min(0).optional(), ...Scoping };
+const Opting = { allowDestructive: z.boolean().optional() };
+
 const NavigateStep = z.strictObject({ navigate: NonEmptyText });
-const ClickStep = z.strictObject({ click: NonEmptyText });
-const HoverStep = z.strictObject({ hover: NonEmptyText });
-const TypeStep = z.strictObject({ type: z.strictObject({ target: NonEmptyText, value: z.string() }) });
-const SelectStep = z.strictObject({ select: z.strictObject({ target: NonEmptyText, option: NonEmptyText }) });
-const PressStep = z.strictObject({
-  press: z.union([NonEmptyText, z.strictObject({ key: NonEmptyText, target: NonEmptyText.optional() })], {
-    error: "expected a key name, or { key, target }",
-  }),
-});
+const ClickStep = z.strictObject({ click: NonEmptyText, ...Targeting, ...Opting });
+const HoverStep = z.strictObject({ hover: NonEmptyText, ...Targeting });
+const TypeStep = z.strictObject({ type: z.strictObject({ target: NonEmptyText, value: z.string() }), ...Targeting });
+const SelectStep = z.strictObject({ select: z.strictObject({ target: NonEmptyText, option: NonEmptyText }), ...Targeting });
+const PressStep = z
+  .strictObject({
+    press: z.union([NonEmptyText, z.strictObject({ key: NonEmptyText, target: NonEmptyText.optional() })], {
+      error: "expected a key name, or { key, target }",
+    }),
+    ...Targeting,
+    ...Opting,
+  })
+  .refine(
+    (step) =>
+      (typeof step.press !== "string" && step.press.target !== undefined) || [step.nth, step.within, step.frame].every((v) => v === undefined),
+    { error: "nth, within and frame need a press target" },
+  );
 const WaitStep = z.strictObject({ wait: z.number().int().min(1).max(MAX_WAIT_MILLISECONDS) });
-const AssertStep = z.strictObject({ assert: AssertSchema });
+const SCOPABLE_ASSERTIONS = ["visible", "notVisible", "count"];
+
+function isScopeUsable(step: { assert: unknown; within?: unknown; frame?: unknown }): boolean {
+  const isScoped = step.within !== undefined || step.frame !== undefined;
+  return !isScoped || SCOPABLE_ASSERTIONS.some((kind) => Object.hasOwn(step.assert as object, kind));
+}
+
+const SCOPE_MISUSE = { error: "within and frame only apply to visible, notVisible and count" };
+const AssertStep = z.strictObject({ assert: AssertSchema, ...Scoping }).refine(isScopeUsable, SCOPE_MISUSE);
 
 export const ModuleParameterValue = z.union([z.string(), z.number(), z.boolean()], { error: "expected a string, number or boolean" });
 const ModuleName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, { error: "expected a module name such as accept-cookies" });
@@ -46,12 +71,15 @@ export const ACTION_STEP_SHAPES: Record<string, z.ZodType> = {
   hover: HoverStep,
   press: PressStep,
   wait: WaitStep,
-  assert: z.strictObject({ assert: z.unknown() }),
+  assert: z
+    .strictObject({ assert: z.unknown(), ...Scoping })
+    .refine((step) => typeof step.assert !== "object" || step.assert === null || isScopeUsable(step), SCOPE_MISUSE),
 };
 
 export const TEST_STEP_SHAPES: Record<string, z.ZodType> = { ...ACTION_STEP_SHAPES, module: ModuleStepSchema };
 export const BEFORE_STEP_SHAPES: Record<string, z.ZodType> = { module: ModuleStepSchema };
 
+export type TargetScope = z.infer<typeof TargetScopeSchema>;
 export type Step = z.infer<typeof StepSchema>;
 export type ActionStep = z.infer<typeof ActionStepSchema>;
 export type ModuleStep = z.infer<typeof ModuleStepSchema>;

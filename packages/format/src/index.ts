@@ -1,6 +1,14 @@
 export { ConfigSchema, PROVIDER_KINDS, type RabbitConfig } from "./configSchema.js";
 export { describeFormatError, type FormatError, type ParseResult } from "./errors.js";
-export { MODULE_FILE_TYPE, ModuleFileSchema, TEST_FILE_TYPE, TestFileSchema, type RabbitModule, type RabbitTest } from "./fileSchemas.js";
+export {
+  MAX_TEST_RETRIES,
+  MODULE_FILE_TYPE,
+  ModuleFileSchema,
+  TEST_FILE_TYPE,
+  TestFileSchema,
+  type RabbitModule,
+  type RabbitTest,
+} from "./fileSchemas.js";
 export { buildJsonSchemas, JSON_SCHEMA_FILES } from "./jsonSchema.js";
 export { parseRabbitConfig, type ParseConfigInput } from "./parseConfigFile.js";
 export { AssertSchema } from "./stepSchemas.js";
@@ -19,5 +27,6 @@ export {
   type ActionStep,
   type ModuleStep,
   type Step,
+  type TargetScope,
 } from "./stepSchemas.js";
 export type { EnvironmentVariables } from "./templating.js";

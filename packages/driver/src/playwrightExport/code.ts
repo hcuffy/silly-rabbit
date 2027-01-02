@@ -64,20 +64,20 @@ export function urlExpression(url: string, baseOrigin: string): string {
 }
 
 export function renderSpec(source: SpecSource): string {
-  const { title, baseOrigin, fixtures, body } = source;
+  const { title, baseOrigin, fixtures, body, use } = source;
   const steps = body.join("\n");
   const helpers = steps.includes("findRecorded(") ? [FIND_RECORDED_HELPER] : [];
   const code = [...helpers, steps].join("\n");
   const imports = code.includes("expect") ? "expect, test" : "test";
   const blocks = [`import { ${imports} } from "@playwright/test";`];
   const baseDeclaration = code.includes("resolveUrl(") ? `const baseUrl = process.env.BASE_URL ?? ${literal(baseOrigin)};` : "";
-  if (`${code}${baseDeclaration}`.includes("requireEnvironment(")) {
+  if (`${code}${baseDeclaration}${use ?? ""}`.includes("requireEnvironment(")) {
     blocks.push(REQUIRE_ENVIRONMENT_HELPER);
   }
   if (baseDeclaration) {
     blocks.push(`${baseDeclaration}\nconst resolveUrl = (path: string): string => new URL(path, baseUrl).href;`);
   }
-  blocks.push(...helpers);
+  blocks.push(...helpers, ...(use === undefined ? [] : [use]));
   const indented = body.map((line) => `  ${line}`).join("\n");
   blocks.push(`test(${literal(title)}, async ({ ${fixtures.join(", ")} }) => {\n${indented}\n});`);
   return `${blocks.join("\n\n")}\n`;
