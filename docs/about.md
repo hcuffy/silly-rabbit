@@ -76,10 +76,15 @@ autonomous agent clicking around your real app can't cause harm:
 
 - It will only ever navigate within the app you told it to test — never
   wanders off to some other site or domain.
-- It refuses to run against anything that looks like a real production
-  environment, as a second layer of protection on top of the first.
-- It will not click anything that looks like Delete, Pay, Confirm, or
-  Purchase — with exactly one narrow, deliberate exception: when the
+- As a second layer on top of the first, it refuses hosts with a `prod` or
+  `production` label (such as `prod.example.com`) and any host you list in
+  `PROD_URL_PATTERNS`. It cannot recognise other production hosts on its own,
+  so list yours.
+- It will not activate anything that looks like Delete, Pay, Confirm, Refund,
+  Checkout, or Purchase, whether by click, keyboard, dropdown choice, or a link,
+  form, or navigation whose address says so. This matches words, in English and
+  German, so it is a safety net and not a guarantee: point it at test data.
+  There is exactly one narrow, deliberate exception: when the
   exploratory-testing mode creates a throwaway test record to check a
   boundary case, it's allowed to delete only that specific record it just
   created, and only after double-checking it's deleting the right one.

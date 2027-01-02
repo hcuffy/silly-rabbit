@@ -1,8 +1,10 @@
 import type { ActionStep } from "@silly-rabbit/format";
 import type { Locator } from "playwright";
-import { assertAllowedUrl, assertNotProductionUrl, SafetyViolation } from "@silly-rabbit/shared";
+import { assertAllowedUrl, assertNotDestructive, assertNotProductionUrl, SafetyViolation } from "@silly-rabbit/shared";
+import { readOptionDestinations, toNavigationAction } from "../agent/guardDestinations.js";
+import { isActivationKey } from "../agent/keyboardGuard.js";
 import { runAssertion, type AssertionContext, type AssertionRequest, type StepEvidence } from "./assertions.js";
-import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, isActivationKey } from "./guards.js";
+import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, assertOptionIsSafe } from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
 import { modifiersOf } from "./modifiers.js";
 import type { TargetModifiers } from "./types.js";
@@ -77,10 +79,18 @@ async function guardDestructive(isAllowed: boolean, guard: () => Promise<void>):
   }
 }
 
+async function assertSelectIsSafe(locator: Locator, option: string): Promise<void> {
+  assertOptionIsSafe(option);
+  for (const destination of await readOptionDestinations(locator, option)) {
+    assertNotDestructive(toNavigationAction(destination));
+  }
+}
+
 async function navigate(context: StepContext, path: string, evidence: StepEvidence): Promise<void> {
   const destination = new URL(path, context.baseUrl).href;
   evidence.url = destination;
   assertDestinationIsAllowed(context, destination);
+  await guardDestructive(context.allowDestructive ?? false, async () => assertNotDestructive(toNavigationAction(destination)));
   await context.page.goto(destination, { waitUntil: "load", timeout: context.navigationTimeoutMs });
 }
 
@@ -116,6 +126,7 @@ export async function performStep(context: StepContext, step: ActionStep, eviden
     await locator.fill(step.type.value, options);
   } else if ("select" in step) {
     const { locator } = await locate(context, { kind: "select", name: step.select.target, modifiers }, evidence);
+    await guardDestructive(context.allowDestructive ?? false, () => assertSelectIsSafe(locator, step.select.option));
     await locator.selectOption({ label: step.select.option }, options);
   } else if ("press" in step) {
     await press(context, step, evidence);

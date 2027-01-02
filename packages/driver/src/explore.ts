@@ -1,4 +1,4 @@
-import { SafetyViolation } from "@silly-rabbit/shared";
+import { SafetyViolation, type ActionDescriptor } from "@silly-rabbit/shared";
 import { findFirstNode, parseAriaSnapshot, type CapturedObservation } from "@silly-rabbit/engine";
 import { DEFAULT_RUN_MODE, resolveAuditConfig, type AuditConfig, type AuthOutcome, type RouteScope, type RunMode } from "@silly-rabbit/shared";
 import type { Browser, BrowserContext } from "playwright";
@@ -13,6 +13,7 @@ import { runAgentExploration, type AgentExploration } from "./agent/agentExplora
 import type { ObservationContext } from "./agent/agentSession.js";
 import { attachAudit } from "./audit/auditHandle.js";
 import { flushLateAudit } from "./audit/lateSignals.js";
+import { toGuardedUrl } from "./agent/guardDestinations.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
 import type { CharterNavConfig } from "./charter.js";
@@ -32,10 +33,7 @@ interface RouteFailure {
   error: Error;
 }
 
-export interface ActionDescriptor {
-  role: string;
-  accessibleName: string;
-}
+export type { ActionDescriptor };
 
 export interface ExploreOptions {
   charter: string;
@@ -185,10 +183,12 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         const tree = parseAriaSnapshot(snapshot);
         const firstLink = findFirstNode(tree, (node) => node.role === "link");
         const accessibleName = firstLink?.name ?? "";
-        await options.onBeforeAction?.({ role: "link", accessibleName });
+        const link = page.getByRole("link").first();
+        const firstHref = firstLink ? await link.getAttribute("href").catch(() => null) : null;
+        const targetUrl = firstHref && URL.canParse(firstHref, page.url()) ? toGuardedUrl(firstHref, page.url()) : undefined;
+        await options.onBeforeAction?.({ role: "link", accessibleName, targetUrl });
 
         try {
-          const link = page.getByRole("link").first();
           const href = await link.getAttribute("href");
           if (href) {
             const resolvedUrl = new URL(href, page.url()).toString();
