@@ -56,6 +56,11 @@ const SEVERITY_BY_IMPACT: Record<string, AxeRuleElements["severity"]> = {
   minor: "LOW",
 };
 const MAX_FRAMES = 20;
+const UNDECIDED_CONTRAST = {
+  sourceRule: "color-contrast",
+  id: "color-contrast-undecided",
+  help: "Colour contrast could not be decided automatically, check manually",
+};
 const MAIN_FRAME_TIMEOUT_MS = 10_000;
 const CHILD_FRAMES_BUDGET_MS = 10_000;
 
@@ -82,7 +87,9 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
         if (incomplete.some((rule) => "error" in rule)) {
           throw new Error("accessibility rule failed to run");
         }
-        return violations.map((violation) => ({
+        const { sourceRule, id, help } = options.undecidedContrast;
+        const undecided = incomplete.filter((rule) => rule.id === sourceRule).map((rule) => ({ ...rule, id, help, impact: "minor" as const }));
+        return [...violations, ...undecided].map((violation) => ({
           id: violation.id,
           help: violation.help,
           impact: violation.impact ?? "",
@@ -95,7 +102,7 @@ async function scanFrame(frame: Frame, ruleIds: string[]): Promise<ScannedRule[]
           })),
         }));
       },
-      { ruleIds, attributes: IDENTIFYING_ATTRIBUTES },
+      { ruleIds, attributes: IDENTIFYING_ATTRIBUTES, undecidedContrast: UNDECIDED_CONTRAST },
     );
   } finally {
     await scanner.dispose();
@@ -115,9 +122,6 @@ async function withTimeout<Result>(work: Promise<Result>, timeoutMs: number): Pr
 }
 
 async function scanChildFrame(frame: Frame, deadline: Dayjs): Promise<ScannedRule[]> {
-  if (!(await canScanFrame(frame))) {
-    return [];
-  }
   const remainingMs = deadline.diff(dayjs());
   if (remainingMs <= 0) {
     throw new Error("accessibility child frame budget exhausted");
@@ -148,10 +152,19 @@ async function isAlreadyReported(session: CDPSession, custom: CustomFindings, ma
   return backendNodeId !== undefined && reported.has(backendNodeId);
 }
 
+async function selectScannableFrames(page: Page): Promise<Frame[]> {
+  const childFrames = page.frames().filter((frame) => frame !== page.mainFrame());
+  const scannable = await Promise.all(childFrames.map((frame) => canScanFrame(frame).catch(() => !frame.isDetached())));
+  return childFrames.filter((_frame, index) => scannable[index]);
+}
+
 export async function collectAxeViolations(page: Page, session: CDPSession, custom: CustomFindings): Promise<AxeViolations> {
   const found = new Map<string, AxeRuleElements>();
-  let isIncomplete = false;
-  const childFrames = page.frames().filter((frame) => frame !== page.mainFrame());
+  const childFrames = await selectScannableFrames(page);
+  let isIncomplete = childFrames.length > MAX_FRAMES;
+  if (isIncomplete) {
+    console.warn(`Accessibility checks cover the first ${MAX_FRAMES} of ${childFrames.length} iframes on this page; the rest were not checked`);
+  }
   let childFramesDeadline: Dayjs | undefined;
   for (const frame of [page.mainFrame(), ...childFrames.slice(0, MAX_FRAMES)]) {
     const isMainFrame = frame === page.mainFrame();

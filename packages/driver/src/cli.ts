@@ -3,13 +3,13 @@ import { assertRunModelsPriced } from "@silly-rabbit/engine";
 import { readOptionalPositiveInteger, resolveAuditConfig, readNonNegativeInteger, readNonNegativeNumber } from "@silly-rabbit/shared";
 import { parseArgs } from "node:util";
 import { assertNoConflictingFlags, runTestCommand, withDefaultTestPath } from "./authored/testCommand.js";
-import { executeCliRun } from "./cliExecute.js";
+import { connectCliMongo, executeCliRun } from "./cliExecute.js";
 import { resolveCliRunRequests } from "./cliRunRequests.js";
-import { parseFailOn, shouldFailRun } from "./failOn.js";
+import { parseFailOn, parseFailOnSeverity, shouldFailRun } from "./failOn.js";
 import type { MockVariant } from "./mock/pages.js";
 import { runExportCommand } from "./playwrightExport/exportCommand.js";
 import { validateRunFile } from "./runFileValidation.js";
-import { closeMongo, connectMongo } from "./runStore.js";
+import { closeMongo } from "./runStore.js";
 
 const DEFAULT_MONGO_URI = "mongodb://localhost:27017/silly-rabbit";
 
@@ -69,6 +69,9 @@ Options:
                      and recurring regressions or needs-human findings nobody has triaged, never
                      ignores findings. Dismissed and resolved findings never fail a run, and
                      neither does a change judged intended, even when it recurs
+  --fail-on-severity <level>
+                     low | medium | high | critical. Only findings at or above this severity fail the run.
+                     Without it every severity fails except LOW security findings and undecided colour contrast
   --no-video         Do not record a Playwright video of the run (recording is on by default;
                      videos are written to <out>/videos/<run-id>.webm). --record-video forces it on,
                      overriding recordVideo: false in a --config run file.
@@ -83,8 +86,10 @@ Zero-config demo (no .env edits needed beyond \`cp .env.example .env\` + \`pnpm 
   # 2. Same charter, a deliberately changed variant — detects a real regression
   pnpm --filter driver explore --charter "test the locations flow" --run demo-2 --variant changed-regression
 
-Point at a real target: set TARGET_BASE_URL (and, for auto-login, the six TARGET_LOGIN_URL/
-EMAIL/PASSWORD/*_SELECTOR vars) in .env — see README's "Configure your real target" section.`;
+Errors print one line; set DEBUG=1 for the stack trace.
+
+Point at a real target: set TARGET_BASE_URL and ALLOWED_DOMAINS (plus, only if it needs a login, the six
+TARGET_LOGIN_URL/EMAIL/PASSWORD/*_SELECTOR vars) in .env — see README's "Configure your real target" section.`;
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const { values } = parseArgs({
@@ -103,6 +108,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       profile: { type: "string" },
       cycle: { type: "string" },
       "fail-on": { type: "string", default: "any" },
+      "fail-on-severity": { type: "string" },
       retries: { type: "string" },
       junit: { type: "string" },
       trace: { type: "string" },
@@ -131,6 +137,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 
   if (values.test !== undefined) {
+    if (values["fail-on-severity"] !== undefined) {
+      throw new Error("--fail-on-severity cannot be combined with --test");
+    }
     assertNoConflictingFlags(values);
     process.exitCode = (await runTestCommand(values.test, callerDirectory, { flags: values })) ? 0 : 1;
     return;
@@ -151,14 +160,14 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   readOptionalPositiveInteger(process.env, "TIMEOUT_MS");
   readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS");
   resolveAuditConfig(process.env);
-  const failOn = parseFailOn(values["fail-on"]);
+  const gate = { failOn: parseFailOn(values["fail-on"]), minimumSeverity: parseFailOnSeverity(values["fail-on-severity"]) };
 
   const requests = await resolveCliRunRequests(values, callerDirectory);
   assertRunModelsPriced();
 
   let judgeClient: Anthropic | undefined;
   const judgeClientFactory = (): Anthropic => (judgeClient ??= new Anthropic());
-  const mongoConnection = await connectMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
+  const mongoConnection = await connectCliMongo(process.env.MONGO_URI ?? DEFAULT_MONGO_URI);
   try {
     for (const request of requests) {
       const findings = await executeCliRun(request, {
@@ -171,7 +180,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         maxLlmCalls,
         maxUsdPerRun,
       });
-      if (shouldFailRun(findings, failOn)) {
+      if (shouldFailRun(findings, gate)) {
         process.exitCode = 1;
       }
     }
@@ -180,6 +189,26 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   }
 }
 
+export function formatCliError(error: unknown, isDebug: boolean): string {
+  if (!(error instanceof Error)) {
+    return `Error: ${String(error)}`;
+  }
+  if (isDebug) {
+    return error.stack ?? error.message;
+  }
+  const isUsageError = "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS");
+  return `Error: ${error.message}${isUsageError ? "\nRun with --help for usage." : ""}`;
+}
+
+export async function runCli(argv?: string[]): Promise<void> {
+  try {
+    await main(argv);
+  } catch (error) {
+    console.error(formatCliError(error, process.env.DEBUG === "1"));
+    process.exitCode = 1;
+  }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  await main();
+  await runCli();
 }

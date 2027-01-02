@@ -1,3 +1,4 @@
+import { exportRunToPlaywrightSpec, exportSessionToPlaywrightSpec } from "@silly-rabbit/driver";
 import type { FastifyInstance } from "fastify";
 import { createReadStream } from "node:fs";
 import type { AppDeps } from "./app.js";
@@ -8,6 +9,20 @@ const VIDEO_CONTENT_TYPE = "video/webm";
 
 async function isKnownRun(runId: string, deps: AppDeps): Promise<boolean> {
   return Boolean((await deps.runRepo.get(runId)) ?? (await deps.sessionReplayRunRepo.get(runId)));
+}
+
+async function buildPlaywrightSpec(id: string, deps: AppDeps): Promise<string | undefined> {
+  const replayRun = await deps.sessionReplayRunRepo.get(id);
+  if (replayRun) {
+    const recording = await deps.sessionRecordingRepo.get(replayRun.sessionId);
+    return recording ? exportSessionToPlaywrightSpec(recording) : undefined;
+  }
+  const run = await deps.runRepo.get(id);
+  if (!run) {
+    return undefined;
+  }
+  const findings = await deps.findingRepo.listByRun(id);
+  return exportRunToPlaywrightSpec({ ...run, hasFailedChecks: findings.some((finding) => finding.type === "BEHAVIOR_CHECK_FAILED") });
 }
 
 export function registerRunVideoRoutes(app: FastifyInstance, deps: AppDeps & { videoDirectory: string }): void {
@@ -22,6 +37,23 @@ export function registerRunVideoRoutes(app: FastifyInstance, deps: AppDeps & { v
       .header("Content-Disposition", 'attachment; filename="trace.zip"')
       .header("Content-Length", trace.sizeBytes)
       .send(createReadStream(trace.path));
+  });
+
+  app.get<{ Params: { id: string } }>("/runs/:id/playwright", async (request, reply) => {
+    let spec: string | undefined;
+    try {
+      spec = await buildPlaywrightSpec(request.params.id, deps);
+    } catch (error) {
+      return reply.status(409).send({ error: error instanceof Error ? error.message : String(error) });
+    }
+    if (spec === undefined) {
+      return reply.status(404).send({ error: "nothing to export for this run" });
+    }
+    return reply
+      .header("Content-Type", "text/plain; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="run-${request.params.id}.spec.ts"`)
+      .header("X-Content-Type-Options", "nosniff")
+      .send(spec);
   });
 
   app.get<{ Params: { id: string } }>("/runs/:id/video", async (request, reply) => {

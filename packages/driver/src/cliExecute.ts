@@ -10,13 +10,16 @@ import {
   type Finding,
 } from "@silly-rabbit/shared";
 import { resolveCredentialEncryptionKey } from "@silly-rabbit/shared/node";
+import { MongoClient } from "mongodb";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { extractAuthOutcome } from "./authentication.js";
 import { MOCK_BASE_URL, runCharterAgainstLocalStore } from "./charterLocalRun.js";
 import type { CliRunRequest } from "./cliRunRequests.js";
 import { incrementAndGetRunNumber, resolveCycleByNameOrId } from "./cycleStore.js";
 import type { LoginCreds } from "./login.js";
 import type { MockVariant } from "./mock/pages.js";
+import { tracePathForVideo } from "./runTrace.js";
 import { RunStore, type RunStoreConnection } from "./runStore.js";
 import { resolveStorageStateDirectory } from "./storageStateStore.js";
 import { loadProfileLogin, type ProfileLogin } from "./profileLogin.js";
@@ -25,6 +28,8 @@ import { getTriggeredBy } from "./triggeredBy.js";
 
 const DEFAULT_CREDENTIAL_ENCRYPTION_KEY_PATH = "../../.silly-rabbit/credential-encryption-key";
 
+const MONGO_SELECTION_TIMEOUT_MS = 3000;
+const LOGIN_REQUEST_VARS = ["TARGET_LOGIN_URL", "TARGET_EMAIL", "TARGET_PASSWORD"] as const;
 const REQUIRED_REAL_TARGET_VARS = [
   "TARGET_LOGIN_URL",
   "TARGET_EMAIL",
@@ -47,13 +52,13 @@ export interface CliRunContext {
 
 function resolveRealTargetLoginCreds(): LoginCreds | undefined {
   const baseUrl = process.env.TARGET_BASE_URL;
-  if (!baseUrl) {
+  if (!baseUrl || !LOGIN_REQUEST_VARS.some((name) => process.env[name])) {
     return undefined;
   }
 
   const missing = REQUIRED_REAL_TARGET_VARS.filter((name) => !process.env[name]);
   if (missing.length > 0) {
-    throw new Error(`TARGET_BASE_URL is set but missing required env var(s): ${missing.join(", ")}`);
+    throw new Error(`target login is configured but missing required env var(s): ${missing.join(", ")}`);
   }
 
   return {
@@ -67,6 +72,23 @@ function resolveRealTargetLoginCreds(): LoginCreds | undefined {
     timeoutMs: readOptionalPositiveInteger(process.env, "TIMEOUT_MS"),
     loginReadyTimeoutMs: readOptionalPositiveInteger(process.env, "LOGIN_READY_TIMEOUT_MS"),
   };
+}
+
+function existingTracePath(videoPath: string | undefined): string | undefined {
+  const tracePath = videoPath ? tracePathForVideo(videoPath) : undefined;
+  return tracePath && existsSync(tracePath) ? tracePath : undefined;
+}
+
+export async function connectCliMongo(uri: string): Promise<RunStoreConnection> {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: MONGO_SELECTION_TIMEOUT_MS });
+  try {
+    await client.connect();
+  } catch (error) {
+    await client.close();
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`cannot reach MongoDB (${reason}). Start it with "pnpm db:up" or point MONGO_URI at a running server.`, { cause: error });
+  }
+  return { client, db: client.db() };
 }
 
 async function resolveCycleFields(context: CliRunContext): Promise<{ cycleId?: string; cycleRunNumber?: number }> {
@@ -112,7 +134,8 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
     baseUrl = request.target;
   }
 
-  const usesRealTarget = Boolean(request.profile) || Boolean(loginCreds) || request.target !== undefined;
+  const usesRealTarget =
+    Boolean(request.profile) || Boolean(loginCreds) || request.target !== undefined || Boolean(process.env.TARGET_BASE_URL?.trim());
   if (usesRealTarget) {
     assertAllowedUrl(baseUrl, allowedDomains);
     assertNotProductionUrl(baseUrl, productionUrlPatterns);
@@ -184,6 +207,7 @@ export async function executeCliRun(request: CliRunRequest, context: CliRunConte
           flakyScreenIds: result.flakyScreenIds,
           reproSpecPaths: result.reproSpecPaths,
           videoPath: result.videoPath,
+          tracePath: existingTracePath(result.videoPath),
         },
         null,
         2,

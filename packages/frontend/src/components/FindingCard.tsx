@@ -3,6 +3,7 @@ import { runVideoUrl } from "../lib/runLifecycleApiClient.js";
 import { reproDownloadUrl, screenshotUrl, type FeedbackVerdict } from "../lib/apiClient.js";
 import { FINDING_SEVERITY_LABELS, FINDING_TYPE_LABELS, FINDING_VERDICT_LABELS, formatAuditRule } from "../lib/findingLabels.js";
 import { usePixelDiff } from "../lib/queries.js";
+import { FindingChanges } from "./FindingChanges.js";
 import { FindingEvidencePanel } from "./FindingEvidencePanel.js";
 import { FindingTriageButtons } from "./FindingTriageButtons.js";
 
@@ -56,6 +57,7 @@ export function FindingCard(props: FindingCardProps) {
       {finding.audit && <p className="finding-card__audit">{finding.audit.summary}</p>}
       {finding.reasoning && <p className="finding-card__reasoning">{finding.reasoning}</p>}
       {finding.explanation && <p className="finding-card__explanation">{finding.explanation}</p>}
+      <FindingChanges finding={finding} />
       <FindingEvidencePanel finding={finding} />
       {finding.screenshotPath && (
         <a className="finding-card__screenshot-link" href={screenshotUrl(finding.id)} target="_blank" rel="noreferrer">

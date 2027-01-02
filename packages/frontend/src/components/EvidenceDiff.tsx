@@ -3,6 +3,7 @@ import { diffLines } from "diff";
 interface EvidenceDiffProperties {
   before: string;
   after: string;
+  maxChangedLines?: number;
 }
 
 interface DiffLine {
@@ -39,10 +40,21 @@ function linePrefix(line: DiffLine): string {
   return "  ";
 }
 
-export function EvidenceDiff({ before, after }: EvidenceDiffProperties) {
-  const lines: DiffLine[] = diffLines(before, after).flatMap((part) =>
+function toDiffLines(before: string, after: string): DiffLine[] {
+  return diffLines(before, after).flatMap((part) =>
     splitIntoLines(part.value).map((text) => ({ text, added: part.added ?? false, removed: part.removed ?? false })),
   );
+}
+
+export function hasChangedLines(before: string, after: string): boolean {
+  return toDiffLines(before, after).some((line) => line.added || line.removed);
+}
+
+export function EvidenceDiff({ before, after, maxChangedLines }: EvidenceDiffProperties) {
+  const allLines = toDiffLines(before, after);
+  const changed = maxChangedLines === undefined ? allLines : allLines.filter((line) => line.added || line.removed);
+  const lines = changed.slice(0, maxChangedLines);
+  const hiddenCount = changed.length - lines.length;
 
   return (
     <pre className="evidence-diff">
@@ -52,6 +64,7 @@ export function EvidenceDiff({ before, after }: EvidenceDiffProperties) {
           {line.text}
         </div>
       ))}
+      {hiddenCount > 0 && <div className="evidence-diff__line">{hiddenCount} more changed lines in Evidence</div>}
     </pre>
   );
 }

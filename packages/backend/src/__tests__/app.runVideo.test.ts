@@ -257,4 +257,17 @@ describe("run video recording — real chromium, real Mongo, real files", () => 
     const detail = await injectAuthed({ method: "GET", url: `/runs/${run.id}` });
     expect(detail.json<{ steps: unknown[] }>().steps).toHaveLength(1);
   });
+
+  it("serves the trace of a smoke run and refuses to export a run with no recorded actions", async () => {
+    const run = await startSmokeRun();
+
+    const trace = await injectAuthed({ method: "GET", url: `/runs/${run.id}/trace` });
+    const spec = await injectAuthed({ method: "GET", url: `/runs/${run.id}/playwright` });
+    const unknown = await injectAuthed({ method: "GET", url: `/runs/${randomUUID()}/playwright` });
+
+    expect(trace.statusCode).toBe(200);
+    expect(trace.headers["content-type"]).toBe("application/zip");
+    expect(spec.statusCode).toBe(409);
+    expect(unknown.statusCode).toBe(404);
+  });
 });

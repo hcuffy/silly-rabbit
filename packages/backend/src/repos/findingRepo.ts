@@ -14,6 +14,30 @@ function fromDocument(document: FindingDocument): Finding {
   return FindingSchema.parse({ id: _id, ...rest });
 }
 
+const SEVERITY_ORDER: NonNullable<Finding["severity"]>[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "WARNING"];
+
+function noveltyRank(finding: Finding): number {
+  if (finding.status === "DISMISSED" || finding.status === "RESOLVED") {
+    return 3;
+  }
+  if (finding.verdict === "KNOWN" || finding.humanVerdict === "intended_behavior") {
+    return 2;
+  }
+  return finding.status === "NEW" ? 0 : 1;
+}
+
+function severityRank(finding: Finding): number {
+  return finding.severity ? SEVERITY_ORDER.indexOf(finding.severity) : SEVERITY_ORDER.length;
+}
+
+function regressionRank(finding: Finding): number {
+  return finding.verdict === "REGRESSION" ? 0 : 1;
+}
+
+function byTriagePriority(first: Finding, second: Finding): number {
+  return noveltyRank(first) - noveltyRank(second) || severityRank(first) - severityRank(second) || regressionRank(first) - regressionRank(second);
+}
+
 const DUPLICATE_KEY_ERROR_CODE = 11_000;
 const DEDUP_KEY_INDEX_NAME = "dedupKey_1";
 
@@ -86,7 +110,7 @@ export class FindingRepo {
       return [];
     }
     const documents = await this.collection.find(occurrenceFilter(runIds)).toArray();
-    return documents.map(fromDocument);
+    return documents.map(fromDocument).toSorted(byTriagePriority);
   }
 
   async upsert(finding: Finding): Promise<Finding> {
@@ -123,8 +147,7 @@ export class FindingRepo {
   }
 
   async listByRun(runId: string): Promise<Finding[]> {
-    const documents = await this.collection.find(occurrenceFilter([runId])).toArray();
-    return documents.map(fromDocument);
+    return this.findByRunIds([runId]);
   }
 
   async get(id: string): Promise<Finding | null> {

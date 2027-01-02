@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, getSessionReplayRunDetail, listSessionRecordings, triggerSessionReplayRun } from "../apiClient.js";
+import { ApiError, getSessionReplayRunDetail, listSessionRecordings, listSessionReplayRuns, triggerSessionReplayRun } from "../apiClient.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -104,6 +104,33 @@ describe(
       const detail = await getSessionReplayRunDetail("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d");
       expect(detail.completedAt).toBeUndefined();
       expect(detail.status).toBe("RUNNING");
+    });
+
+    it("parses replay detail and history payloads that carry a serialised auth outcome", async () => {
+      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const run = {
+        id: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        sessionId: "1a2b3c4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        replayMode: "live",
+        status: "COMPLETED",
+        startedAt: "2026-01-01T00:00:00.000Z",
+        summary: { stepsExecuted: 0, stepsDrifted: 0, stepsErrored: 0 },
+        authOutcome: {
+          loginStatus: "authenticated",
+          method: "storage_state",
+          checkedAt: "2026-01-01T00:00:05.000Z",
+          storageStateCapturedAt: "2025-12-31T00:00:00.000Z",
+        },
+      };
+      fetchMock.mockResolvedValueOnce(jsonResponse({ ...run, findings: [], steps: [] }));
+      fetchMock.mockResolvedValueOnce(jsonResponse({ sessionReplayRuns: [run], total: 1 }));
+
+      const detail = await getSessionReplayRunDetail(run.id);
+      const page = await listSessionReplayRuns({ limit: 25, offset: 0 });
+
+      expect(detail.authOutcome?.checkedAt).toBeInstanceOf(Date);
+      expect(detail.authOutcome?.storageStateCapturedAt).toBeInstanceOf(Date);
+      expect(page.sessionReplayRuns[0]?.authOutcome?.checkedAt).toBeInstanceOf(Date);
     });
 
     it("listSessionRecordings parses an array of recordings, reviving recordedAt", async () => {

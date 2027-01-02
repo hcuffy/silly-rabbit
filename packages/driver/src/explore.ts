@@ -21,6 +21,7 @@ import { installNavigationGuard } from "./navigationGuard.js";
 import { isRouteExcluded } from "./routeScope.js";
 import { buildRouteNavigationCheck } from "./routeNavigationCheck.js";
 import { closeContextAndFinalizeVideo, startVideoRecording } from "./videoRecording.js";
+import { startRunTrace, type StopRunTrace } from "./runTrace.js";
 import { settlePage } from "./settlePage.js";
 import { captureStepThumbnail } from "./stepThumbnail.js";
 
@@ -57,6 +58,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       throw error;
     });
 
+  let stopTrace: StopRunTrace | undefined;
   try {
     if (options.installRoutes) {
       await options.installRoutes(context);
@@ -87,6 +89,8 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
       authOutcome = await loginWithCredentials(page, options.loginCreds, options.onBeforeNavigate);
       await options.onAuthOutcome?.(authOutcome);
     }
+
+    stopTrace = await startRunTrace(context, options.recordVideo?.destinationPath);
 
     if (options.agent) {
       excludedRouteBlocked = false;
@@ -238,6 +242,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
     }
     return observations;
   } finally {
+    await stopTrace?.();
     await closeContextAndFinalizeVideo(context, recording);
   }
 }

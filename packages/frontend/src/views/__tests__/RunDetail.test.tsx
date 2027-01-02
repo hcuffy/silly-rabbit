@@ -50,9 +50,12 @@ describe("RunDetail polling (frontend-spec §4)", () => {
 
   it("polls a RUNNING run every 2s and stops once it goes COMPLETED", async () => {
     let callCount = 0;
-    const fetchMock = vi.fn((url: string) => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url.includes("/findings/stats")) {
         return Promise.resolve(jsonResponse({ newCount: 0, suppressedCount: 0, agree: 0, disagree: 0 }));
+      }
+      if (init?.method === "HEAD") {
+        return Promise.resolve(new Response(null, { status: 404 }));
       }
       callCount += 1;
       return Promise.resolve(jsonResponse(makeRunDetail({ status: callCount === 1 ? "RUNNING" : "COMPLETED" })));

@@ -1,12 +1,14 @@
 import { useNavigate } from "react-router";
 import type { SessionRecordingStep } from "@silly-rabbit/shared";
 import { FindingCard } from "../components/FindingCard.js";
+import { RunArtifactLinks } from "../components/RunArtifactLinks.js";
 import { RunLifecycleControls } from "../components/RunLifecycleControls.js";
 import { TriageStatus } from "../components/TriageStatus.js";
 import { StatusBadge } from "../components/StatusBadge.js";
 import { StatusIcon } from "../components/StatusIcon.js";
 import { formatDateTime } from "../lib/formatDateTime.js";
 import { useCycle } from "../lib/cycleQueries.js";
+import { isTerminalStatus } from "../lib/queries.js";
 import { useSessionReplayRunDetail } from "../lib/sessionReplayQueries.js";
 import { useFindingTriage } from "../lib/useFindingTriage.js";
 
@@ -75,6 +77,8 @@ export function SessionReplayDetail({ runId }: { runId: string }) {
           Error: {run.error}
         </p>
       )}
+
+      <RunArtifactLinks runId={run.id} findings={run.findings} isFinished={isTerminalStatus(run.status)} />
 
       <RunLifecycleControls
         run={{ id: run.id, sessionReplay: true, status: run.status }}

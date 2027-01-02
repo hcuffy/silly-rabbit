@@ -18,7 +18,7 @@ import {
   type TestRun,
 } from "@silly-rabbit/shared";
 import { z } from "zod";
-import { parseRun, RUN_DATE_KEYS } from "./parseRun.js";
+import { parseRun, reviveAuthOutcome, RUN_DATE_KEYS } from "./parseRun.js";
 import { reviveDates } from "./reviveDates.js";
 
 export { reviveDates };
@@ -231,7 +231,8 @@ function parseSessionRecording(raw: unknown): SessionRecording {
 }
 
 function parseSessionReplayRun(raw: unknown): SessionReplayRun {
-  return SessionReplayRunSchema.parse(reviveDates(raw as Record<string, unknown>, SESSION_REPLAY_RUN_DATE_KEYS));
+  const revived = reviveDates(raw as Record<string, unknown>, SESSION_REPLAY_RUN_DATE_KEYS);
+  return SessionReplayRunSchema.parse({ ...revived, authOutcome: reviveAuthOutcome(revived.authOutcome) });
 }
 
 export interface SessionReplayRunDetail extends SessionReplayRun {
