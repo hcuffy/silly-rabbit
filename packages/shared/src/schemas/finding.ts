@@ -42,6 +42,7 @@ export const FindingSchema = z.object({
     structureSnapshot: z.string().optional(),
     structureSnapshotBefore: z.string().optional(),
     fingerprint: z.string().optional(),
+    pageId: z.string().optional(),
     consoleMessages: z.array(z.string()).optional(),
     networkErrors: z.array(z.object({ method: z.string().optional(), url: z.string(), status: z.number() })).optional(),
   }),

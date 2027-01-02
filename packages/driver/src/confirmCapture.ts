@@ -27,6 +27,11 @@ function movedAway(earlier: CapturedObservation, later: CapturedObservation): bo
   return before.screenId !== after.screenId && (isFullyRendered(earlier) || before.normalizedUrl !== after.normalizedUrl);
 }
 
+function returnedToPage(earlier: CapturedObservation, later: CapturedObservation): boolean {
+  const before = deriveScreenId(earlier);
+  return before.screenId !== before.pageId && deriveScreenId(later).screenId === before.pageId && isFullyRendered(later);
+}
+
 export async function captureConfirmed(input: ConfirmCaptureInput): Promise<CapturedObservation> {
   const { page, capture, isSuspect = () => false, canReload = false } = input;
   let observation = await capture();
@@ -41,6 +46,9 @@ export async function captureConfirmed(input: ConfirmCaptureInput): Promise<Capt
     }
     await settlePage(page);
     const recapture = await capture();
+    if (returnedToPage(observation, recapture) && !(await isSuspect(recapture))) {
+      return { ...recapture, ...mergeEventSignals(observation, recapture), flaky: true };
+    }
     if (movedAway(observation, recapture)) {
       return { ...observation, ...mergeEventSignals(observation, recapture, observation) };
     }

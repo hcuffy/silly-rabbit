@@ -40,6 +40,7 @@ describe("executeSessionReplayStep — visible text on alternate states, real ch
       charter: "session-replay: order",
       judge: { clientFactory: () => judge },
       getBaseline: (screenId) => Promise.resolve(baseline?.screenId === screenId ? baseline : undefined),
+      getPageBaselines: (pageId) => Promise.resolve(baseline?.pageId === pageId ? [baseline] : []),
       getExistingFinding: () => Promise.resolve(undefined),
     });
   }

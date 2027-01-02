@@ -8,6 +8,7 @@ export interface BaselineComparisonInput {
   screenId: string;
   current: FingerprintResult;
   baseline: Baseline;
+  pageId?: string;
 }
 
 export interface BaselineComparison {
@@ -16,7 +17,8 @@ export interface BaselineComparison {
 }
 
 export interface EvaluateBaselineInput extends LearnBaselineStateInput {
-  isFullyRendered: boolean;
+  isLearnable: boolean;
+  pageBaseline?: Baseline;
 }
 
 export interface BaselineEvaluation {
@@ -24,19 +26,11 @@ export interface BaselineEvaluation {
   updatedBaseline?: Baseline;
 }
 
-export function compareWithBaseline({ screenId, current, baseline }: BaselineComparisonInput): BaselineComparison {
-  if (isApprovedState(baseline, current)) {
-    return {};
-  }
-  const upgradedBaseline = addMissingText(baseline, current);
-  if (upgradedBaseline) {
-    return { upgradedBaseline };
-  }
-
+function buildDivergenceDraft({ screenId, current, baseline, pageId = baseline.pageId }: BaselineComparisonInput): FindingDraft {
   const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
   const approved = selectComparisonState(baseline, current);
   const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
-  const evidence = isTextChanged
+  const comparison = isTextChanged
     ? {
         ariaSnapshot: textSnapshot,
         ariaSnapshotBefore: approved.textSnapshot,
@@ -45,24 +39,35 @@ export function compareWithBaseline({ screenId, current, baseline }: BaselineCom
         fingerprint,
       }
     : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint };
+  const evidence = { ...comparison, ...(pageId === undefined ? {} : { pageId }) };
   const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
 
   return {
-    draft: {
-      screenId,
-      type: "STATE_DIVERGENCE",
-      evidence,
-      maskedSignature: `${fingerprint}${textSignature}`,
-      beforeScreenshotPath: approved.baselineScreenshotPath,
-    },
+    screenId,
+    type: "STATE_DIVERGENCE",
+    evidence,
+    maskedSignature: `${fingerprint}${textSignature}`,
+    beforeScreenshotPath: approved.baselineScreenshotPath,
   };
 }
 
-export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
-  const { existing, screenId, current, runId, isFullyRendered } = input;
-  if (existing && existing.runId !== runId) {
-    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existing });
-    return { draft, updatedBaseline: isFullyRendered ? upgradedBaseline : undefined };
+export function compareWithBaseline(input: BaselineComparisonInput): BaselineComparison {
+  const { current, baseline } = input;
+  if (isApprovedState(baseline, current)) {
+    return {};
   }
-  return { updatedBaseline: isFullyRendered ? learnBaselineState(input) : undefined };
+  const upgradedBaseline = addMissingText(baseline, current);
+  return upgradedBaseline ? { upgradedBaseline } : { draft: buildDivergenceDraft(input) };
+}
+
+export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
+  const { existing, pageBaseline, screenId, pageId, current, runId, isLearnable } = input;
+  if (existing && existing.runId !== runId) {
+    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, pageId, current, baseline: existing });
+    return { draft, updatedBaseline: isLearnable ? upgradedBaseline : undefined };
+  }
+  if (!existing && pageBaseline && screenId !== pageId) {
+    return { draft: buildDivergenceDraft({ screenId, pageId, current, baseline: pageBaseline }) };
+  }
+  return { updatedBaseline: isLearnable ? learnBaselineState(input) : undefined };
 }

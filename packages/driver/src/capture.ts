@@ -18,9 +18,10 @@ export interface CaptureHandle {
   reset(): void;
   read(): { consoleErrors: string[]; httpErrors: HttpErrorSignal[] };
   audit?: AuditHandle;
+  identity?: string;
 }
 
-export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
+export function attachCapture(page: Page, audit?: AuditHandle, identity?: string): CaptureHandle {
   let consoleErrors: string[] = [];
   let httpErrors: HttpErrorSignal[] = [];
 
@@ -45,6 +46,7 @@ export function attachCapture(page: Page, audit?: AuditHandle): CaptureHandle {
 
   return {
     audit,
+    identity,
     reset() {
       consoleErrors = [];
       httpErrors = [];
@@ -89,6 +91,9 @@ export async function captureObservation(page: Page, handle: CaptureHandle): Pro
     documentTitle,
     isBlank: tree.children.length === 0,
   };
+  if (handle.identity) {
+    observation.identity = handle.identity;
+  }
   if (renderPending) {
     observation.renderPending = true;
   }

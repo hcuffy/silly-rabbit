@@ -1,5 +1,6 @@
 import {
   deriveScreenId,
+  findPageBaseline,
   needsConfirmation,
   redactSensitiveQueryValues,
   runEngineLoop,
@@ -32,6 +33,7 @@ import { join } from "node:path";
 import { loadJudgeVideoAttachment } from "./confinedVideo.js";
 import { explore } from "./explore.js";
 import { launchChromium } from "./launchChromium.js";
+import { deriveLoginIdentity } from "./loginIdentity.js";
 import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
 import type { LoginCreds } from "./login.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
@@ -58,6 +60,8 @@ export interface CharterLocalRunOptions {
   loginCreds?: LoginCreds;
   storageState?: BrowserStorageState;
   storageStateCapturedAt?: Date;
+  profileId?: string;
+  authProfile?: string;
   loginUrl?: string;
   allowedDomains?: readonly string[];
   productionUrlPatterns?: readonly RegExp[];
@@ -141,13 +145,20 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       baseUrl,
       browser,
       isSuspectObservation: (observation) => {
-        const { screenId } = deriveScreenId(observation);
-        const baseline = mode === "smoke" ? undefined : store.baselines.find((candidate) => candidate.screenId === screenId);
-        return needsConfirmation(observation, baseline);
+        const { screenId, pageId } = deriveScreenId(observation);
+        const baselines = mode === "smoke" ? [] : store.baselines;
+        const baseline = baselines.find((candidate) => candidate.screenId === screenId);
+        return needsConfirmation(observation, baseline, findPageBaseline(baselines, pageId, runId));
       },
       loginCreds,
       storageState,
       storageStateCapturedAt,
+      loginIdentity: deriveLoginIdentity({
+        loginCreds,
+        hasStoredLogin: storageState !== undefined,
+        profileId: options.profileId,
+        authProfile: options.authProfile,
+      }),
       loginUrl,
       onAuthOutcome: (outcome) => {
         authOutcome = outcome;
