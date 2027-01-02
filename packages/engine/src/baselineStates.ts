@@ -21,12 +21,23 @@ export interface ComparisonState {
   baselineScreenshotPath?: string;
 }
 
-function toState({ fingerprint, ariaSnapshotMasked, textSnapshot }: BaselineState): BaselineState {
-  return { fingerprint, ariaSnapshotMasked, ...(textSnapshot === undefined ? {} : { textSnapshot }) };
+function toState({ fingerprint, ariaSnapshotMasked, textSnapshot, entityKey }: BaselineState): BaselineState {
+  return {
+    fingerprint,
+    ariaSnapshotMasked,
+    ...(textSnapshot === undefined ? {} : { textSnapshot }),
+    ...(entityKey === undefined ? {} : { entityKey }),
+  };
 }
 
 function listStates(baseline: Baseline): BaselineState[] {
   return [toState(baseline), ...(baseline.alternateStates ?? [])];
+}
+
+function listComparableStates(baseline: Baseline, entityKey: string | undefined): BaselineState[] {
+  const states = listStates(baseline);
+  const sameEntity = states.filter((state) => state.entityKey === entityKey);
+  return sameEntity.length > 0 ? sameEntity : states;
 }
 
 function replaceState(baseline: Baseline, index: number, state: BaselineState): Baseline {
@@ -60,7 +71,7 @@ export function isSameState(stored: BaselineState, candidate: BaselineState): bo
 }
 
 export function isApprovedState(baseline: Baseline, candidate: BaselineState): boolean {
-  return listStates(baseline).some((state) => isSameState(state, candidate));
+  return listComparableStates(baseline, candidate.entityKey).some((state) => isSameState(state, candidate));
 }
 
 export function addMissingText(baseline: Baseline, current: FingerprintResult): Baseline | undefined {
@@ -83,7 +94,7 @@ export function learnBaselineState({ existing, screenId, current, runId, now }: 
 }
 
 export function selectComparisonState(baseline: Baseline, current: FingerprintResult): ComparisonState {
-  const states = listStates(baseline);
+  const states = listComparableStates(baseline, current.entityKey);
   const sameStructure = states.filter((state) => state.fingerprint === current.fingerprint);
   const structureScore = (state: BaselineState) => similarity(state.ariaSnapshotMasked, current.ariaSnapshotMasked, "\n");
   const textScore = (state: BaselineState) => similarity(state.textSnapshot ?? "", current.textSnapshot, /\s+/);
@@ -93,7 +104,7 @@ export function selectComparisonState(baseline: Baseline, current: FingerprintRe
     first!,
   );
   const { ariaSnapshotMasked, textSnapshot } = closest;
-  const isPrimary = closest === states[0];
+  const isPrimary = closest.fingerprint === baseline.fingerprint && closest.textSnapshot === baseline.textSnapshot;
   return { ariaSnapshotMasked, textSnapshot, ...(isPrimary ? { baselineScreenshotPath: baseline.baselineScreenshotPath } : {}) };
 }
 
@@ -109,7 +120,10 @@ export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: Acc
   const replacedText = structureSnapshotBefore === undefined ? undefined : ariaSnapshotBefore;
   const states = listStates(existing);
   const index = states.findIndex(
-    (state) => state.ariaSnapshotMasked === replacedStructure && (replacedText === undefined || state.textSnapshot === replacedText),
+    (state) =>
+      (state.entityKey === undefined || state.entityKey === accepted.entityKey) &&
+      state.ariaSnapshotMasked === replacedStructure &&
+      (replacedText === undefined || state.textSnapshot === replacedText),
   );
   if (index === -1) {
     return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(accepted)] };

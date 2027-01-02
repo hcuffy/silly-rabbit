@@ -1,3 +1,4 @@
+import { findErrorAlerts } from "./errorAlerts.js";
 import { maskErrorMessage } from "./mask.js";
 import { normalizeUrl } from "./screenId.js";
 import type { CapturedObservation, FindingDraft } from "./types.js";
@@ -29,6 +30,8 @@ export function runOracle(observation: CapturedObservation, screenId: string): F
   if (observation.isBlank) {
     drafts.push({ screenId, type: "BLANK_SCREEN", evidence: {}, maskedSignature: "" });
   }
+
+  drafts.push(...findErrorAlerts(observation, screenId));
 
   for (const signal of observation.auditSignals ?? []) {
     drafts.push({

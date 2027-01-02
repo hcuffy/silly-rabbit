@@ -4,7 +4,9 @@ import {
   DEFAULT_SONNET_MODEL,
   redactReadableSnapshot,
   type AnthropicLike,
+  delimitUntrustedContent,
   describeModelProviderSetup,
+  UNTRUSTED_CONTENT_NOTICE,
 } from "@silly-rabbit/engine";
 import { z } from "zod";
 import type { ToolInputSchema } from "./anthropicToolSchema.js";
@@ -74,9 +76,10 @@ function buildPrompt(input: OutcomeJudgeInput, maxPayloadCharacters: number): st
     redactReadableSnapshot(`Check performed: ${input.description}`, input.secrets),
     redactReadableSnapshot(`Expected outcome: ${input.expectedOutcome}`, input.secrets),
     `Observed accessibility-tree state after performing the check (secrets redacted).${describeCollapse(collapsed.collapsedRowCount)}`,
-    boundedSnapshot.text,
+    UNTRUSTED_CONTENT_NOTICE,
+    delimitUntrustedContent(boundedSnapshot.text),
     consoleErrorText
-      ? `Console errors observed: ${boundPayload(consoleErrorText, MAX_CONSOLE_ERROR_CHARACTERS).text}`
+      ? `Console errors observed:\n${delimitUntrustedContent(boundPayload(consoleErrorText, MAX_CONSOLE_ERROR_CHARACTERS).text)}`
       : "No console errors observed.",
     "Decide whether the expected outcome actually happened, and submit your verdict via the tool.",
   ].join("\n\n");

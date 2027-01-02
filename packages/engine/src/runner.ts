@@ -27,7 +27,7 @@ interface BuildFindingContext {
 }
 
 export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Baseline | undefined {
-  const { ariaSnapshot, structureSnapshot, fingerprint } = finding.evidence;
+  const { ariaSnapshot, structureSnapshot, fingerprint, entityKey } = finding.evidence;
   if (finding.type !== "STATE_DIVERGENCE" || ariaSnapshot === undefined) {
     return undefined;
   }
@@ -36,6 +36,7 @@ export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Basel
     fingerprint: fingerprint ?? deriveFingerprint(structureSnapshot ?? ariaSnapshot).fingerprint,
     ariaSnapshotMasked: structureSnapshot ?? ariaSnapshot,
     ...(structureSnapshot === undefined ? {} : { textSnapshot: ariaSnapshot }),
+    ...(entityKey === undefined ? {} : { entityKey }),
     capturedAt: acceptedAt,
     runId: finding.runId,
   };
@@ -124,11 +125,11 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const comparedScreenIds = new Set<string>();
   const headerCoverage = readHeaderCoverage(input.observations);
 
-  const screens = input.observations.map((observation) => ({ observation, screenId: deriveScreenId(observation).screenId }));
+  const screens = input.observations.map((observation) => ({ observation, ...deriveScreenId(observation) }));
   const stalledScreenIds = findStalledScreenIds(screens);
 
-  for (const { observation, screenId } of screens) {
-    const current = deriveFingerprint(observation.ariaSnapshot);
+  for (const { observation, screenId, entityKey } of screens) {
+    const current = { ...deriveFingerprint(observation.ariaSnapshot), entityKey };
 
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 

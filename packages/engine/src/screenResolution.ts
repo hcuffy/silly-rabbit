@@ -1,5 +1,6 @@
 import type { Finding } from "@silly-rabbit/shared";
 import { RENDER_STALL_RULE } from "./baselineReadiness.js";
+import { ERROR_ALERT_RULE } from "./errorAlerts.js";
 import { addOccurrence } from "./recurrence.js";
 
 export interface StaleScreenFindingsInput {
@@ -18,7 +19,8 @@ function wasRechecked(finding: Finding, input: StaleScreenFindingsInput): boolea
   if (finding.type === "STATE_DIVERGENCE" || finding.audit?.rule === RENDER_STALL_RULE) {
     return input.comparedScreenIds.has(finding.screenId);
   }
-  const isObservedType = finding.type === "CONSOLE_ERROR" || finding.type === "HTTP_ERROR" || finding.type === "BLANK_SCREEN";
+  const isObservedType =
+    finding.audit?.rule === ERROR_ALERT_RULE || finding.type === "CONSOLE_ERROR" || finding.type === "HTTP_ERROR" || finding.type === "BLANK_SCREEN";
   return isObservedType && input.passedScreenIds.has(finding.screenId);
 }
 

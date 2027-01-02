@@ -2,6 +2,7 @@ import type { Baseline } from "@silly-rabbit/shared";
 import { compareWithBaseline } from "./baselineComparison.js";
 import { deriveFingerprint } from "./fingerprint.js";
 import { originOf } from "./audit/urlRedaction.js";
+import { deriveScreenId } from "./screenId.js";
 import type { CapturedObservation, FindingDraft } from "./types.js";
 
 export const RENDER_STALL_RULE = "render-stalled";
@@ -17,7 +18,7 @@ export function needsConfirmation(observation: CapturedObservation, baseline: Ba
   if (observation.renderPending === true) {
     return true;
   }
-  const current = deriveFingerprint(observation.ariaSnapshot);
+  const current = { ...deriveFingerprint(observation.ariaSnapshot), entityKey: deriveScreenId(observation).entityKey };
   return compareWithBaseline({ screenId: baseline.screenId, current, baseline }).draft !== undefined;
 }
 

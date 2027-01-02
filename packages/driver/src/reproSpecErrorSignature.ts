@@ -33,10 +33,7 @@ const routeFragment = ${String(ROUTE_FRAGMENT)};
 
 function normalizePath(path: string): string {
   const segments = path.split("/").filter((segment) => segment.length > 0);
-  if (idSegment.test(segments[segments.length - 1] ?? "")) {
-    segments[segments.length - 1] = ":id";
-  }
-  return segments.join("/");
+  return segments.map((segment) => (idSegment.test(segment) ? ":id" : segment)).join("/");
 }
 
 function httpSignature(method: string, rawUrl: string, status: number): string {
