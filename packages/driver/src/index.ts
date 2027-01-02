@@ -89,4 +89,4 @@ export type { SuspectCheck } from "./confirmCapture.js";
 export { exportSessionToPlaywrightSpec } from "./playwrightExport/sessionSpec.js";
 export { exportTestToPlaywrightSpec } from "./playwrightExport/testSpec.js";
 export type { ExportableSession, ExportableSessionStep } from "./playwrightExport/types.js";
-export { readLocatorDestinations } from "./agent/guardDestinations.js";
+export { readLocatorDestinations, toGuardedUrl } from "./agent/guardDestinations.js";

@@ -1,5 +1,5 @@
 import { deriveFingerprint, normalizeUrl, parseAriaSnapshot, type AriaNode } from "@silly-rabbit/engine";
-import type { ActionDescriptor } from "@silly-rabbit/driver";
+import { toGuardedUrl, type ActionDescriptor } from "@silly-rabbit/driver";
 import { NavMapEntrySchema, type NavMapEntry, type NavMapPageStructure } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
@@ -65,7 +65,7 @@ export async function visitEntry(page: Page, entry: { role: string; label: strin
   if (targetUrl) {
     await options.onBeforeNavigate?.(targetUrl);
   }
-  await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label, targetUrl });
+  await options.onBeforeAction?.({ role: entry.role, accessibleName: entry.label, targetUrl: href ? toGuardedUrl(href, page.url()) : undefined });
   await locator.click();
   await settlePage(page);
   return true;

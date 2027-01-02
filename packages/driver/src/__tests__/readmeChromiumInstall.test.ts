@@ -11,7 +11,7 @@ function freshShellEnvironment(): NodeJS.ProcessEnv {
   const inherited = Object.entries(process.env).filter(([name]) => !name.toLowerCase().startsWith("npm_"));
   const path = (process.env.PATH ?? "")
     .split(delimiter)
-    .filter((entry) => !entry.includes("node_modules"))
+    .filter((entry) => !entry.startsWith(REPOSITORY_ROOT))
     .join(delimiter);
   return { ...Object.fromEntries(inherited), PATH: path };
 }

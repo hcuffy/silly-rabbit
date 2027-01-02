@@ -4,7 +4,7 @@ import type { NavMap, NavMapEntry } from "@silly-rabbit/shared";
 import type { Page } from "playwright";
 import type { PlaywrightRole } from "./happyPathExecutor.js";
 import { escapeRegExp, matchSectionWithLlm, normalizeLabelForLlmMatchComparison, type SectionCandidate } from "./sectionLocateLlmFallback.js";
-import { settlePage } from "@silly-rabbit/driver";
+import { settlePage, toGuardedUrl } from "@silly-rabbit/driver";
 
 export interface SectionLocateOptions {
   onBeforeNavigate?: (url: string) => Promise<void> | void;
@@ -143,7 +143,7 @@ async function resolveMatch(page: Page, match: ResolvedMatch, options: SectionLo
   if (href) {
     const sectionUrl = new URL(href, page.url()).toString();
     await options.onBeforeNavigate?.(sectionUrl);
-    await options.onBeforeAction?.({ role, accessibleName: matchedLabel, targetUrl: sectionUrl });
+    await options.onBeforeAction?.({ role, accessibleName: matchedLabel, targetUrl: toGuardedUrl(href, page.url()) });
     await locator.click();
     await settlePage(page);
     return { sectionUrl, matchedLabel, matchSource, llmConfidence };

@@ -1,15 +1,9 @@
 import type { ActionStep } from "@silly-rabbit/format";
 import { assertAllowedUrl, assertNotDestructive, assertNotProductionUrl } from "@silly-rabbit/shared";
-import { toNavigationAction } from "../agent/guardDestinations.js";
+import { readOptionDestinations, toNavigationAction } from "../agent/guardDestinations.js";
+import { isActivationKey } from "../agent/keyboardGuard.js";
 import { runAssertion, type AssertionContext, type StepEvidence } from "./assertions.js";
-import {
-  assertActivationIsSafe,
-  assertClickIsSafe,
-  assertKeyIsPermitted,
-  assertKeyPressIsSafe,
-  assertOptionIsSafe,
-  isActivationKey,
-} from "./guards.js";
+import { assertActivationIsSafe, assertClickIsSafe, assertKeyIsPermitted, assertKeyPressIsSafe, assertOptionIsSafe } from "./guards.js";
 import { resolveTarget, type ResolvedTarget, type TargetKind } from "./locators.js";
 
 export interface StepContext extends AssertionContext {
@@ -64,6 +58,9 @@ export async function performStep(context: StepContext, step: ActionStep, eviden
   } else if ("select" in step) {
     const { locator } = await locate(context, { kind: "select", name: step.select.target }, evidence);
     assertOptionIsSafe(step.select.option);
+    for (const destination of await readOptionDestinations(locator, step.select.option)) {
+      assertNotDestructive(toNavigationAction(destination));
+    }
     await locator.selectOption({ label: step.select.option }, options);
   } else if ("press" in step) {
     await press(context, step, evidence);

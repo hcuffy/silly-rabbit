@@ -9,7 +9,8 @@ import {
 } from "@silly-rabbit/shared";
 import type { Locator, Page } from "playwright";
 import { readFocusedGuardTarget, readLocatorGuardTarget, readPointGuardTarget, type GuardTarget } from "./guardLabels.js";
-import { readLocatorDestinations, toNavigationAction } from "./guardDestinations.js";
+import { readLocatorDestinations, readOptionDestinations, toNavigationAction } from "./guardDestinations.js";
+import { isActivationKey, isValueChangingKey, readVerifiableFocus } from "./keyboardGuard.js";
 import { EXCLUDED_ROUTE_DETAIL, leaveExcludedRoute } from "./excludedRoute.js";
 import { assertScenarioTargets, isTargetAllowlistActive } from "./scenarioGuard.js";
 import { AgentActionError, resolveTarget } from "./semanticLocator.js";
@@ -54,12 +55,7 @@ async function guardDestinations(context: ActionContext, destinations: readonly 
 async function guardSelection(context: ActionContext, option: string, locator: Locator): Promise<void> {
   await guardScenarioOnly(context, locator);
   await context.onBeforeAction?.({ role: "option", accessibleName: option });
-  const value = await locator.evaluate(
-    (element, label) => Array.from((element as HTMLSelectElement).options ?? []).find((candidate) => candidate.label === label)?.value,
-    option,
-  );
-  const valueDestinations = value && /^(?:\/|https?:)/i.test(value) ? [new URL(value, context.page.url()).href] : [];
-  await guardDestinations(context, [...valueDestinations, ...(await readLocatorDestinations(locator))]);
+  await guardDestinations(context, [...(await readOptionDestinations(locator, option)), ...(await readLocatorDestinations(locator))]);
 }
 
 async function guardScenarioOnly(context: ActionContext, locator: Locator): Promise<void> {
@@ -68,11 +64,24 @@ async function guardScenarioOnly(context: ActionContext, locator: Locator): Prom
   }
 }
 
+async function guardActiveDescendant(context: ActionContext, locator: Locator): Promise<void> {
+  const target = await readLocatorGuardTarget(locator, "element");
+  await guardLabels(context, [...new Set([...target.labels, target.name])]);
+  await guardDestinations(context, await readLocatorDestinations(locator));
+}
+
 async function guardKeyPress(context: ActionContext, key: string): Promise<void> {
-  const activatesControl = key === "Enter" || key === "Space";
+  const activatesControl = isActivationKey(key);
+  const affectsControl = activatesControl || isValueChangingKey(key);
+  const focus = affectsControl ? await readVerifiableFocus(context.page) : {};
   const target = await readFocusedGuardTarget(context.page, activatesControl ? (key === "Enter" ? "focusedEnter" : "focusedSpace") : "focusedKey");
-  await guardLabels(context, target?.labels ?? []);
+  if (affectsControl) {
+    await guardLabels(context, target?.labels ?? []);
+  }
   await guardDestinations(context, target?.destinations ?? []);
+  if (activatesControl && focus.activeDescendant) {
+    await guardActiveDescendant(context, focus.activeDescendant);
+  }
   assertScenarioTargets(context.allowedActions, target ? [target, ...target.effectTargets] : undefined);
 }
 

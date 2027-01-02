@@ -13,6 +13,7 @@ import { runAgentExploration, type AgentExploration } from "./agent/agentExplora
 import type { ObservationContext } from "./agent/agentSession.js";
 import { attachAudit } from "./audit/auditHandle.js";
 import { flushLateAudit } from "./audit/lateSignals.js";
+import { toGuardedUrl } from "./agent/guardDestinations.js";
 import { attachCapture, captureObservation } from "./capture.js";
 import { captureConfirmed, retryOnce, type SuspectCheck } from "./confirmCapture.js";
 import type { CharterNavConfig } from "./charter.js";
@@ -184,7 +185,7 @@ export async function explore(options: ExploreOptions): Promise<CapturedObservat
         const accessibleName = firstLink?.name ?? "";
         const link = page.getByRole("link").first();
         const firstHref = firstLink ? await link.getAttribute("href").catch(() => null) : null;
-        const targetUrl = firstHref ? new URL(firstHref, page.url()).toString() : undefined;
+        const targetUrl = firstHref && URL.canParse(firstHref, page.url()) ? toGuardedUrl(firstHref, page.url()) : undefined;
         await options.onBeforeAction?.({ role: "link", accessibleName, targetUrl });
 
         try {

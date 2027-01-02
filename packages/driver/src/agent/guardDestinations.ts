@@ -5,13 +5,14 @@ export const NAVIGATION_ROLE = "navigation";
 
 function collectDestinationsInPage(element: Element, submitsImplicitly: boolean): string[] {
   const resolve = (value: string | null | undefined): string[] => {
-    if (value === null || value === undefined || value.trim() === "") {
+    const trimmed = value?.trim() ?? "";
+    if (trimmed === "") {
       return [];
     }
     try {
-      return [new URL(value.trim(), document.baseURI).href];
+      return [trimmed.startsWith("#") ? new URL(`/${trimmed}`, location.href).href : new URL(trimmed, document.baseURI).href];
     } catch {
-      return [value];
+      return [trimmed];
     }
   };
   const itemContainers = 'li, tr, [role="listitem"], [role="menuitem"], [role="tab"], [role="option"], [role="treeitem"], [role="row"]';
@@ -20,10 +21,14 @@ function collectDestinationsInPage(element: Element, submitsImplicitly: boolean)
   const form = (control as Partial<HTMLInputElement>).form;
   const type = (control as Partial<HTMLInputElement>).type ?? "";
   const changesState = control.tagName === "SELECT" || ["submit", "image", "checkbox", "radio"].includes(type);
-  const isImplicitSubmission = submitsImplicitly && control.tagName === "INPUT" && !changesState;
-  const defaultSubmitter = isImplicitSubmission
-    ? Array.from(form?.elements ?? []).find((candidate) => candidate.matches('button[type="submit"], button:not([type]), input[type="submit"]'))
-    : undefined;
+  const implicitTypes = ["text", "search", "url", "tel", "email", "password", "date", "month", "week", "time", "datetime-local", "number"];
+  const isImplicitSubmission = submitsImplicitly && control.tagName === "INPUT" && [...implicitTypes, "checkbox", "radio"].includes(type);
+  const defaultSubmitter =
+    isImplicitSubmission && form
+      ? Array.from((form.getRootNode() as Document | ShadowRoot).querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")).find(
+          (candidate) => candidate.form === form && (candidate.type === "submit" || candidate.type === "image"),
+        )
+      : undefined;
   const submitter = defaultSubmitter ?? control;
   const formDestination =
     form && (changesState || isImplicitSubmission) ? (submitter.getAttribute("formaction") ?? form.getAttribute("action")) : undefined;
@@ -41,4 +46,16 @@ export async function readHandleDestinations(handle: JSHandle, submitsImplicitly
 
 export function toNavigationAction(targetUrl: string): ActionDescriptor {
   return { role: NAVIGATION_ROLE, accessibleName: "", targetUrl };
+}
+
+export function toGuardedUrl(href: string, currentUrl: string): string {
+  return new URL(href.startsWith("#") ? `/${href}` : href, currentUrl).toString();
+}
+
+export async function readOptionDestinations(locator: Locator, option: string): Promise<string[]> {
+  const value = await locator.evaluate(
+    (element, label) => Array.from((element as HTMLSelectElement).options ?? []).find((candidate) => candidate.label === label)?.value,
+    option,
+  );
+  return value && /^(?:\/|https?:)/i.test(value) ? [new URL(value, locator.page().url()).href] : [];
 }
