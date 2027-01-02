@@ -1,8 +1,11 @@
+import { AuthProfileNameSchema } from "@silly-rabbit/shared";
 import { z } from "zod";
 import { ModuleStepSchema, NonEmptyText, StepSchema } from "./stepSchemas.js";
 
 export const TEST_FILE_TYPE = "silly-rabbit/test/v1";
 export const MODULE_FILE_TYPE = "silly-rabbit/module/v1";
+
+export const MAX_TEST_RETRIES = 10;
 
 const UrlOrPath = z.string().regex(/^(https?:\/\/|\/(?!\/)|\{\{)/, { error: "expected an http(s) URL or a path starting with /" });
 
@@ -11,6 +14,9 @@ function createTestFileSchema<Step extends z.ZodType, BeforeStep extends z.ZodTy
     fileType: z.literal(TEST_FILE_TYPE),
     name: NonEmptyText,
     url: UrlOrPath.optional(),
+    allowDestructive: z.boolean().optional(),
+    retries: z.number().int().min(0).max(MAX_TEST_RETRIES).optional(),
+    authProfile: AuthProfileNameSchema.optional(),
     before: z.array(beforeStep).optional(),
     steps: z.array(step).min(1),
   });

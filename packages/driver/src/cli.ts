@@ -41,6 +41,16 @@ Options:
   --test [path]      Run authored YAML tests (a file or a directory, default: tests) and exit 1 if any fails.
                      Targets TARGET_BASE_URL (needs ALLOWED_DOMAINS), or the bundled mock target when unset.
                      Needs no database or AI provider. TIMEOUT_MS sets the per-step timeout (default 5000)
+                     Steps accept nth (0-based), within ({ role, name, text } or { selector, text }) and frame
+                     (iframe CSS selector). Destructive-named controls need allowDestructive: true on the step or
+                     test. A test may set retries and authProfile (a login saved by capture-login)
+  --retries <n>      --test only: rerun a failed test up to n times (0-10); passing on retry reports "flaky".
+                     A test's own retries value wins
+  --junit <path>     --test only: write a JUnit XML report
+  --trace <mode>     --test only: on-failure (default) | always | off. Keeps a Playwright trace.zip
+  --artifacts <dir>  --test only: where failure screenshots, traces and videos go
+                     (default: ./.silly-rabbit/test-artifacts). Traces and videos can contain typed secrets and
+                     session cookies. Videos follow --record-video (always) and --no-video (off)
   --export-playwright <path>
                      Write standalone Playwright .spec.ts files that import only @playwright/test. <path> is
                      a YAML test file or directory, a session recording .json file, or a recorded session id
@@ -94,6 +104,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       profile: { type: "string" },
       cycle: { type: "string" },
       "fail-on": { type: "string", default: "any" },
+      retries: { type: "string" },
+      junit: { type: "string" },
+      trace: { type: "string" },
+      artifacts: { type: "string" },
       "record-video": { type: "boolean" },
       "no-video": { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -119,8 +133,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   if (values.test !== undefined) {
     assertNoConflictingFlags(values);
-    process.exitCode = (await runTestCommand(values.test, callerDirectory)) ? 0 : 1;
+    process.exitCode = (await runTestCommand(values.test, callerDirectory, { flags: values })) ? 0 : 1;
     return;
+  }
+
+  const testOnly = (["retries", "junit", "trace", "artifacts"] as const).filter((name) => values[name] !== undefined);
+  if (testOnly.length > 0) {
+    throw new Error(`${testOnly.map((name) => `--${name}`).join(", ")} can only be used with --test`);
   }
 
   if (values.validate !== undefined) {

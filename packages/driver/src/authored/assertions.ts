@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import type { ActionStep } from "@silly-rabbit/format";
 import type { Page } from "playwright";
 import { AuthoredTestError } from "./errors.js";
-import { buildLocator, describeAssertionRole } from "./locators.js";
-import type { AiAssertionVerifier, ResolvedLocator } from "./types.js";
+import { buildLocator, buildScopeLocator, describeAssertionRole } from "./locators.js";
+import type { AiAssertionVerifier, ResolvedLocator, TargetModifiers } from "./types.js";
 
 export type Assertion = Extract<ActionStep, { assert: unknown }>["assert"];
 
@@ -36,21 +36,40 @@ async function verifyWithAi(context: AssertionContext, assertion: string): Promi
   }
 }
 
-export async function runAssertion(context: AssertionContext, assertion: Assertion, evidence: StepEvidence): Promise<void> {
+export interface AssertionRequest {
+  assertion: Assertion;
+  modifiers: TargetModifiers;
+}
+
+export async function runAssertion(context: AssertionContext, request: AssertionRequest, evidence: StepEvidence): Promise<void> {
+  const { assertion, modifiers } = request;
   const retrying = expect.configure({ timeout: context.timeoutMs });
   const { page } = context;
+  const locate = (descriptor: ResolvedLocator) => {
+    evidence.locator = { ...descriptor, ...modifiers };
+    return buildLocator(page, evidence.locator);
+  };
+  const requireScope = async (): Promise<void> => {
+    const scope = buildScopeLocator(page, modifiers);
+    if (scope) {
+      await retrying(scope, "the within/frame container is not visible").toBeVisible();
+    }
+  };
   if ("url" in assertion) {
     evidence.url = new URL(assertion.url, context.baseUrl).href;
     await retrying(page).toHaveURL(evidence.url);
   } else if ("visible" in assertion) {
-    evidence.locator = describeTextOrRole(assertion.visible);
-    await retrying(buildLocator(page, evidence.locator).first()).toBeVisible();
+    await retrying(locate(describeTextOrRole(assertion.visible)).first()).toBeVisible();
   } else if ("notVisible" in assertion) {
-    evidence.locator = describeTextOrRole(assertion.notVisible);
-    await retrying(buildLocator(page, evidence.locator).first()).toBeHidden();
+    const target = locate(describeTextOrRole(assertion.notVisible)).first();
+    await requireScope();
+    await retrying(target).toBeHidden();
   } else if ("count" in assertion) {
-    evidence.locator = describeAssertionRole(assertion.count.role, assertion.count.name);
-    await retrying(buildLocator(page, evidence.locator)).toHaveCount(assertion.count.n);
+    const target = locate(describeAssertionRole(assertion.count.role, assertion.count.name));
+    if (assertion.count.n === 0) {
+      await requireScope();
+    }
+    await retrying(target).toHaveCount(assertion.count.n);
   } else {
     await verifyWithAi(context, assertion.ai);
   }

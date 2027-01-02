@@ -14,7 +14,7 @@ export interface VideoRecording {
   contextOptions: Pick<BrowserContextOptions, "recordVideo">;
   trackPage: (page: Page) => void;
   elapsedMs: () => number | undefined;
-  finalize: () => Promise<boolean>;
+  finalize: (options?: { shouldSave: boolean }) => Promise<boolean>;
 }
 
 export async function startVideoRecording(request: VideoRecordingRequest): Promise<VideoRecording> {
@@ -51,9 +51,9 @@ export async function startVideoRecording(request: VideoRecordingRequest): Promi
       recordingStartedAt = Date.now();
     },
     elapsedMs: () => (recordingStartedAt === undefined ? undefined : Math.max(0, Math.round(Date.now() - recordingStartedAt))),
-    finalize: async () => {
+    finalize: async ({ shouldSave } = { shouldSave: true }) => {
       try {
-        const saved = await saveTrackedVideo().catch(() => false);
+        const saved = shouldSave && (await saveTrackedVideo().catch(() => false));
         if (saved) {
           await request.onSaved?.();
         }

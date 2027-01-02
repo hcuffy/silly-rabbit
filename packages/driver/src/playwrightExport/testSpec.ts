@@ -1,75 +1,73 @@
 import type { ActionStep } from "@silly-rabbit/format";
 import type { Assertion } from "../authored/assertions.js";
 import { AuthoredTestError } from "../authored/errors.js";
-import type { ExecutedTest, ExecutedTestStep } from "../authored/types.js";
-import { literal, renderSpec } from "./code.js";
+import { modifiersOf } from "../authored/modifiers.js";
+import type { ExecutedTest, ExecutedTestStep, TargetModifiers } from "../authored/types.js";
+import { environmentValue, literal, renderSpec } from "./code.js";
+import { locatorCode, scopeCode } from "./locatorCode.js";
 import { createUrlWriter, type UrlWriter } from "./urls.js";
 
-const BUILDER_BY_STRATEGY = { label: "getByLabel", placeholder: "getByPlaceholder", text: "getByText" } as const;
-
-interface NamedTarget {
-  name: string;
-  role?: string;
+interface AssertionLineRequest {
+  assertion: Assertion;
+  modifiers: TargetModifiers;
+  writeUrl: UrlWriter;
 }
 
-function locatorCode(step: ExecutedTestStep, target: NamedTarget | string): string {
-  if (!step.locator) {
-    throw new AuthoredTestError(`step ${step.index + 1} (${step.kind}) has no resolved locator to export`);
-  }
-  const { strategy, role, exact, visibleOnly } = step.locator;
-  const { name, role: writtenRole = role } = typeof target === "string" ? { name: target } : target;
-  const base =
-    strategy === "role"
-      ? `page.getByRole(${literal(writtenRole ?? "")}, { name: ${literal(name)}, exact: ${exact} })`
-      : `page.${BUILDER_BY_STRATEGY[strategy]}(${literal(name)}, { exact: ${exact} })`;
-  return visibleOnly ? `${base}.filter({ visible: true })` : base;
+function requireScopeLine(modifiers: TargetModifiers, line: string): string {
+  const scope = scopeCode(modifiers);
+  return scope === undefined ? line : `await expect(${scope}).toBeVisible();\n  ${line}`;
 }
 
-function assertionLine(step: ExecutedTestStep, assertion: Assertion, writeUrl: UrlWriter): string {
+function assertionLine(step: ExecutedTestStep, request: AssertionLineRequest): string {
+  const { assertion, modifiers, writeUrl } = request;
   if ("url" in assertion) {
     return `await expect(page).toHaveURL(${writeUrl(assertion.url)});`;
   }
   if ("visible" in assertion) {
-    return `await expect(${locatorCode(step, assertion.visible)}.first()).toBeVisible();`;
+    return `await expect(${locatorCode(step, { target: assertion.visible, modifiers })}.first()).toBeVisible();`;
   }
   if ("notVisible" in assertion) {
-    return `await expect(${locatorCode(step, assertion.notVisible)}.first()).toBeHidden();`;
+    const target = locatorCode(step, { target: assertion.notVisible, modifiers });
+    return requireScopeLine(modifiers, `await expect(${target}.first()).toBeHidden();`);
   }
   if ("count" in assertion) {
-    return `await expect(${locatorCode(step, assertion.count)}).toHaveCount(${assertion.count.n});`;
+    const line = `await expect(${locatorCode(step, { target: assertion.count, modifiers })}).toHaveCount(${assertion.count.n});`;
+    return assertion.count.n === 0 ? requireScopeLine(modifiers, line) : line;
   }
   throw new AuthoredTestError(`assert.ai cannot be exported to Playwright (step ${step.index + 1}: "${assertion.ai}")`);
 }
 
 function stepLine(step: ExecutedTestStep, action: ActionStep, writeUrl: UrlWriter): string {
+  const modifiers = modifiersOf(action);
+  const locate = (target: string): string => locatorCode(step, { target, modifiers });
   if ("navigate" in action) {
     return `await page.goto(${writeUrl(action.navigate)});`;
   }
   if ("click" in action) {
-    return `await ${locatorCode(step, action.click)}.click();`;
+    return `await ${locate(action.click)}.click();`;
   }
   if ("hover" in action) {
-    return `await ${locatorCode(step, action.hover)}.hover();`;
+    return `await ${locate(action.hover)}.hover();`;
   }
   if ("type" in action) {
-    return `await ${locatorCode(step, action.type.target)}.fill(${literal(action.type.value)});`;
+    return `await ${locate(action.type.target)}.fill(${literal(action.type.value)});`;
   }
   if ("select" in action) {
-    return `await ${locatorCode(step, action.select.target)}.selectOption({ label: ${literal(action.select.option)} });`;
+    return `await ${locate(action.select.target)}.selectOption({ label: ${literal(action.select.option)} });`;
   }
   if ("press" in action) {
     const { key, target } = typeof action.press === "string" ? { key: action.press, target: undefined } : action.press;
-    const receiver = target === undefined ? "page.keyboard" : locatorCode(step, target);
+    const receiver = target === undefined ? "page.keyboard" : locate(target);
     return `await ${receiver}.press(${literal(key)});`;
   }
   if ("wait" in action) {
     return `await page.waitForTimeout(${action.wait});`;
   }
-  return assertionLine(step, action.assert, writeUrl);
+  return assertionLine(step, { assertion: action.assert, modifiers, writeUrl });
 }
 
 export function exportTestToPlaywrightSpec(executed: ExecutedTest): string {
-  if (executed.status !== "passed") {
+  if (executed.status === "failed") {
     const reason = executed.steps.find((step) => step.status === "failed")?.error ?? executed.error ?? "unknown failure";
     throw new AuthoredTestError(`cannot export "${executed.name}" because it did not pass: ${reason}`);
   }
@@ -85,5 +83,6 @@ export function exportTestToPlaywrightSpec(executed: ExecutedTest): string {
     }
     return stepLine(step, template, writeUrl);
   });
-  return renderSpec({ title: nameTemplate, baseOrigin, fixtures: ["page"], body });
+  const use = executed.authProfile === undefined ? undefined : `test.use({ storageState: ${environmentValue("STORAGE_STATE")} });`;
+  return renderSpec({ title: nameTemplate, baseOrigin, fixtures: ["page"], body, use });
 }
