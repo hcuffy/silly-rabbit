@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Baseline, Finding, JudgeEvidence } from "@silly-rabbit/shared";
 import { evaluateBaseline } from "./baselineComparison.js";
-import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered } from "./baselineReadiness.js";
+import { findPageBaseline } from "./baselineStates.js";
+import { buildRenderStallDraft, findStalledScreenIds, isFullyRendered, isLearnableAsBaseline } from "./baselineReadiness.js";
 import { BudgetTracker } from "./budget.js";
 import { createBudgetedClientFactory } from "./budgetedClient.js";
 import { resolveStaleAuditFindings } from "./audit/auditResolution.js";
@@ -124,16 +125,20 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
   const comparedScreenIds = new Set<string>();
   const headerCoverage = readHeaderCoverage(input.observations);
 
-  const screens = input.observations.map((observation) => ({ observation, screenId: deriveScreenId(observation).screenId }));
+  const screens = input.observations.map((observation) => {
+    const { screenId, pageId } = deriveScreenId(observation);
+    return { observation, screenId, pageId };
+  });
   const stalledScreenIds = findStalledScreenIds(screens);
 
-  for (const { observation, screenId } of screens) {
+  for (const { observation, screenId, pageId } of screens) {
     const current = deriveFingerprint(observation.ariaSnapshot);
 
     const drafts: FindingDraft[] = runOracle(observation, screenId);
 
     const existingBaseline = baselineByScreen.get(screenId);
     const isComparable = !isSmokeRun && !observation.loadFailed;
+    const pageBaseline = findPageBaseline(baselineByScreen.values(), pageId, input.runId);
     const isRendered = isFullyRendered(observation);
     if (isRendered && !observation.loadFailed) {
       passedScreenIds.add(screenId);
@@ -144,11 +149,13 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
     if (isComparable && isRendered) {
       const { draft, updatedBaseline } = evaluateBaseline({
         existing: existingBaseline,
+        pageBaseline,
         screenId,
+        pageId,
         current,
         runId: input.runId,
         now,
-        isFullyRendered: isRendered,
+        isLearnable: isLearnableAsBaseline(observation),
       });
       if (draft) {
         drafts.push(draft);
@@ -159,7 +166,7 @@ export async function runEngineLoop(input: EngineLoopInput): Promise<EngineLoopO
       }
     }
 
-    if (isComparable && existingBaseline && stalledScreenIds.has(screenId)) {
+    if (isComparable && (existingBaseline ?? pageBaseline) && stalledScreenIds.has(screenId)) {
       drafts.push(buildRenderStallDraft(observation, screenId));
     }
 

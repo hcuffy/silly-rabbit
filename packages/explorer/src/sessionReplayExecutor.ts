@@ -4,7 +4,9 @@ import {
   deriveFingerprint,
   deriveScreenId,
   evaluateBaseline,
+  findPageBaseline,
   isFullyRendered,
+  isLearnableAsBaseline,
   needsConfirmation,
   recurFinding,
   runJudge,
@@ -12,10 +14,11 @@ import {
   type FindingDraft,
   type JudgeRunOptions,
 } from "@silly-rabbit/engine";
-import { attachCapture, captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
+import { captureConfirmed, captureObservation, type ActionDescriptor, type CaptureHandle } from "@silly-rabbit/driver";
 import { REDACTED_PASSWORD_VALUE, type Baseline, type Finding, type SessionRecordingStep } from "@silly-rabbit/shared";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "playwright";
+import { captureFor } from "./replayCapture.js";
 import { pressRecordedKey } from "./replayKeyPress.js";
 import { buildStepFailureFinding, describeStepSelector, reconcileReplayFinding } from "./replayFindings.js";
 import { resolveReplayLocator } from "./replayLocator.js";
@@ -32,7 +35,9 @@ export interface SessionReplayStepInput {
   judge: JudgeRunOptions;
   targetTimeoutMs?: number;
   getBaseline: (screenId: string) => Promise<Baseline | undefined>;
+  getPageBaselines?: (pageId: string) => Promise<Baseline[]>;
   getExistingFinding: (dedupKey: string) => Promise<Finding | undefined>;
+  loginIdentity?: string;
   onBeforeNavigate?: (url: string) => Promise<void> | void;
   onBeforeAction?: (action: ActionDescriptor) => Promise<void> | void;
 }
@@ -142,25 +147,30 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
       return !isLearning && needsConfirmation(candidate, baseline);
     },
   });
-  const { screenId } = deriveScreenId({ url: observation.url, ariaSnapshot: observation.ariaSnapshot, documentTitle: observation.documentTitle });
+  const { screenId, pageId } = deriveScreenId(observation);
   const current = deriveFingerprint(observation.ariaSnapshot);
 
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await readBaseline(screenId);
 
+  const pageBaselines = existingBaseline ? [] : ((await input.getPageBaselines?.(pageId)) ?? []);
+  const pageBaseline = findPageBaseline(pageBaselines, pageId, runId);
+
   let newBaseline: Baseline | undefined;
   if (!isFullyRendered(observation)) {
-    if (existingBaseline && observation.renderPending && !observation.isBlank) {
+    if ((existingBaseline ?? pageBaseline) && observation.renderPending && !observation.isBlank) {
       drafts.push(buildRenderStallDraft(observation, screenId));
     }
   } else {
     const { draft, updatedBaseline } = evaluateBaseline({
       existing: existingBaseline,
+      pageBaseline,
       screenId,
+      pageId,
       current,
       runId,
       now: new Date(),
-      isFullyRendered: !observation.loadFailed,
+      isLearnable: isLearnableAsBaseline(observation),
     });
     newBaseline = updatedBaseline;
     if (draft) {
@@ -222,22 +232,10 @@ async function reconcileStepFailure(input: SessionReplayStepInput, result: Sessi
   return { ...result, findings };
 }
 
-const captureByPage = new WeakMap<Page, CaptureHandle>();
-
-function captureFor(page: Page): CaptureHandle {
-  const existing = captureByPage.get(page);
-  if (existing) {
-    return existing;
-  }
-  const handle = attachCapture(page);
-  captureByPage.set(page, handle);
-  return handle;
-}
-
 const targetedPages = new WeakSet<Page>();
 
 export async function executeSessionReplayStep(input: SessionReplayStepInput): Promise<SessionReplayStepResult> {
-  const pages = trackReplayPages(input.page, captureFor);
+  const pages = trackReplayPages(input.page, (opened) => captureFor(opened, input.loginIdentity));
   const pageIndex = input.step.pageIndex ?? 0;
   const page = pageIndex === 0 ? input.page : await resolveReplayPage(pages, pageIndex);
   if (!page) {
@@ -246,7 +244,7 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
   }
 
   const pageInput = { ...input, page };
-  const handle = captureFor(page);
+  const handle = captureFor(page, input.loginIdentity);
   if (targetedPages.has(page)) {
     handle.reset();
   }
@@ -272,6 +270,6 @@ export async function executeSessionReplayStep(input: SessionReplayStepInput): P
     page,
     mainPage: input.page,
     observe: () => captureAndCompare(pageInput, handle),
-    observeMain: () => captureAndCompare(input, captureFor(input.page)),
+    observeMain: () => captureAndCompare(input, captureFor(input.page, input.loginIdentity)),
   });
 }

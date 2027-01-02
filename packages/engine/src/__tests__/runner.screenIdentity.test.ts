@@ -128,13 +128,12 @@ describe("runEngineLoop screen identity", () => {
     expect(second.findings[0]?.evidence.ariaSnapshotBefore).toContain("Order confirmed");
   });
 
-  it("stores different dialogs of the learning run as approved states of one screen", async () => {
+  it("stores different dialogs of the learning run as separate screens", async () => {
     const remove = `${LIST}\n- dialog "Delete location":\n  - button "Delete"`;
     const first = await run("run-1", [LIST, DIALOG, remove]);
     const second = await run("run-2", [remove, DIALOG, LIST], { previous: first });
 
-    expect(first.baselines).toHaveLength(2);
-    expect(first.baselines[1]?.alternateStates).toHaveLength(1);
+    expect(first.baselines).toHaveLength(3);
     expect(second.findings).toHaveLength(0);
   });
 

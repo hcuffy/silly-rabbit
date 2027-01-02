@@ -29,6 +29,14 @@ export class BaselineRepo {
     return documents.map(fromDocument);
   }
 
+  async getByPageIds(pageIds: string[]): Promise<Baseline[]> {
+    if (pageIds.length === 0) {
+      return [];
+    }
+    const documents = await this.collection.find({ $or: [{ _id: { $in: pageIds } }, { pageId: { $in: pageIds } }] }).toArray();
+    return documents.map(fromDocument);
+  }
+
   async upsert(baseline: Baseline): Promise<void> {
     const document = toDocument(BaselineSchema.parse(baseline));
     await this.collection.replaceOne({ _id: document._id }, document, { upsert: true });

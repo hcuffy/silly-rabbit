@@ -25,9 +25,13 @@ function isActiveFinding(finding: Finding): boolean {
   return finding.humanVerdict !== "intended_behavior" && finding.verdict !== "INTENDED_CHANGE";
 }
 
+function isUntriagedFailure(finding: Finding): boolean {
+  return finding.humanVerdict === undefined && (finding.verdict === "REGRESSION" || finding.verdict === "NEEDS_HUMAN");
+}
+
 export function shouldFailRun(findings: readonly Finding[], failOn: FailOn): boolean {
   if (failOn === "never") {
     return false;
   }
-  return findings.some((finding) => isActiveFinding(finding) && (failOn === "any" || finding.status === "NEW"));
+  return findings.some((finding) => isActiveFinding(finding) && (failOn === "any" || finding.status === "NEW" || isUntriagedFailure(finding)));
 }

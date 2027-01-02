@@ -32,6 +32,7 @@ import { join } from "node:path";
 import { loadJudgeVideoAttachment } from "./confinedVideo.js";
 import { explore } from "./explore.js";
 import { launchChromium } from "./launchChromium.js";
+import { deriveLoginIdentity } from "./loginIdentity.js";
 import { applyEngineOutput, loadLocalStore, saveLocalStore } from "./localStore.js";
 import type { LoginCreds } from "./login.js";
 import type { BrowserStorageState } from "./storageStateStore.js";
@@ -58,6 +59,8 @@ export interface CharterLocalRunOptions {
   loginCreds?: LoginCreds;
   storageState?: BrowserStorageState;
   storageStateCapturedAt?: Date;
+  profileId?: string;
+  authProfile?: string;
   loginUrl?: string;
   allowedDomains?: readonly string[];
   productionUrlPatterns?: readonly RegExp[];
@@ -148,6 +151,12 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       loginCreds,
       storageState,
       storageStateCapturedAt,
+      loginIdentity: deriveLoginIdentity({
+        loginCreds,
+        hasStoredLogin: storageState !== undefined,
+        profileId: options.profileId,
+        authProfile: options.authProfile,
+      }),
       loginUrl,
       onAuthOutcome: (outcome) => {
         authOutcome = outcome;

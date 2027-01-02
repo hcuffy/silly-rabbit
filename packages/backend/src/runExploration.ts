@@ -1,4 +1,4 @@
-import { explore, type ActionDescriptor } from "@silly-rabbit/driver";
+import { deriveLoginIdentity, explore, type ActionDescriptor } from "@silly-rabbit/driver";
 import type { AgentExploration } from "@silly-rabbit/driver";
 import { deriveScreenId, needsConfirmation, type CapturedObservation } from "@silly-rabbit/engine";
 import { lowerBudgetCap, resolveAuditConfig, type AuditConfig, type Run, type RouteScope, type RunBudget } from "@silly-rabbit/shared";
@@ -37,6 +37,12 @@ export function resolveRunAudit(deps: Pick<OrchestratorDeps, "audit">): AuditCon
 export function exploreForRun(input: RunExplorationInput): Promise<CapturedObservation[]> {
   const { run, deps, scope, browser, loginState, agent } = input;
   const destructivePatterns = deps.destructivePatterns ?? DEFAULT_DESTRUCTIVE_PATTERNS;
+  const loginIdentity = deriveLoginIdentity({
+    loginCreds: deps.loginCreds,
+    hasStoredLogin: loginState !== undefined,
+    profileId: deps.profileId,
+    authProfile: deps.authProfile,
+  });
   return explore({
     charter: run.charter,
     mode: run.mode,
@@ -52,6 +58,7 @@ export function exploreForRun(input: RunExplorationInput): Promise<CapturedObser
     loginCreds: deps.loginCreds,
     storageState: loginState?.storageState,
     storageStateCapturedAt: loginState?.capturedAt,
+    loginIdentity,
     loginUrl: deps.loginUrl,
     onAuthOutcome: (authOutcome) => deps.runRepo.updateStatus(run.id, { authOutcome }),
     installRoutes: deps.installRoutes,

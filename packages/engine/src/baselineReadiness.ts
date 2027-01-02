@@ -10,6 +10,12 @@ export function isFullyRendered(observation: CapturedObservation): boolean {
   return !observation.isBlank && !observation.renderPending;
 }
 
+export function isLearnableAsBaseline(observation: CapturedObservation): boolean {
+  const { url, loadFailed, httpErrors = [] } = observation;
+  const isErrorShell = httpErrors.some((error) => error.url === url || (error.status >= 500 && originOf(error.url) === originOf(url)));
+  return isFullyRendered(observation) && !loadFailed && !isErrorShell;
+}
+
 export function needsConfirmation(observation: CapturedObservation, baseline: Baseline | undefined): boolean {
   if (observation.loadFailed || baseline === undefined) {
     return false;

@@ -238,8 +238,9 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
     const screenIds = screens.map((screen) => screen.screenId);
 
     const origins = [...new Set(observations.map((observation) => originOf(observation.url)))];
-    const [existingBaselines, existingFindings] = await Promise.all([
+    const [screenBaselines, pageBaselines, existingFindings] = await Promise.all([
       deps.baselineRepo.getByScreenIds(screenIds),
+      deps.baselineRepo.getByPageIds(observations.map((observation) => deriveScreenId(observation).pageId)),
       deps.findingRepo.findForScreensAndAuditOrigins(screenIds, origins),
     ]);
 
@@ -248,7 +249,7 @@ async function executeRun(run: Run, deps: OrchestratorDeps, scope: RunExecutionS
       charter: run.charter,
       mode: run.mode,
       observations,
-      existingBaselines,
+      existingBaselines: [...screenBaselines, ...pageBaselines],
       existingFindings,
       audit: resolveRunAudit(deps),
       judge: buildJudgeOptions(deps, routed, buildRunJudgeVideoSource(run, deps)),

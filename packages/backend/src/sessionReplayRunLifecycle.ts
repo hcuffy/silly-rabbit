@@ -1,5 +1,6 @@
 import type { LlmRuntime } from "@silly-rabbit/engine";
 import {
+  deriveLoginIdentity,
   buildNotConfiguredOutcome,
   establishAuthenticatedSession,
   extractAuthOutcome,
@@ -195,6 +196,12 @@ async function executeSessionReplayRun(
         allowedDomains: deps.allowedDomains,
         productionUrlPatterns: deps.productionUrlPatterns,
         replayMode: run.replayMode,
+        loginIdentity: deriveLoginIdentity({
+          loginCreds: deps.loginCreds,
+          hasStoredLogin: loginState !== undefined,
+          profileId: deps.profileId,
+          authProfile: deps.authProfile,
+        }),
         onBeforeNavigate,
         onBeforeAction,
       },

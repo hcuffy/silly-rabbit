@@ -14,7 +14,7 @@ export function addOccurrence(finding: Finding, runId: string): Finding {
   return { ...finding, runIds: runIds.includes(runId) ? runIds : [...runIds, runId] };
 }
 
-function toStableElement(element: string): string {
+export function toStableElement(element: string): string {
   return element.replace(UUID, "#").replace(LONG_HEX, "#").replace(/\d+/g, "#");
 }
 
@@ -78,5 +78,5 @@ export function recurFinding(existing: Finding, sighting: Sighting): Finding {
   if (existing.type === "ACCESSIBILITY" && hasNewViolations(existing.audit, audit)) {
     return { ...refreshed, status: "NEW", verdict: "REGRESSION", updatedAt: seenAt };
   }
-  return { ...refreshed, status: "RECURRING", verdict: "KNOWN", updatedAt: seenAt };
+  return { ...refreshed, status: "RECURRING", verdict: existing.verdict ?? "KNOWN", updatedAt: seenAt };
 }

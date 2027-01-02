@@ -16,7 +16,8 @@ export interface BaselineComparison {
 }
 
 export interface EvaluateBaselineInput extends LearnBaselineStateInput {
-  isFullyRendered: boolean;
+  isLearnable: boolean;
+  pageBaseline?: Baseline;
 }
 
 export interface BaselineEvaluation {
@@ -24,15 +25,7 @@ export interface BaselineEvaluation {
   updatedBaseline?: Baseline;
 }
 
-export function compareWithBaseline({ screenId, current, baseline }: BaselineComparisonInput): BaselineComparison {
-  if (isApprovedState(baseline, current)) {
-    return {};
-  }
-  const upgradedBaseline = addMissingText(baseline, current);
-  if (upgradedBaseline) {
-    return { upgradedBaseline };
-  }
-
+function buildDivergenceDraft({ screenId, current, baseline }: BaselineComparisonInput): FindingDraft {
   const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
   const approved = selectComparisonState(baseline, current);
   const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
@@ -48,21 +41,31 @@ export function compareWithBaseline({ screenId, current, baseline }: BaselineCom
   const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
 
   return {
-    draft: {
-      screenId,
-      type: "STATE_DIVERGENCE",
-      evidence,
-      maskedSignature: `${fingerprint}${textSignature}`,
-      beforeScreenshotPath: approved.baselineScreenshotPath,
-    },
+    screenId,
+    type: "STATE_DIVERGENCE",
+    evidence,
+    maskedSignature: `${fingerprint}${textSignature}`,
+    beforeScreenshotPath: approved.baselineScreenshotPath,
   };
 }
 
+export function compareWithBaseline(input: BaselineComparisonInput): BaselineComparison {
+  const { current, baseline } = input;
+  if (isApprovedState(baseline, current)) {
+    return {};
+  }
+  const upgradedBaseline = addMissingText(baseline, current);
+  return upgradedBaseline ? { upgradedBaseline } : { draft: buildDivergenceDraft(input) };
+}
+
 export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
-  const { existing, screenId, current, runId, isFullyRendered } = input;
+  const { existing, pageBaseline, screenId, current, runId, isLearnable } = input;
   if (existing && existing.runId !== runId) {
     const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existing });
-    return { draft, updatedBaseline: isFullyRendered ? upgradedBaseline : undefined };
+    return { draft, updatedBaseline: isLearnable ? upgradedBaseline : undefined };
   }
-  return { updatedBaseline: isFullyRendered ? learnBaselineState(input) : undefined };
+  if (!existing && pageBaseline) {
+    return { draft: buildDivergenceDraft({ screenId, current, baseline: pageBaseline }) };
+  }
+  return { updatedBaseline: isLearnable ? learnBaselineState(input) : undefined };
 }
