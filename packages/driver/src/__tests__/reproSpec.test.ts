@@ -59,12 +59,22 @@ function textDivergence(name: string, healthy: string, broken: string): ReproCas
   };
 }
 
+const quotedNamePage = `${healthyPage}<h2>Order: "A"</h2><h3>Plain "B"</h3><div role="alert">Check: "C"</div>`;
+
 const saveChangesPage = `${healthyPage}<button>Save changes</button>`;
 
 const reproCases: ReproCase[] = [
   divergence,
   textDivergence("divergence in copy only", healthyPage, healthyPage.replace("<h1>Locations</h1>", "<h1>Payment failed</h1>")),
   textDivergence("divergence adding a shorter label", saveChangesPage, `${saveChangesPage}<button>Save</button>`),
+  textDivergence("divergence beside quoted names", quotedNamePage, quotedNamePage.replace("<button>Add location</button>", "")),
+  {
+    name: "HTTP error with an id in the middle of the path",
+    type: "HTTP_ERROR",
+    healthy: "<h1>Ok</h1>",
+    broken: `<h1>Ok</h1><script>fetch('/missing/456/items')</script>`,
+    evidence: (baseUrl) => ({ networkErrors: [{ method: "GET", url: `${baseUrl}missing/123/items`, status: 410 }] }),
+  },
   { ...divergence, name: "divergence on a polling page", healthy: healthyPage + polling },
   {
     name: "console error beside an unrelated one",

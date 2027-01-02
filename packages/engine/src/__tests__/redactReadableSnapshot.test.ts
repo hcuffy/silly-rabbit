@@ -20,4 +20,8 @@ describe("redactReadableSnapshot", () => {
   ])("redacts the secret in %s", (line, secret) => {
     expect(redactReadableSnapshot(line)).not.toContain(secret);
   });
+
+  it.each(["P.ssw0rd?", "a+b(c)*", "$ecret^[1]"])("redacts the known secret %s, regex characters and all", (secret) => {
+    expect(redactReadableSnapshot(`- paragraph: Value ${secret} stored`, [secret])).toBe("- paragraph: Value [redacted] stored");
+  });
 });

@@ -1,4 +1,4 @@
-import { filterAriaTree, parseAriaSnapshot, serializeAriaNode, type AriaNode } from "./ariaTree.js";
+import { expandInlineValues, filterAriaTree, parseAriaSnapshot, serializeAriaNode, type AriaNode } from "./ariaTree.js";
 import { ID_PATTERNS, isTransientNode, LONG_HEX, maskText, UUID, VOLATILE_VALUE_PATTERNS } from "./mask.js";
 import { redactReadableSnapshot } from "./redactReadableSnapshot.js";
 import { maskVisibleTimes } from "./textTimeMask.js";
@@ -10,7 +10,7 @@ function replaceWith(text: string, patterns: typeof ID_PATTERNS, placeholder: st
   return patterns.reduce((current, pattern) => current.replace(pattern, placeholder), text);
 }
 
-function maskVisibleText(text: string): string {
+export function maskVisibleText(text: string): string {
   const withoutTimes = maskVisibleTimes(text.trim().replace(/\s+/g, " "));
   return replaceWith(withoutTimes, TEXT_ID_PATTERNS, "<ID>");
 }
@@ -27,5 +27,5 @@ function maskVisibleNames(node: AriaNode): AriaNode {
 export function deriveTextSnapshot(rawAriaSnapshot: string): string {
   const tree = parseAriaSnapshot(redactReadableSnapshot(rawAriaSnapshot));
   const withoutTransient = filterAriaTree(tree, (node) => !isTransientNode(node));
-  return serializeAriaNode(maskVisibleNames(withoutTransient));
+  return serializeAriaNode(maskVisibleNames(expandInlineValues(withoutTransient)));
 }

@@ -7,6 +7,7 @@ export interface FingerprintResult {
   ariaSnapshotMasked: string;
   fingerprint: string;
   textSnapshot: string;
+  entityKey?: string;
 }
 
 function canonicalize(text: string): string {

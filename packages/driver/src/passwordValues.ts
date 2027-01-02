@@ -1,8 +1,8 @@
-import type { Page } from "playwright";
+import type { Frame, Page } from "playwright";
 
-export async function readPasswordValues(page: Page): Promise<string[]> {
+export async function readPasswordValues(page: Page, frames: readonly Frame[] = page.frames()): Promise<string[]> {
   const perFrame = await Promise.all(
-    page.frames().map((frame) =>
+    frames.map((frame) =>
       frame
         .locator('input[type="password" i]')
         .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value))

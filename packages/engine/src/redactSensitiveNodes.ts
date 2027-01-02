@@ -1,7 +1,7 @@
 export const REDACTED = "[redacted]";
 
 const SENSITIVE_TERM =
-  "(?:pass(?:word|wort|code|phrase)|secret|token|api[ _-]?key|\\bpin\\b|\\bcvv\\b|\\bcvc\\b|\\botp\\b|" +
+  "(?:pass(?:word|wort|code|phrase)|kennwort|zugangscode|secret|token|api[ _-]?key|\\bpin\\b|\\bcvv\\b|\\bcvc\\b|\\botp\\b|" +
   "(?:verification|recovery|security|one[- ]time) code)";
 const SENSITIVE_FIELD = new RegExp(SENSITIVE_TERM, "i");
 const SENSITIVE_LABEL = new RegExp(`${SENSITIVE_TERM}s?\\s*:?$`, "i");

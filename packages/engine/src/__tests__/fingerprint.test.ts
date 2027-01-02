@@ -8,7 +8,7 @@ const SNAPSHOT_EN = `
     - text "5 vehicles"
   - listitem:
     - text "Created 2024-06-21T10:00:00Z"
-- status "Loading":
+- progressbar "Loading":
   - text "Please wait"
 `;
 
@@ -33,7 +33,7 @@ const SNAPSHOT_STRUCTURAL_CHANGE = `
 `;
 
 describe("deriveFingerprint — stability golden fixtures (engine-spec §6, §4 highest-risk)", () => {
-  it("is stable across locale + timestamp value + transient-node presence (volatile-only diff)", () => {
+  it("is stable across locale + timestamp value + progressbar presence (volatile-only diff)", () => {
     const en = deriveFingerprint(SNAPSHOT_EN);
     const de = deriveFingerprint(SNAPSHOT_DE);
     expect(en.fingerprint).toBe(de.fingerprint);
@@ -51,10 +51,16 @@ describe("deriveFingerprint — stability golden fixtures (engine-spec §6, §4 
     expect(withoutBox.fingerprint).toBe(withBox.fingerprint);
   });
 
-  it("drops transient roles (alert/status/progressbar) and their subtree", () => {
+  it("drops progressbar nodes and their subtree", () => {
     const withoutTransient = deriveFingerprint('- heading "Locations" [level=1]');
-    const withTransient = deriveFingerprint('- heading "Locations" [level=1]\n- status "Loading":\n  - text "Please wait"');
+    const withTransient = deriveFingerprint('- heading "Locations" [level=1]\n- progressbar "Loading":\n  - text "Please wait"');
     expect(withoutTransient.fingerprint).toBe(withTransient.fingerprint);
+  });
+
+  it.each(["alert", "status"])("keeps %s messages in the comparison", (role) => {
+    const without = deriveFingerprint('- heading "Locations" [level=1]');
+    const withMessage = deriveFingerprint(`- heading "Locations" [level=1]\n- ${role}: Save failed`);
+    expect(without.fingerprint).not.toBe(withMessage.fingerprint);
   });
 
   it("is sensitive to a real count going to zero (numbers are preserved, not masked away)", () => {

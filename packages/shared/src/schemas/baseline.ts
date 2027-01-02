@@ -4,6 +4,7 @@ export const BaselineStateSchema = z.object({
   fingerprint: z.string(),
   ariaSnapshotMasked: z.string(),
   textSnapshot: z.string().optional(),
+  entityKey: z.string().optional(),
 });
 
 export type BaselineState = z.infer<typeof BaselineStateSchema>;
@@ -13,6 +14,7 @@ export const BaselineSchema = z.object({
   fingerprint: z.string(),
   ariaSnapshotMasked: z.string(),
   textSnapshot: z.string().optional(),
+  entityKey: z.string().optional(),
   alternateStates: z.array(BaselineStateSchema).optional(),
   capturedAt: z.date(),
   runId: z.string(),

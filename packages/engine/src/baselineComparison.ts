@@ -33,7 +33,8 @@ export function compareWithBaseline({ screenId, current, baseline }: BaselineCom
     return { upgradedBaseline };
   }
 
-  const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
+  const { ariaSnapshotMasked, fingerprint, textSnapshot, entityKey } = current;
+  const entity = entityKey === undefined ? {} : { entityKey };
   const approved = selectComparisonState(baseline, current);
   const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
   const evidence = isTextChanged
@@ -43,8 +44,9 @@ export function compareWithBaseline({ screenId, current, baseline }: BaselineCom
         structureSnapshot: ariaSnapshotMasked,
         structureSnapshotBefore: approved.ariaSnapshotMasked,
         fingerprint,
+        ...entity,
       }
-    : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint };
+    : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint, ...entity };
   const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
 
   return {
