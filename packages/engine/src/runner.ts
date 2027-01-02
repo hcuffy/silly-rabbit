@@ -28,12 +28,13 @@ interface BuildFindingContext {
 }
 
 export function buildAcceptedBaseline(finding: Finding, acceptedAt: Date): Baseline | undefined {
-  const { ariaSnapshot, structureSnapshot, fingerprint } = finding.evidence;
+  const { ariaSnapshot, structureSnapshot, fingerprint, pageId } = finding.evidence;
   if (finding.type !== "STATE_DIVERGENCE" || ariaSnapshot === undefined) {
     return undefined;
   }
   return {
     screenId: finding.screenId,
+    ...(pageId === undefined ? {} : { pageId }),
     fingerprint: fingerprint ?? deriveFingerprint(structureSnapshot ?? ariaSnapshot).fingerprint,
     ariaSnapshotMasked: structureSnapshot ?? ariaSnapshot,
     ...(structureSnapshot === undefined ? {} : { textSnapshot: ariaSnapshot }),

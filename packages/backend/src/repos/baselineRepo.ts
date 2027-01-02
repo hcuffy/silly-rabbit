@@ -21,6 +21,10 @@ export class BaselineRepo {
     this.collection = credentialFreeCollection(db.collection<BaselineDocument>("baselines"));
   }
 
+  async ensureIndexes(): Promise<void> {
+    await this.collection.createIndex({ pageId: 1 });
+  }
+
   async getByScreenIds(screenIds: string[]): Promise<Baseline[]> {
     if (screenIds.length === 0) {
       return [];

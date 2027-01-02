@@ -59,3 +59,29 @@ describe("captureConfirmed — screen state appearing after a loading capture (r
     expect(observation.flaky).toBe(true);
   });
 });
+
+describe("captureConfirmed — a dialog gone on the second look (real chromium)", () => {
+  it("returns the plain page as flaky", async () => {
+    const browser = await chromium.launch();
+    const page = await browser.newPage();
+    const handle = attachCapture(page);
+    let requests = 0;
+    await page.route(URL, (route) =>
+      route.fulfill({ contentType: "text/html; charset=utf-8", body: `<html><body>${requests++ === 0 ? DIALOG : LIST}</body></html>` }),
+    );
+    await page.goto(URL);
+    const pageScreenId = deriveScreenId({ url: URL, ariaSnapshot: "" }).screenId;
+    const pageBaseline: Baseline = { screenId: pageScreenId, ...deriveFingerprint(LIST_SNAPSHOT), capturedAt: new Date(), runId: "run-1" };
+
+    const observation = await captureConfirmed({
+      page,
+      canReload: true,
+      capture: () => captureObservation(page, handle),
+      isSuspect: (candidate) => needsConfirmation(candidate, undefined, pageBaseline),
+    });
+    await browser.close();
+
+    expect(observation.ariaSnapshot).not.toContain("dialog");
+    expect(observation.flaky).toBe(true);
+  });
+});

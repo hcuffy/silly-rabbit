@@ -148,6 +148,7 @@ async function main(): Promise<void> {
   const activeCycleRepo = new ActiveCycleRepo(connection.db);
   await runRepo.ensureIndexes();
   await findingRepo.ensureIndexes();
+  await baselineRepo.ensureIndexes();
   await testRunRepo.ensureIndexes();
   await learningRepo.ensureIndexes();
   await featureDocumentRepo.ensureIndexes();

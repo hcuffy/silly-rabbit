@@ -8,6 +8,7 @@ export interface BaselineComparisonInput {
   screenId: string;
   current: FingerprintResult;
   baseline: Baseline;
+  pageId?: string;
 }
 
 export interface BaselineComparison {
@@ -25,11 +26,11 @@ export interface BaselineEvaluation {
   updatedBaseline?: Baseline;
 }
 
-function buildDivergenceDraft({ screenId, current, baseline }: BaselineComparisonInput): FindingDraft {
+function buildDivergenceDraft({ screenId, current, baseline, pageId = baseline.pageId }: BaselineComparisonInput): FindingDraft {
   const { ariaSnapshotMasked, fingerprint, textSnapshot } = current;
   const approved = selectComparisonState(baseline, current);
   const isTextChanged = approved.textSnapshot !== undefined && approved.textSnapshot !== textSnapshot;
-  const evidence = isTextChanged
+  const comparison = isTextChanged
     ? {
         ariaSnapshot: textSnapshot,
         ariaSnapshotBefore: approved.textSnapshot,
@@ -38,6 +39,7 @@ function buildDivergenceDraft({ screenId, current, baseline }: BaselineCompariso
         fingerprint,
       }
     : { ariaSnapshot: ariaSnapshotMasked, ariaSnapshotBefore: approved.ariaSnapshotMasked, fingerprint };
+  const evidence = { ...comparison, ...(pageId === undefined ? {} : { pageId }) };
   const textSignature = isTextChanged ? `:${createHash("sha256").update(textSnapshot).digest("hex")}` : "";
 
   return {
@@ -59,13 +61,13 @@ export function compareWithBaseline(input: BaselineComparisonInput): BaselineCom
 }
 
 export function evaluateBaseline(input: EvaluateBaselineInput): BaselineEvaluation {
-  const { existing, pageBaseline, screenId, current, runId, isLearnable } = input;
+  const { existing, pageBaseline, screenId, pageId, current, runId, isLearnable } = input;
   if (existing && existing.runId !== runId) {
-    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, current, baseline: existing });
+    const { draft, upgradedBaseline } = compareWithBaseline({ screenId, pageId, current, baseline: existing });
     return { draft, updatedBaseline: isLearnable ? upgradedBaseline : undefined };
   }
-  if (!existing && pageBaseline) {
-    return { draft: buildDivergenceDraft({ screenId, current, baseline: pageBaseline }) };
+  if (!existing && pageBaseline && screenId !== pageId) {
+    return { draft: buildDivergenceDraft({ screenId, pageId, current, baseline: pageBaseline }) };
   }
   return { updatedBaseline: isLearnable ? learnBaselineState(input) : undefined };
 }

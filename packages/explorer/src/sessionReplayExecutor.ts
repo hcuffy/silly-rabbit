@@ -135,6 +135,10 @@ function memoizeByScreenId(read: SessionReplayStepInput["getBaseline"]): Session
   };
 }
 
+async function readPageBaseline(input: SessionReplayStepInput, pageId: string): Promise<Baseline | undefined> {
+  return findPageBaseline((await input.getPageBaselines?.(pageId)) ?? [], pageId, input.runId);
+}
+
 async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureHandle): Promise<SessionReplayStepResult> {
   const { page, runId, charter, judge } = input;
   const readBaseline = memoizeByScreenId(input.getBaseline);
@@ -142,9 +146,10 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
     page,
     capture: () => captureObservation(page, handle),
     isSuspect: async (candidate) => {
-      const baseline = await readBaseline(deriveScreenId(candidate).screenId);
+      const { screenId, pageId } = deriveScreenId(candidate);
+      const baseline = await readBaseline(screenId);
       const isLearning = baseline?.runId === runId && !candidate.renderPending;
-      return !isLearning && needsConfirmation(candidate, baseline);
+      return !isLearning && needsConfirmation(candidate, baseline, await readPageBaseline(input, pageId));
     },
   });
   const { screenId, pageId } = deriveScreenId(observation);
@@ -153,8 +158,7 @@ async function captureAndCompare(input: SessionReplayStepInput, handle: CaptureH
   const drafts: FindingDraft[] = runOracle(observation, screenId);
   const existingBaseline = await readBaseline(screenId);
 
-  const pageBaselines = existingBaseline ? [] : ((await input.getPageBaselines?.(pageId)) ?? []);
-  const pageBaseline = findPageBaseline(pageBaselines, pageId, runId);
+  const pageBaseline = existingBaseline ? undefined : await readPageBaseline(input, pageId);
 
   let newBaseline: Baseline | undefined;
   if (!isFullyRendered(observation)) {

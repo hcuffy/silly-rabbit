@@ -126,7 +126,8 @@ export function acceptIntoBaseline({ existing, accepted, replacedEvidence }: Acc
     return { ...existing, alternateStates: [...(existing.alternateStates ?? []), toState(accepted)] };
   }
   if (index === 0) {
-    return { ...accepted, ...(existing.alternateStates ? { alternateStates: existing.alternateStates } : {}) };
+    const { pageId, alternateStates } = existing;
+    return { ...accepted, ...(pageId === undefined ? {} : { pageId }), ...(alternateStates ? { alternateStates } : {}) };
   }
   return replaceState(existing, index, toState(accepted));
 }

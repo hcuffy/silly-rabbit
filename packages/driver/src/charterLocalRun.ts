@@ -1,5 +1,6 @@
 import {
   deriveScreenId,
+  findPageBaseline,
   needsConfirmation,
   redactSensitiveQueryValues,
   runEngineLoop,
@@ -144,9 +145,10 @@ export async function runCharterAgainstLocalStore(options: CharterLocalRunOption
       baseUrl,
       browser,
       isSuspectObservation: (observation) => {
-        const { screenId } = deriveScreenId(observation);
-        const baseline = mode === "smoke" ? undefined : store.baselines.find((candidate) => candidate.screenId === screenId);
-        return needsConfirmation(observation, baseline);
+        const { screenId, pageId } = deriveScreenId(observation);
+        const baselines = mode === "smoke" ? [] : store.baselines;
+        const baseline = baselines.find((candidate) => candidate.screenId === screenId);
+        return needsConfirmation(observation, baseline, findPageBaseline(baselines, pageId, runId));
       },
       loginCreds,
       storageState,
