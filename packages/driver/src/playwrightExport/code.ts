@@ -1,0 +1,84 @@
+import { redactUrlCredentials } from "@silly-rabbit/shared";
+import type { SpecSource } from "./types.js";
+
+const ENVIRONMENT_PLACEHOLDER = /\{\{ env\.(\w+) \}\}/;
+const USERINFO_PATTERN = /^([a-z][a-z\d+.-]*:\/\/)[^/?#]*@/i;
+const ORIGIN_BOUNDARY_PATTERN = /^(?:$|[/?#])/;
+
+const REQUIRE_ENVIRONMENT_HELPER = `function requireEnvironment(name: string): string {
+  const value = process.env[name];
+  if (value === undefined) {
+    throw new Error(\`set the \${name} environment variable before running this test\`);
+  }
+  return value;
+}`;
+
+const FIND_RECORDED_HELPER = `async function findRecorded<Candidate extends { count(): Promise<number> }>(...tiers: Candidate[]): Promise<Candidate> {
+  const startedAt = performance.now();
+  let found: Candidate | undefined;
+  await expect
+    .poll(
+      async () => {
+        const trusted = performance.now() - startedAt < 1000 ? tiers.slice(0, 1) : tiers;
+        for (const tier of trusted) {
+          if ((await tier.count()) > 0) {
+            found = tier;
+            return true;
+          }
+        }
+        return false;
+      },
+      { timeout: 10_000, message: "no element matches the recorded target" },
+    )
+    .toBe(true);
+  return found!;
+}`;
+
+export function environmentValue(name: string): string {
+  return `requireEnvironment(${JSON.stringify(name)})`;
+}
+
+export function literal(text: string): string {
+  const parts = text
+    .split(ENVIRONMENT_PLACEHOLDER)
+    .map((part, index) => (index % 2 === 1 ? environmentValue(part) : part && JSON.stringify(part)))
+    .filter(Boolean);
+  return parts.join(" + ") || '""';
+}
+
+export function withoutCredentials(url: string): string {
+  return redactUrlCredentials(url).replace(USERINFO_PATTERN, "$1");
+}
+
+export function isOnOrigin(url: string, origin: string): boolean {
+  return url.startsWith(origin) && ORIGIN_BOUNDARY_PATTERN.test(url.slice(origin.length));
+}
+
+export function urlExpression(url: string, baseOrigin: string): string {
+  const safeUrl = withoutCredentials(url);
+  if (!isOnOrigin(safeUrl, baseOrigin)) {
+    return literal(safeUrl);
+  }
+  const path = safeUrl.slice(baseOrigin.length);
+  return `resolveUrl(${literal(path.startsWith("/") ? path : `/${path}`)})`;
+}
+
+export function renderSpec(source: SpecSource): string {
+  const { title, baseOrigin, fixtures, body } = source;
+  const steps = body.join("\n");
+  const helpers = steps.includes("findRecorded(") ? [FIND_RECORDED_HELPER] : [];
+  const code = [...helpers, steps].join("\n");
+  const imports = code.includes("expect") ? "expect, test" : "test";
+  const blocks = [`import { ${imports} } from "@playwright/test";`];
+  const baseDeclaration = code.includes("resolveUrl(") ? `const baseUrl = process.env.BASE_URL ?? ${literal(baseOrigin)};` : "";
+  if (`${code}${baseDeclaration}`.includes("requireEnvironment(")) {
+    blocks.push(REQUIRE_ENVIRONMENT_HELPER);
+  }
+  if (baseDeclaration) {
+    blocks.push(`${baseDeclaration}\nconst resolveUrl = (path: string): string => new URL(path, baseUrl).href;`);
+  }
+  blocks.push(...helpers);
+  const indented = body.map((line) => `  ${line}`).join("\n");
+  blocks.push(`test(${literal(title)}, async ({ ${fixtures.join(", ")} }) => {\n${indented}\n});`);
+  return `${blocks.join("\n\n")}\n`;
+}

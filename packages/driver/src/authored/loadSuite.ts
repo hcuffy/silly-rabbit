@@ -39,6 +39,10 @@ function unwrap<Value>(result: ParseResult<Value>): Value {
   return result.value;
 }
 
+function placeholdersFor(variableNames: string[]): EnvironmentVariables {
+  return Object.fromEntries(variableNames.map((name) => [name, `{{ env.${name} }}`]));
+}
+
 async function addFile(suite: TestSuite, file: string, options: LoadSuiteOptions & { isSelected: boolean }): Promise<void> {
   if ((await stat(file)).size > MAX_TEST_FILE_BYTES) {
     throw new AuthoredTestError(`file is larger than ${MAX_TEST_FILE_BYTES} bytes: ${file}`);
@@ -53,11 +57,13 @@ async function addFile(suite: TestSuite, file: string, options: LoadSuiteOptions
     if (existing) {
       throw new AuthoredTestError(`module "${parsed.module.name}" is defined twice: ${existing.file} and ${file}`);
     }
-    suite.modules.set(parsed.module.name, { file, module: parsed.module });
+    const templated = parseRabbitModule({ ...input, env: placeholdersFor(parsed.variableNames) });
+    suite.modules.set(parsed.module.name, { file, module: parsed.module, template: templated.ok ? templated.value.module : undefined });
     variableNames = parsed.variableNames;
   } else if (options.isSelected && !NON_TEST_FILE_TYPES.has(fileType ?? "")) {
     const parsed = unwrap(parseRabbitTest(input));
-    suite.tests.push({ file, test: parsed.test });
+    const templated = parseRabbitTest({ ...input, env: placeholdersFor(parsed.variableNames) });
+    suite.tests.push({ file, test: parsed.test, template: templated.ok ? templated.value.test : undefined });
     variableNames = parsed.variableNames;
   }
   for (const name of variableNames) {
